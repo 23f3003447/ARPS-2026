@@ -26,3 +26,11 @@ def register_participant(
             status_code=400,
             detail=str(e)
         )
+from app.core.dependencies import require_role
+
+@router.get("/me")
+def participant_profile(current=Depends(require_role("participant"))):
+    return {
+        "message": "Welcome Participant",
+        "user_id": current["user"].id
+    }

@@ -10,3 +10,4 @@ class Participant(BaseModel):
 
     email = Column(String(150), unique=True, nullable=False)
     mobile_number = Column(String(20), unique=True, nullable=False)
+    passport_number = Column(String(50), unique=True, nullable=True)

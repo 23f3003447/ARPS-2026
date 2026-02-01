@@ -1,13 +1,9 @@
-import ARPSLogin from "./Components/ARPSLogin";
-import ARPSRegistrationSystem from "./Components/ARPSRegistrationSystem";
-import ARPSUnifiedSignup from "./Components/ARPSUnifiedSignup";
+import ArpsRegistrationForm from "./Components/ArpsRegistrationForm";
 
 function App() {
   return (
     <>
-      {/* <ARPSRegistrationSystem /> */}
-      {/* <ARPSUnifiedSignup /> */}
-      <ARPSLogin />
+      <ArpsRegistrationForm />
     </>
   );
 }

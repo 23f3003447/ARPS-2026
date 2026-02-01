@@ -7,4 +7,5 @@ class ParticipantCreate(BaseModel):
     date_of_birth: date
     email: EmailStr
     mobile_number: str
+    passport_number: str 
 
