@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import { useState, useEffect } from "react";
 import {
   User,
   Calendar,
@@ -8,9 +8,11 @@ import {
   Upload,
   Globe,
   Layers,
+  Mail,
 } from "lucide-react";
 
 // --- Data Constants ---
+
 const SIBIRARTHI_CATEGORIES = [
   "Pranth",
   "Arab Region",
@@ -18,19 +20,25 @@ const SIBIRARTHI_CATEGORIES = [
   "Bharat",
 ];
 
-const COUNTRY_PRANTH_MAP = {
-  Bahrain: ["Bahrain"],
-  Egypt: ["Egypt"],
-  "Kingdom of Saudi Arabia (KSA)": [
-    "KSA Poorvam",
-    "KSA Madhyam",
-    "KSA Utharam",
-  ],
-  Kuwait: ["Kuwait"],
-  Oman: ["Muscat", "Salalah"],
-  Qatar: ["Qatar"],
-  "United Arab Emirates (UAE)": ["UAE Utharam", "UAE Madhyam", "UAE Dakshinam"],
+// Mapping Pranth (Key) -> Country (Value)
+// This allows us to auto-select the country when a user picks a region.
+const PRANTH_TO_COUNTRY_MAP = {
+  Bahrain: "Bahrain",
+  Egypt: "Egypt",
+  "KSA Poorvam": "Kingdom of Saudi Arabia (KSA)",
+  "KSA Madhyam": "Kingdom of Saudi Arabia (KSA)",
+  "KSA Utharam": "Kingdom of Saudi Arabia (KSA)",
+  Kuwait: "Kuwait",
+  Muscat: "Oman",
+  Salalah: "Oman",
+  Qatar: "Qatar",
+  "UAE Utharam": "United Arab Emirates (UAE)",
+  "UAE Madhyam": "United Arab Emirates (UAE)",
+  "UAE Dakshinam": "United Arab Emirates (UAE)",
 };
+
+// Flattened list of all available Pranth options for the dropdown
+const PRANTH_OPTIONS = Object.keys(PRANTH_TO_COUNTRY_MAP).sort();
 
 const COUNTRY_CODES = [
   { code: "+971", country: "UAE" },
@@ -45,7 +53,7 @@ const COUNTRY_CODES = [
   { code: "+44", country: "UK" },
 ];
 
-// --- Helper Components (Moved OUTSIDE to fix focus issue) ---
+// --- Helper Components (Defined outside to prevent focus loss) ---
 
 const InputGroup = ({ label, icon: Icon, children, required = false }) => (
   <div className="mb-4">
@@ -78,6 +86,7 @@ const ArpsSignupForm = () => {
     dob: "",
     gender: "",
     age: "",
+    email: "", // Added Email Field
 
     mobileCode: "+971",
     mobileNumber: "",
@@ -85,8 +94,8 @@ const ArpsSignupForm = () => {
     whatsappNumber: "",
 
     sibirarthiCategory: "",
-    selectedCountry: "",
-    selectedPranth: "",
+    selectedPranth: "", // User selects this now
+    selectedCountry: "", // Auto-filled based on Pranth
 
     currentResponsibility: "",
     passportNumber: "",
@@ -97,7 +106,6 @@ const ArpsSignupForm = () => {
     visaRequired: "No",
   });
 
-  const [availablePranths, setAvailablePranths] = useState([]);
   const [isRegionDisabled, setIsRegionDisabled] = useState(false);
 
   // 1. Auto-Calculate Age
@@ -114,7 +122,7 @@ const ArpsSignupForm = () => {
     }
   }, [formData.dob]);
 
-  // 2. Handle Sibirarthi Category Logic
+  // 2. Handle Sibirarthi Category Logic ("NA" Rule)
   useEffect(() => {
     const category = formData.sibirarthiCategory;
 
@@ -122,33 +130,34 @@ const ArpsSignupForm = () => {
       setIsRegionDisabled(true);
       setFormData((prev) => ({
         ...prev,
-        selectedCountry: "NA",
         selectedPranth: "NA",
+        selectedCountry: "NA",
       }));
-      setAvailablePranths(["NA"]);
     } else {
       setIsRegionDisabled(false);
-      if (formData.selectedCountry === "NA") {
+      // Only clear if currently NA, so we don't wipe valid data accidentally
+      if (formData.selectedPranth === "NA") {
         setFormData((prev) => ({
           ...prev,
-          selectedCountry: "",
           selectedPranth: "",
+          selectedCountry: "",
         }));
-        setAvailablePranths([]);
       }
     }
   }, [formData.sibirarthiCategory]);
 
-  // 3. Handle Country Selection
+  // 3. Auto-Select Country based on Pranth
   useEffect(() => {
-    if (!isRegionDisabled && formData.selectedCountry) {
-      const pranths = COUNTRY_PRANTH_MAP[formData.selectedCountry] || [];
-      setAvailablePranths(pranths);
-      setFormData((prev) => ({ ...prev, selectedPranth: "" }));
-    } else if (!isRegionDisabled && !formData.selectedCountry) {
-      setAvailablePranths([]);
+    // If disabled (NA mode), do nothing
+    if (isRegionDisabled) return;
+
+    if (formData.selectedPranth) {
+      const country = PRANTH_TO_COUNTRY_MAP[formData.selectedPranth];
+      setFormData((prev) => ({ ...prev, selectedCountry: country || "" }));
+    } else {
+      setFormData((prev) => ({ ...prev, selectedCountry: "" }));
     }
-  }, [formData.selectedCountry, isRegionDisabled]);
+  }, [formData.selectedPranth, isRegionDisabled]);
 
   const handleChange = (e) => {
     const { name, value } = e.target;
@@ -162,7 +171,7 @@ const ArpsSignupForm = () => {
   const handleSubmit = (e) => {
     e.preventDefault();
     console.log("Submission:", formData);
-    alert("Form Submitted!");
+    alert("Form Submitted! Check console for details.");
   };
 
   return (
@@ -236,6 +245,21 @@ const ArpsSignupForm = () => {
                 </InputGroup>
               </div>
 
+              {/* NEW: Email Address */}
+              <div className="col-span-1 md:col-span-2">
+                <InputGroup label="Email Address" icon={Mail} required>
+                  <input
+                    type="email"
+                    name="email"
+                    value={formData.email}
+                    onChange={handleChange}
+                    className={inputClasses(true)}
+                    placeholder="you@example.com"
+                    required
+                  />
+                </InputGroup>
+              </div>
+
               {/* Mobile Call */}
               <div className="col-span-1 md:col-span-2">
                 <label className="block text-sm font-medium text-gray-700 mb-1">
@@ -297,13 +321,14 @@ const ArpsSignupForm = () => {
             </div>
           </div>
 
-          {/* --- Section 2: Region Logic --- */}
+          {/* --- Section 2: Region Logic (UPDATED: Pranth First) --- */}
           <div>
             <h3 className="text-xl font-semibold text-gray-800 border-b pb-2 mb-6 flex items-center gap-2">
               <Layers className="w-5 h-5 text-blue-600" /> Category & Region
             </h3>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              {/* 1. Sibirarthi Category */}
               <div className="col-span-1 md:col-span-2">
                 <InputGroup label="Sibirarthi Category" icon={Layers} required>
                   <select
@@ -323,10 +348,11 @@ const ArpsSignupForm = () => {
                 </InputGroup>
               </div>
 
-              <InputGroup label="Select Country" icon={Globe} required>
+              {/* 2. Pranth Selection (Now FIRST) */}
+              <InputGroup label="Select Pranth / Region" icon={MapPin} required>
                 <select
-                  name="selectedCountry"
-                  value={formData.selectedCountry}
+                  name="selectedPranth"
+                  value={formData.selectedPranth}
                   onChange={handleChange}
                   className={inputClasses(true, isRegionDisabled)}
                   disabled={isRegionDisabled}
@@ -336,39 +362,8 @@ const ArpsSignupForm = () => {
                     <option value="NA">NA (Not Applicable)</option>
                   ) : (
                     <>
-                      <option value="">-- Choose Country --</option>
-                      {Object.keys(COUNTRY_PRANTH_MAP).map((country) => (
-                        <option key={country} value={country}>
-                          {country}
-                        </option>
-                      ))}
-                    </>
-                  )}
-                </select>
-              </InputGroup>
-
-              <InputGroup label="Select Pranth / Region" icon={MapPin} required>
-                <select
-                  name="selectedPranth"
-                  value={formData.selectedPranth}
-                  onChange={handleChange}
-                  className={inputClasses(true, isRegionDisabled)}
-                  disabled={
-                    isRegionDisabled ||
-                    (!formData.selectedCountry && !isRegionDisabled)
-                  }
-                  required
-                >
-                  {isRegionDisabled ? (
-                    <option value="NA">NA (Not Applicable)</option>
-                  ) : (
-                    <>
-                      <option value="">
-                        {formData.selectedCountry
-                          ? "-- Choose Pranth --"
-                          : "Select Country First"}
-                      </option>
-                      {availablePranths.map((pranth) => (
+                      <option value="">-- Choose Pranth --</option>
+                      {PRANTH_OPTIONS.map((pranth) => (
                         <option key={pranth} value={pranth}>
                           {pranth}
                         </option>
@@ -378,6 +373,19 @@ const ArpsSignupForm = () => {
                 </select>
               </InputGroup>
 
+              {/* 3. Country (Now Auto-Selected / Read-Only) */}
+              <InputGroup label="Country (Auto-Selected)" icon={Globe} required>
+                <input
+                  type="text"
+                  name="selectedCountry"
+                  value={formData.selectedCountry}
+                  readOnly
+                  className={`${inputClasses(true)} bg-gray-100 cursor-default font-semibold text-gray-600`}
+                  placeholder="Country will appear here..."
+                />
+              </InputGroup>
+
+              {/* Current Responsibility */}
               <div className="col-span-1 md:col-span-2">
                 <InputGroup label="Current Responsibility" icon={Briefcase}>
                   <input
@@ -401,7 +409,6 @@ const ArpsSignupForm = () => {
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
               <div className="md:col-span-1">
-                {/* FIXED: InputGroup is now outside, so focus won't be lost here */}
                 <InputGroup label="Passport Number" required>
                   <input
                     type="text"
@@ -498,9 +505,9 @@ const ArpsSignupForm = () => {
           <div className="pt-4">
             <button
               type="submit"
-              className="uppercase w-full bg-blue-900 hover:bg-blue-800 text-white font-bold py-3 px-6 rounded-lg shadow-lg hover:shadow-xl transition-all "
+              className="w-full bg-blue-900 hover:bg-blue-800 text-white font-bold py-3 px-6 rounded-lg shadow-lg hover:shadow-xl transition-all uppercase"
             >
-              Sign me up!
+              Sign Me Up!
             </button>
           </div>
         </form>
