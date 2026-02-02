@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import React, { useState, useEffect } from "react";
 import {
   User,
   Calendar,
@@ -20,8 +20,6 @@ const SIBIRARTHI_CATEGORIES = [
   "Bharat",
 ];
 
-// Mapping Pranth (Key) -> Country (Value)
-// This allows us to auto-select the country when a user picks a region.
 const PRANTH_TO_COUNTRY_MAP = {
   Bahrain: "Bahrain",
   Egypt: "Egypt",
@@ -37,7 +35,6 @@ const PRANTH_TO_COUNTRY_MAP = {
   "UAE Dakshinam": "United Arab Emirates (UAE)",
 };
 
-// Flattened list of all available Pranth options for the dropdown
 const PRANTH_OPTIONS = Object.keys(PRANTH_TO_COUNTRY_MAP).sort();
 
 const COUNTRY_CODES = [
@@ -53,7 +50,7 @@ const COUNTRY_CODES = [
   { code: "+44", country: "UK" },
 ];
 
-// --- Helper Components (Defined outside to prevent focus loss) ---
+// --- Helper Components ---
 
 const InputGroup = ({ label, icon: Icon, children, required = false }) => (
   <div className="mb-4">
@@ -86,7 +83,7 @@ const ArpsSignupForm = () => {
     dob: "",
     gender: "",
     age: "",
-    email: "", // Added Email Field
+    email: "",
 
     mobileCode: "+971",
     mobileNumber: "",
@@ -94,8 +91,8 @@ const ArpsSignupForm = () => {
     whatsappNumber: "",
 
     sibirarthiCategory: "",
-    selectedPranth: "", // User selects this now
-    selectedCountry: "", // Auto-filled based on Pranth
+    selectedPranth: "",
+    selectedCountry: "",
 
     currentResponsibility: "",
     passportNumber: "",
@@ -107,6 +104,8 @@ const ArpsSignupForm = () => {
   });
 
   const [isRegionDisabled, setIsRegionDisabled] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false); // Loading state
+  const [statusMessage, setStatusMessage] = useState(null); // Success/Error message
 
   // 1. Auto-Calculate Age
   useEffect(() => {
@@ -122,7 +121,7 @@ const ArpsSignupForm = () => {
     }
   }, [formData.dob]);
 
-  // 2. Handle Sibirarthi Category Logic ("NA" Rule)
+  // 2. Handle Sibirarthi Category Logic
   useEffect(() => {
     const category = formData.sibirarthiCategory;
 
@@ -135,7 +134,6 @@ const ArpsSignupForm = () => {
       }));
     } else {
       setIsRegionDisabled(false);
-      // Only clear if currently NA, so we don't wipe valid data accidentally
       if (formData.selectedPranth === "NA") {
         setFormData((prev) => ({
           ...prev,
@@ -146,9 +144,8 @@ const ArpsSignupForm = () => {
     }
   }, [formData.sibirarthiCategory]);
 
-  // 3. Auto-Select Country based on Pranth
+  // 3. Auto-Select Country
   useEffect(() => {
-    // If disabled (NA mode), do nothing
     if (isRegionDisabled) return;
 
     if (formData.selectedPranth) {
@@ -168,10 +165,59 @@ const ArpsSignupForm = () => {
     setFormData((prev) => ({ ...prev, passportFile: e.target.files[0] }));
   };
 
-  const handleSubmit = (e) => {
+  // --- API CONNECTION LOGIC ---
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    console.log("Submission:", formData);
-    alert("Form Submitted! Check console for details.");
+    setIsSubmitting(true);
+    setStatusMessage(null);
+
+    // 1. Prepare Data for Backend
+    // Using FormData is best when uploading files (like the passport PDF)
+    const dataToSend = new FormData();
+
+    // Append standard text fields
+    Object.keys(formData).forEach((key) => {
+      if (key !== "passportFile") {
+        dataToSend.append(key, formData[key]);
+      }
+    });
+
+    // Append the file if it exists
+    if (formData.passportFile) {
+      dataToSend.append("passportFile", formData.passportFile);
+    }
+
+    // 2. Send Request
+    try {
+      // REPLACE THIS URL with your actual backend endpoint
+      const response = await fetch("http://127.0.0.1:8000/register", {
+        method: "POST",
+        body: dataToSend,
+        // Note: Do NOT set 'Content-Type': 'multipart/form-data' manually.
+        // The browser sets it automatically with the correct boundary when using FormData.
+      });
+
+      if (response.ok) {
+        const result = await response.json();
+        setStatusMessage({ type: "success", text: "Registration successful!" });
+        console.log("Server response:", result);
+        // Optional: Reset form here
+      } else {
+        const errorData = await response.json();
+        setStatusMessage({
+          type: "error",
+          text: errorData.message || "Registration failed.",
+        });
+      }
+    } catch (error) {
+      console.error("Network Error:", error);
+      setStatusMessage({
+        type: "error",
+        text: "Network error. Please try again later.",
+      });
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -184,6 +230,15 @@ const ArpsSignupForm = () => {
         </div>
 
         <form onSubmit={handleSubmit} className="px-8 py-8 space-y-8">
+          {/* Status Message Display */}
+          {statusMessage && (
+            <div
+              className={`p-4 rounded-md text-center font-semibold ${statusMessage.type === "success" ? "bg-green-100 text-green-700" : "bg-red-100 text-red-700"}`}
+            >
+              {statusMessage.text}
+            </div>
+          )}
+
           {/* --- Section 1: Personal Information --- */}
           <div>
             <h3 className="text-xl font-semibold text-gray-800 border-b pb-2 mb-6 flex items-center gap-2">
@@ -245,7 +300,6 @@ const ArpsSignupForm = () => {
                 </InputGroup>
               </div>
 
-              {/* NEW: Email Address */}
               <div className="col-span-1 md:col-span-2">
                 <InputGroup label="Email Address" icon={Mail} required>
                   <input
@@ -260,7 +314,6 @@ const ArpsSignupForm = () => {
                 </InputGroup>
               </div>
 
-              {/* Mobile Call */}
               <div className="col-span-1 md:col-span-2">
                 <label className="block text-sm font-medium text-gray-700 mb-1">
                   Mobile Number (Call) <span className="text-red-500">*</span>
@@ -290,7 +343,6 @@ const ArpsSignupForm = () => {
                 </div>
               </div>
 
-              {/* Mobile Whatsapp */}
               <div className="col-span-1 md:col-span-2">
                 <label className="block text-sm font-medium text-gray-700 mb-1">
                   Mobile Number (WhatsApp)
@@ -321,14 +373,13 @@ const ArpsSignupForm = () => {
             </div>
           </div>
 
-          {/* --- Section 2: Region Logic (UPDATED: Pranth First) --- */}
+          {/* --- Section 2: Region Logic --- */}
           <div>
             <h3 className="text-xl font-semibold text-gray-800 border-b pb-2 mb-6 flex items-center gap-2">
               <Layers className="w-5 h-5 text-blue-600" /> Category & Region
             </h3>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              {/* 1. Sibirarthi Category */}
               <div className="col-span-1 md:col-span-2">
                 <InputGroup label="Sibirarthi Category" icon={Layers} required>
                   <select
@@ -345,10 +396,12 @@ const ArpsSignupForm = () => {
                       </option>
                     ))}
                   </select>
+                  <p className="text-xs text-gray-500 mt-1">
+                    Note: For 'Viswa Vibhag' & 'Bharat', Region defaults to NA.
+                  </p>
                 </InputGroup>
               </div>
 
-              {/* 2. Pranth Selection (Now FIRST) */}
               <InputGroup label="Select Pranth / Region" icon={MapPin} required>
                 <select
                   name="selectedPranth"
@@ -373,7 +426,6 @@ const ArpsSignupForm = () => {
                 </select>
               </InputGroup>
 
-              {/* 3. Country (Now Auto-Selected / Read-Only) */}
               <InputGroup label="Country (Auto-Selected)" icon={Globe} required>
                 <input
                   type="text"
@@ -385,7 +437,6 @@ const ArpsSignupForm = () => {
                 />
               </InputGroup>
 
-              {/* Current Responsibility */}
               <div className="col-span-1 md:col-span-2">
                 <InputGroup label="Current Responsibility" icon={Briefcase}>
                   <input
@@ -505,9 +556,11 @@ const ArpsSignupForm = () => {
           <div className="pt-4">
             <button
               type="submit"
-              className="w-full bg-blue-900 hover:bg-blue-800 text-white font-bold py-3 px-6 rounded-lg shadow-lg hover:shadow-xl transition-all uppercase"
+              disabled={isSubmitting}
+              className={`w-full text-white font-bold py-3 px-6 rounded-lg shadow-lg transition-all 
+                    ${isSubmitting ? "bg-gray-400 cursor-not-allowed" : "bg-blue-900 hover:bg-blue-800 hover:shadow-xl"}`}
             >
-              Sign Me Up!
+              {isSubmitting ? "Registering..." : "Complete Registration"}
             </button>
           </div>
         </form>
