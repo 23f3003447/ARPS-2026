@@ -94,7 +94,7 @@ const ArpsLoginPage = () => {
 
     try {
       // REPLACE with your actual Login API endpoint
-      const response = await fetch("https://your-api-domain.com/api/login", {
+      const response = await fetch("http://127.0.0.1:8000/login", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
