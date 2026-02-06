@@ -296,7 +296,7 @@ const ArpsSignupForm = () => {
       dataToSend.append("passportFile", formData.passportFile);
 
     try {
-      const response = await fetch("https://your-api-domain.com/api/register", {
+      const response = await fetch("http://127.0.0.1:8000/register", {
         method: "POST",
         body: dataToSend,
       });
@@ -307,16 +307,17 @@ const ArpsSignupForm = () => {
         setStatusMessage({ type: "success", text: "Registration successful!" });
         console.log("Server response:", result);
       } else {
+        console.log(result);
         if (result.errors) {
           setErrors(result.errors);
           setStatusMessage({
             type: "error",
-            text: result.message || "Please fix the errors below.",
+            text: result.detail || "Please fix the errors below.",
           });
         } else {
           setStatusMessage({
             type: "error",
-            text: result.message || "Registration failed.",
+            text: result.detail || "Registration failed.",
           });
         }
       }
@@ -335,9 +336,6 @@ const ArpsSignupForm = () => {
           <h1 className="text-3xl font-bold tracking-wide uppercase">
             ARPS Registration
           </h1>
-          <p className="text-blue-200 text-sm mt-1">
-            * All fields are mandatory
-          </p>
         </div>
 
         <form

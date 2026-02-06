@@ -1,9 +1,13 @@
-from fastapi import FastAPI, Depends, Form, HTTPException
+import re
+from fastapi import FastAPI, Depends, Form, HTTPException, BackgroundTasks, Body 
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 from datetime import date
 from typing import Optional
+from fastapi import FastAPI, Depends, Form, HTTPException, BackgroundTasks
+from email_utils import send_registration_email
+from crypto_utils import encrypt_data, hash_data
 
 from database import engine, Base, get_db
 import models
@@ -28,62 +32,133 @@ async def startup():
 
 @app.post("/register")
 async def register_user(
-    # Personal
+    # --- 1. Form Inputs (All set to Form(...) means they are required) ---
     fullName: str = Form(...),
     dob: date = Form(...),
     gender: str = Form(...),
     age: int = Form(...),
     email: str = Form(...),
     
-    # Contact
     mobileCode: str = Form(...),
     mobileNumber: str = Form(...),
-    whatsappCode: Optional[str] = Form(None),
-    whatsappNumber: Optional[str] = Form(None),
     
-    # Region
+    # I've made these required based on your request "All fields compulsory"
+    # If you want them optional, change Form(...) to Form(None)
+    whatsappCode: str = Form(...), 
+    whatsappNumber: str = Form(...),
+    
     sibirarthiCategory: str = Form(...),
     selectedPranth: str = Form(...),
     selectedCountry: str = Form(...),
-    currentResponsibility: Optional[str] = Form(None),
+    currentResponsibility: str = Form(...),
     
-    # Passport
     passportNumber: str = Form(...),
-    dateOfIssue: Optional[date] = Form(None),
-    dateOfExpiry: Optional[date] = Form(None),
-    placeOfIssue: Optional[str] = Form(None),
-    visaRequired: str = Form("No"),
+    dateOfIssue: date = Form(...),
+    dateOfExpiry: date = Form(...),
+    placeOfIssue: str = Form(...),
+    visaRequired: str = Form(...),
     
-    # Database Session
+    # Dependencies
+    background_tasks: BackgroundTasks = BackgroundTasks(),
     db: AsyncSession = Depends(get_db)
 ):
+    # ==========================================
+    # 🚨 CUSTOM VALIDATION BLOCK START
+    # ==========================================
+
+    # 1. Check for Empty Strings (FastAPI allows "" by default, we must block it)
+    mandatory_fields = {
+        "Full Name": fullName,
+        "Gender": gender,
+        "Email": email,
+        "Mobile Number": mobileNumber,
+        "Passport Number": passportNumber,
+        "Place of Issue": placeOfIssue,
+        "Current Responsibility": currentResponsibility
+    }
+    for field_name, value in mandatory_fields.items():
+        if not value or not value.strip():
+            raise HTTPException(status_code=400, detail=f"{field_name} cannot be empty")
+
+    # 2. Validate Email Format
+    # Regex explanation: valid chars + @ + valid chars + . + valid chars
+    email_regex = r"^[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+$"
+    if not re.match(email_regex, email):
+        raise HTTPException(status_code=400, detail="Invalid Email Address format")
+
+    # 3. Validate Mobile Number (Digits only, length 7-15)
+    # This prevents users from entering "123" or "abcdef"
+    if not mobileNumber.isdigit() or len(mobileNumber) < 7 or len(mobileNumber) > 15:
+        raise HTTPException(status_code=400, detail="Mobile Number must be valid (7-15 digits)")
+    
+    # (Optional) Validate WhatsApp if it's meant to be a number too
+    if not whatsappNumber.isdigit() or len(whatsappNumber) < 7 or len(whatsappNumber) > 15:
+        raise HTTPException(status_code=400, detail="WhatsApp Number must be valid")
+
+    # 4. Passport Date Logic
+    # Rule: Issue Date < Expiry Date
+    if dateOfIssue >= dateOfExpiry:
+        raise HTTPException(status_code=400, detail="Passport Date of Issue must be before Date of Expiry")
+
+    # Rule: Passport should not be expired (Optional, but good practice)
+    if dateOfExpiry < date.today():
+        raise HTTPException(status_code=400, detail="Passport has already expired")
+
+    # ==========================================
+    # 🚨 VALIDATION BLOCK END
+    # ==========================================
+
     try:
-        # 1. Check for duplicate Email
-        q_email = await db.execute(select(models.Registration).where(models.Registration.email == email))
+        # 1. Generate Hashes for Duplicate Checking
+        email_fingerprint = hash_data(email)
+        passport_fingerprint = hash_data(passportNumber)
+        whatsapp_fingerprint = hash_data(whatsappNumber)
+        mobile_fingerprint = hash_data(mobileNumber)
+
+        # 2. Check Duplicates using the HASH column (Fast & Secure)
+        q_email = await db.execute(select(models.Registration).where(models.Registration.email_hash == email_fingerprint))
         if q_email.scalars().first():
             raise HTTPException(status_code=400, detail="Email already registered")
 
-        # 2. Check for duplicate Passport
-        q_passport = await db.execute(select(models.Registration).where(models.Registration.passport_number == passportNumber))
+        q_passport = await db.execute(select(models.Registration).where(models.Registration.passport_hash == passport_fingerprint))
         if q_passport.scalars().first():
             raise HTTPException(status_code=400, detail="Passport number already registered")
+        
+        q_mobile = await db.execute(select(models.Registration).where(models.Registration.mobile_hash == mobile_fingerprint))
+        if q_mobile.scalars().first():
+            raise HTTPException(status_code=400, detail="Mobile number already registered")
+        
+        if whatsappNumber:
+            q_whatsapp = await db.execute(select(models.Registration).where(models.Registration.whatsapp_hash == whatsapp_fingerprint))
+            if q_whatsapp.scalars().first():
+                raise HTTPException(status_code=400, detail="WhatsApp number already registered")
 
-        # 3. Create Record
+        # 3. Create Record (Encrypt Sensitive Data)
         new_registration = models.Registration(
             full_name=fullName,
             dob=dob,
             gender=gender,
             age=age,
-            email=email,
+            
+            # 🔒 ENCRYPT SENSITIVE DATA
+            email=encrypt_data(email),
+            mobile_number=encrypt_data(mobileNumber),
+            whatsapp_number=encrypt_data(whatsappNumber),
+            passport_number=encrypt_data(passportNumber),
+            
+            # 🔍 SAVE HASHES
+            email_hash=email_fingerprint,
+            passport_hash=passport_fingerprint,
+            whatsapp_hash=whatsapp_fingerprint,
+            mobile_hash=mobile_fingerprint,
+            
+            # Standard Data
             mobile_code=mobileCode,
-            mobile_number=mobileNumber,
             whatsapp_code=whatsappCode,
-            whatsapp_number=whatsappNumber,
             sibirarthi_category=sibirarthiCategory,
             selected_pranth=selectedPranth,
             selected_country=selectedCountry,
             current_responsibility=currentResponsibility,
-            passport_number=passportNumber,
             date_of_issue=dateOfIssue,
             date_of_expiry=dateOfExpiry,
             place_of_issue=placeOfIssue,
@@ -94,13 +169,21 @@ async def register_user(
         await db.commit()
         await db.refresh(new_registration)
 
+        # 7. Send Email (Background Task)
+        background_tasks.add_task(
+            send_registration_email, 
+            email_to=email, 
+            full_name=fullName, 
+            password=passportNumber
+        )
+
         return {"status": "success", "message": "Registration successful", "id": new_registration.id}
 
     except HTTPException as he:
         raise he
     except Exception as e:
         await db.rollback()
-        print(f"Server Error: {e}") # Log error to console
+        print(f"Server Error: {e}")
         raise HTTPException(status_code=500, detail="Internal Server Error")
 
 @app.get("/registrations")
