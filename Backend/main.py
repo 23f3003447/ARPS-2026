@@ -7,10 +7,13 @@ from datetime import date
 from typing import Optional
 from fastapi import FastAPI, Depends, Form, HTTPException, BackgroundTasks
 from email_utils import send_registration_email
-from crypto_utils import encrypt_data, hash_data
+from crypto_utils import encrypt_data, hash_data, decrypt_data
+from pydantic import BaseModel
+
 
 from database import engine, Base, get_db
 import models
+from models import Registration
 
 app = FastAPI()
 
@@ -191,3 +194,38 @@ async def get_registrations(db: AsyncSession = Depends(get_db)):
     result = await db.execute(select(models.Registration))
     registrations = result.scalars().all()
     return registrations
+
+class LoginRequest(BaseModel):
+    email: str
+    password: str
+
+@app.post("/login")
+async def login_user(payload: LoginRequest, db: AsyncSession = Depends(get_db)):
+    
+    # --- Step 1: Find the User ---
+    # We search using the Email Hash (Fingerprint)
+    email_fingerprint = hash_data(payload.email)
+    
+    result = await db.execute(select(models.Registration).where(models.Registration.email_hash == email_fingerprint))
+    user = result.scalars().first()
+
+    if not user:
+        # User not found
+        raise HTTPException(status_code=401, detail="Invalid email or password")
+
+    # --- Step 2: Verify Password (Passport Number) ---
+    # Decrypt the stored passport number to check against input password
+    decrypted_passport = decrypt_data(user.passport_number)
+    
+    # Compare (using strip() to remove accidental spaces)
+    if payload.password.strip() != decrypted_passport:
+        raise HTTPException(status_code=401, detail="Invalid email or password")
+
+    # --- Step 3: Success ---
+    return {
+        "status": "success", 
+        "message": "Login successful", 
+        "token": f"fake-jwt-token-{user.id}", 
+        "user_id": user.id,
+        "name": user.full_name
+    }
