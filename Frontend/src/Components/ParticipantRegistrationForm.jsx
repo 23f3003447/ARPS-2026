@@ -92,7 +92,7 @@ const inputClasses = (hasIcon, disabled = false, hasError = false) => `
 
 // --- Main Component ---
 
-const ArpsSignupForm = () => {
+const ParticipantRegistrationForm = () => {
   const [formData, setFormData] = useState({
     fullName: "",
     dob: "",
@@ -333,6 +333,13 @@ const ArpsSignupForm = () => {
     <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 py-10 px-4 sm:px-6 lg:px-8 flex justify-center items-center">
       <div className="max-w-4xl w-full bg-white rounded-2xl shadow-xl overflow-hidden">
         <div className="bg-blue-900 px-8 py-6 text-white text-center">
+          {/* Image added here. Replace 'src' with your actual image path or import */}
+          <img
+            src="/src/assets/logo.jpeg"
+            alt="Logo"
+            className="h-16 w-auto mx-auto mb-4 rounded-full"
+          />
+
           <h1 className="text-3xl font-bold tracking-wide uppercase">
             ARPS Registration
           </h1>
@@ -762,4 +769,4 @@ const ArpsSignupForm = () => {
   );
 };
 
-export default ArpsSignupForm;
+export default ParticipantRegistrationForm;

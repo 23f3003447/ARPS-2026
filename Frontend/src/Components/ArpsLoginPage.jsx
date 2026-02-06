@@ -135,7 +135,7 @@ const ArpsLoginPage = () => {
             <img
               src="/src/assets/logo.jpeg"
               alt="ARPS Logo"
-              srcset=""
+              srcSet=""
               className="rounded-full "
             />
           </div>
