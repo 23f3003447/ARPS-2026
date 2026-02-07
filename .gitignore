@@ -2,6 +2,7 @@
 .DS_Store
 Thumbs.db
 *.log
+node_modules/
 
 # --- Backend (Python/FastAPI) ---
 backend/__pycache__/
@@ -24,7 +25,6 @@ frontend/.env.production.local
 frontend/npm-debug.log*
 frontend/yarn-debug.log*
 frontend/yarn-error.log*
-
 # --- IDEs / Editors ---
 .vscode/
 .idea/
