@@ -1,0 +1,27 @@
+{
+  "name": "arps-2026",
+  "version": "1.0.0",
+  "description": "Event management web application",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "Backend": "cd Backend && .\\.venv\\Scripts\\activate && uvicorn main:app --reload",
+    "Frontend": "cd Frontend && npm run dev",
+    "start": "concurrently --prefix \"[{name}]\" --names \"BACKEND,FRONTEND\" --prefix-colors \"red.bold,blue.bold\" \"npm run Backend\" \"npm run Frontend\""
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/23f3003447/ARPS-2026.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/23f3003447/ARPS-2026/issues"
+  },
+  "homepage": "https://github.com/23f3003447/ARPS-2026#readme",
+  "devDependencies": {
+    "concurrently": "^9.2.1"
+  }
+}

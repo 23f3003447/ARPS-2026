@@ -33,7 +33,7 @@ const ArpsForgotPassword = () => {
     try {
       // REPLACE with your actual API endpoint
       const response = await fetch(
-        "https://your-api-domain.com/api/forgot-password",
+        `${import.meta.env.VITE_BACKEND_URL}/forgot-password`,
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -129,6 +129,7 @@ const ArpsForgotPassword = () => {
         <div className="bg-gray-50 px-8 py-4 border-t border-gray-100 text-center">
           <Link
             to="/login"
+            replace={true}
             className="inline-flex items-center text-sm font-bold text-blue-900 hover:text-blue-700"
           >
             <ArrowLeft className="mr-2 h-4 w-4" /> Back to Login

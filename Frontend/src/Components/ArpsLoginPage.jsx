@@ -1,5 +1,6 @@
 import React, { useState } from "react";
-import { Mail, Lock, LogIn, ArrowRight } from "lucide-react";
+import { Mail, Lock, LogIn, ArrowRight, Eye, EyeOff } from "lucide-react"; // Added Eye, EyeOff
+import { Link } from "react-router-dom";
 
 // --- Helper Components ---
 
@@ -46,6 +47,9 @@ const ArpsLoginPage = () => {
     email: "",
     password: "",
   });
+
+  // New state for toggling password visibility
+  const [showPassword, setShowPassword] = useState(false);
 
   const [errors, setErrors] = useState({});
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -94,13 +98,16 @@ const ArpsLoginPage = () => {
 
     try {
       // REPLACE with your actual Login API endpoint
-      const response = await fetch("http://127.0.0.1:8000/login", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
+      const response = await fetch(
+        `${import.meta.env.VITE_BACKEND_URL}/login`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify(formData),
         },
-        body: JSON.stringify(formData),
-      });
+      );
 
       const result = await response.json();
 
@@ -180,23 +187,39 @@ const ArpsLoginPage = () => {
             error={errors.password}
           >
             <input
-              type="password"
+              // Toggle type between text and password
+              type={showPassword ? "text" : "password"}
               name="password"
               value={formData.password}
               onChange={handleChange}
-              className={inputClasses(true, !!errors.password)}
+              // Added pr-10 to prevent text from overlapping with the eye icon
+              className={`${inputClasses(true, !!errors.password)} pr-10`}
               placeholder="••••••••"
             />
+
+            {/* Toggle Button Positioned Absolute Right */}
+            <button
+              type="button"
+              onClick={() => setShowPassword(!showPassword)}
+              className="absolute inset-y-0 right-0 pr-3 flex items-center text-gray-400 hover:text-gray-600 focus:outline-none cursor-pointer"
+            >
+              {showPassword ? (
+                <EyeOff className="h-5 w-5" />
+              ) : (
+                <Eye className="h-5 w-5" />
+              )}
+            </button>
           </InputGroup>
 
           {/* Changed justify-between to justify-end since "Remember me" is gone */}
           <div className="flex items-center justify-end text-sm mb-6">
-            <a
-              href="#"
+            <Link
+              to="/forgot-password"
+              replace={true}
               className="font-medium text-blue-700 hover:text-blue-500"
             >
               Forgot password?
-            </a>
+            </Link>
           </div>
 
           <button
@@ -214,12 +237,12 @@ const ArpsLoginPage = () => {
         <div className="bg-gray-50 px-8 py-4 border-t border-gray-100 text-center">
           <p className="text-sm text-gray-600">
             Don't have an account?{" "}
-            <a
-              href="/register"
+            <Link
+              to="/register"
               className="font-bold text-blue-900 hover:text-blue-700"
             >
               Register here
-            </a>
+            </Link>
           </p>
         </div>
       </div>

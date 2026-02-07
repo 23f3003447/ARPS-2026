@@ -9,6 +9,9 @@ import {
 import ArpsLoginPage from "./Components/ArpsLoginPage";
 import ArpsForgotPassword from "./Components/ArpsForgotPassword";
 import RegisterPage from "./Components/RegisterPage";
+import ArpsHomePage from "./Components/ArpsHomePage";
+import ArpsNotFound from "./Components/ArpsNotFound";
+import ArpsUnauthorized from "./Components/ArpsUnauthorized";
 
 const App = () => {
   return (
@@ -16,15 +19,16 @@ const App = () => {
       <div className="App">
         <Routes>
           {/* Redirect root URL to Login */}
-          <Route path="/" element={<Navigate to="/login" replace />} />
+          <Route path="/" element={<ArpsHomePage />} />
 
           {/* Define Routes */}
           <Route path="/login" element={<ArpsLoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
           <Route path="/forgot-password" element={<ArpsForgotPassword />} />
+          <Route path="/unauthorised" element={<ArpsUnauthorized />} />
 
           {/* Catch-all route for 404s (optional) */}
-          <Route path="*" element={<Navigate to="/login" replace />} />
+          <Route path="*" element={<ArpsNotFound />} />
         </Routes>
       </div>
     </Router>

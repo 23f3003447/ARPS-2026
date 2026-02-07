@@ -182,7 +182,8 @@ const ParticipantRegistrationForm = () => {
     let isValid = true;
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     const phoneRegex = /^\d{7,15}$/;
-    const MAX_FILE_SIZE = 1 * 1024 * 1024; // 5MB in bytes
+    const MAX_FILE_SIZE = 2 * 1024 * 1024; // 2MB in bytes
+    const allowedTypes = ["application/pdf", "image/jpeg", "image/jpg"];
 
     // Personal Details
     if (!formData.fullName.trim()) newErrors.fullName = "Full Name is required";
@@ -235,8 +236,13 @@ const ParticipantRegistrationForm = () => {
     // --- FILE VALIDATION ---
     if (!formData.passportFile) {
       newErrors.passportFile = "Passport copy upload is required";
-    } else if (formData.passportFile.size > MAX_FILE_SIZE) {
-      newErrors.passportFile = "File size exceeds 1MB limit";
+    } else {
+      if (formData.passportFile.size > MAX_FILE_SIZE) {
+        newErrors.passportFile = "File size exceeds 2MB limit";
+      }
+      if (!allowedTypes.includes(formData.passportFile.type)) {
+        newErrors.passportFile = "Only PDF, JPEG, and JPG files are allowed";
+      }
     }
 
     if (Object.keys(newErrors).length > 0) {
@@ -258,13 +264,14 @@ const ParticipantRegistrationForm = () => {
 
   const handleFileChange = (e) => {
     const file = e.target.files[0];
+    const MAX_FILE_SIZE = 2 * 1024 * 1024; // 2MB
     setFormData((prev) => ({ ...prev, passportFile: file }));
 
     // Immediate feedback if file is too big (Optional UX improvement)
-    if (file && file.size > 5 * 1024 * 1024) {
+    if (file.size > MAX_FILE_SIZE) {
       setErrors((prev) => ({
         ...prev,
-        passportFile: "File size exceeds 5MB limit",
+        passportFile: "File size exceeds 2MB limit",
       }));
     } else {
       setErrors((prev) => ({ ...prev, passportFile: null }));
@@ -296,10 +303,13 @@ const ParticipantRegistrationForm = () => {
       dataToSend.append("passportFile", formData.passportFile);
 
     try {
-      const response = await fetch("http://127.0.0.1:8000/register", {
-        method: "POST",
-        body: dataToSend,
-      });
+      const response = await fetch(
+        `${import.meta.env.VITE_BACKEND_URL}/register`,
+        {
+          method: "POST",
+          body: dataToSend,
+        },
+      );
 
       const result = await response.json();
 
@@ -314,16 +324,20 @@ const ParticipantRegistrationForm = () => {
             type: "error",
             text: result.detail || "Please fix the errors below.",
           });
+
+          window.scrollTo({ top: 0, behavior: "smooth" });
         } else {
           setStatusMessage({
             type: "error",
             text: result.detail || "Registration failed.",
           });
+          window.scrollTo({ top: 0, behavior: "smooth" });
         }
       }
     } catch (error) {
       console.error("Network Error:", error);
       setStatusMessage({ type: "error", text: "Network connection failed." });
+      window.scrollTo({ top: 0, behavior: "smooth" });
     } finally {
       setIsSubmitting(false);
     }
@@ -708,7 +722,7 @@ const ParticipantRegistrationForm = () => {
               {/* FILE UPLOAD (COMPULSORY + SIZE CHECK) */}
               <div className="col-span-1 md:col-span-3">
                 <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Upload Passport Copy (.pdf){" "}
+                  Upload Passport Copy (.pdf, .jpeg, .jpg){" "}
                   <span className="text-red-500">*</span>
                 </label>
                 <div
@@ -730,13 +744,15 @@ const ParticipantRegistrationForm = () => {
                           name="file-upload"
                           type="file"
                           className="sr-only"
-                          accept=".pdf"
+                          accept=".pdf,.jpg,.jpeg"
                           onChange={handleFileChange}
                         />
                       </label>
                       <p className="pl-1">or drag and drop</p>
                     </div>
-                    <p className="text-xs text-gray-500">PDF up to 5MB</p>
+                    <p className="text-xs text-gray-500">
+                      PDF, JPG, or JPEG up to 2MB
+                    </p>
                     {formData.passportFile && (
                       <p className="text-sm text-green-600 font-semibold mt-2">
                         Selected: {formData.passportFile.name}
