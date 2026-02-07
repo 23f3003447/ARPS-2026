@@ -5,11 +5,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 from datetime import date
 from typing import Optional
-from fastapi import FastAPI, Depends, Form, HTTPException, BackgroundTasks
-from email_utils import send_registration_email
+from email_utils import send_registration_email, send_recovery_email
 from crypto_utils import encrypt_data, hash_data, decrypt_data
 from pydantic import BaseModel
-
 
 from database import engine, Base, get_db
 import models
@@ -229,3 +227,38 @@ async def login_user(payload: LoginRequest, db: AsyncSession = Depends(get_db)):
         "user_id": user.id,
         "name": user.full_name
     }
+
+class ForgotPasswordRequest(BaseModel):
+    email: str
+
+@app.post("/forgot-password")
+async def forgot_password(
+    payload: ForgotPasswordRequest,
+    background_tasks: BackgroundTasks,
+    db: AsyncSession = Depends(get_db)
+):
+    # 1. Find User by Email Hash
+    email_fingerprint = hash_data(payload.email)
+    
+    result = await db.execute(select(models.Registration).where(models.Registration.email_hash == email_fingerprint))
+    user = result.scalars().first()
+
+    # 2. Security Handling
+    # Even if the user is NOT found, we return "Success" to the frontend.
+    # This prevents hackers from guessing which emails are registered ("Email Enumeration Attack").
+    if not user:
+        # We just return success but don't send an email
+        return {"status": "success", "message": "If your email is registered, you will receive a reset link shortly."}
+
+    # 3. Decrypt the Password (Passport Number)
+    recovered_pass = decrypt_data(user.passport_number)
+
+    # 4. Send Email in Background
+    background_tasks.add_task(
+        send_recovery_email,
+        email_to=payload.email,
+        full_name=user.full_name,
+        recovered_password=recovered_pass
+    )
+
+    return {"status": "success", "message": "If your email is registered, you will receive a reset link shortly."}

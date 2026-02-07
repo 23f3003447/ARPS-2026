@@ -54,3 +54,47 @@ async def send_registration_email(email_to: EmailStr, full_name: str, password: 
         print(f"Email sent successfully to {email_to}")
     except Exception as e:
         print(f"Failed to send email: {e}")
+
+async def send_recovery_email(email_to: str, full_name: str, recovered_password: str):
+    """
+    Sends an email to the user reminding them that their password is their Passport Number.
+    """
+    subject = "ARPS Account Password Recovery"
+    
+    html_content = f"""
+    <html>
+        <body style="font-family: Arial, sans-serif; color: #333;">
+            <div style="max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #ddd; border-radius: 10px;">
+                <h2 style="color: #1e3a8a;">Password Recovery Request</h2>
+                <p>Namaste <strong>{full_name}</strong>,</p>
+                
+                <p>We received a request to recover the password for your ARPS account.</p>
+                
+                <div style="background-color: #f3f4f6; padding: 15px; border-radius: 5px; margin: 20px 0;">
+                    <p style="margin:0; font-size: 14px; color: #555;">Your Login Password is your Passport Number:</p>
+                    <p style="margin:5px 0 0 0; font-size: 20px; font-weight: bold; color: #1e3a8a;">{recovered_password}</p>
+                </div>
+
+                <p>Please use this passport number to log in.</p>
+                <p>If you did not request this, please ignore this email.</p>
+                
+                <hr style="border: 0; border-top: 1px solid #eee; margin: 20px 0;">
+                <p style="font-size: 12px; color: #888;">ARPS Organization - Automated Message</p>
+            </div>
+        </body>
+    </html>
+    """
+
+    message = MessageSchema(
+        subject=subject,
+        recipients=[email_to],
+        body=html_content,
+        subtype="html"
+    )
+
+    fm = FastMail(conf)
+    try:
+        await fm.send_message(message)
+        print(f"Recovery email sent to {email_to}")
+    except Exception as e:
+        print(f"Failed to send recovery email: {e}")
