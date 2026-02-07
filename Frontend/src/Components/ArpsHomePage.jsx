@@ -62,7 +62,7 @@ const ArpsHomePage = () => {
             </h1>
             <p className="max-w-xl mx-auto text-lg sm:text-xl text-gray-600">
               Manage your registrations, update your details, and stay connected
-              with the organization seamlessly.
+              with the event seamlessly.
             </p>
           </div>
 

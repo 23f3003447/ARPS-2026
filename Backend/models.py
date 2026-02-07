@@ -37,3 +37,5 @@ class Registration(Base):
     date_of_expiry = Column(Date, nullable=True)
     place_of_issue = Column(String, nullable=True)
     visa_required = Column(String, default="No")
+
+    passport_file_path = Column(String, nullable=True)

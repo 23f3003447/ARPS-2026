@@ -1,5 +1,9 @@
+import shutil
+import uuid
+import os
+from dotenv import load_dotenv
 import re
-from fastapi import FastAPI, Depends, Form, HTTPException, BackgroundTasks, Body 
+from fastapi import FastAPI, Depends, Form, HTTPException, BackgroundTasks, Body, UploadFile, File
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
@@ -8,10 +12,19 @@ from typing import Optional
 from email_utils import send_registration_email, send_recovery_email
 from crypto_utils import encrypt_data, hash_data, decrypt_data
 from pydantic import BaseModel
+from file_validator import validate_file
 
 from database import engine, Base, get_db
 import models
 from models import Registration
+
+load_dotenv()
+# Read the path from .env. Default to a local 'uploads' folder if missing.
+UPLOAD_DIR = os.getenv("PASSPORT_UPLOAD_DIR", "uploads/passports")
+
+# Create the directory immediately if it doesn't exist
+os.makedirs(UPLOAD_DIR, exist_ok=True)
+print(f"📂 Storing passports in: {UPLOAD_DIR}")
 
 app = FastAPI()
 
@@ -58,6 +71,7 @@ async def register_user(
     dateOfExpiry: date = Form(...),
     placeOfIssue: str = Form(...),
     visaRequired: str = Form(...),
+    passportFile: UploadFile = File(...),
     
     # Dependencies
     background_tasks: BackgroundTasks = BackgroundTasks(),
@@ -110,13 +124,37 @@ async def register_user(
     # ==========================================
 
     try:
-        # 1. Generate Hashes for Duplicate Checking
+        # ==========================
+        # 🛡️ SECURITY & FILE UPLOAD (NEW BLOCK)
+        # ==========================
+        
+        # 1. Validate File Security (Size & Type)
+        await validate_file(passportFile)
+
+        # 2. Generate Safe Filename
+        # We rename the file to a random UUID to prevent overwriting/hacking
+        # We try to detect extension from content_type, default to .pdf
+        ext_map = {"application/pdf": ".pdf", "image/jpeg": ".jpg", "image/jpg": ".jpg", "image/png": ".png"}
+        file_extension = ext_map.get(passportFile.content_type, ".pdf")
+        unique_filename = f"{uuid.uuid4()}{file_extension}"
+        
+        # 3. Save File to Disk
+        save_path = os.path.join(UPLOAD_DIR, unique_filename)
+        
+        with open(save_path, "wb") as buffer:
+            shutil.copyfileobj(passportFile.file, buffer)
+
+        # ==========================
+        # 💾 DATABASE OPERATIONS
+        # ==========================
+
+        # 4. Generate Hashes for Duplicate Checking
         email_fingerprint = hash_data(email)
         passport_fingerprint = hash_data(passportNumber)
         whatsapp_fingerprint = hash_data(whatsappNumber)
         mobile_fingerprint = hash_data(mobileNumber)
 
-        # 2. Check Duplicates using the HASH column (Fast & Secure)
+        # 5. Check Duplicates (Existing Logic)
         q_email = await db.execute(select(models.Registration).where(models.Registration.email_hash == email_fingerprint))
         if q_email.scalars().first():
             raise HTTPException(status_code=400, detail="Email already registered")
@@ -134,13 +172,16 @@ async def register_user(
             if q_whatsapp.scalars().first():
                 raise HTTPException(status_code=400, detail="WhatsApp number already registered")
 
-        # 3. Create Record (Encrypt Sensitive Data)
+        # 6. Create Record (Add passport_file_path)
         new_registration = models.Registration(
             full_name=fullName,
             dob=dob,
             gender=gender,
             age=age,
             
+            # 📂 NEW: SAVE FILENAME TO DB
+            passport_file_path=unique_filename, 
+
             # 🔒 ENCRYPT SENSITIVE DATA
             email=encrypt_data(email),
             mobile_number=encrypt_data(mobileNumber),
@@ -181,6 +222,7 @@ async def register_user(
         return {"status": "success", "message": "Registration successful", "id": new_registration.id}
 
     except HTTPException as he:
+        # If file validation fails, we want to catch it here
         raise he
     except Exception as e:
         await db.rollback()
