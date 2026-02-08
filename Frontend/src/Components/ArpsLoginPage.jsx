@@ -199,7 +199,7 @@ const ArpsLoginPage = () => {
               required
               error={errors.password}
             >
-              <div className="relative">
+              
                 <input
                   type={showPassword ? "text" : "password"}
                   name="password"
@@ -219,7 +219,7 @@ const ArpsLoginPage = () => {
                     <Eye className="h-5 w-5" />
                   )}
                 </button>
-              </div>
+              
             </InputGroup>
 
             <div className="flex items-center justify-end text-sm mt-2">
@@ -261,7 +261,7 @@ const ArpsLoginPage = () => {
         </div>
 
         <p className="mt-8 text-center text-xs text-gray-400">
-          &copy; 2024 ARPS Organization. All rights reserved.
+          &copy; 2026 ARPS Event. All rights reserved.
         </p>
       </div>
     </div>
