@@ -7,4 +7,4 @@ email-validator
 python-jose
 asyncpg
 fastapi-mail
-python-multipart
+python-multipart  

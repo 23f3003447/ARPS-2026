@@ -24,7 +24,7 @@ UPLOAD_DIR = os.getenv("PASSPORT_UPLOAD_DIR", "uploads/passports")
 
 # Create the directory immediately if it doesn't exist
 os.makedirs(UPLOAD_DIR, exist_ok=True)
-print(f"📂 Storing passports in: {UPLOAD_DIR}")
+print(f" Storing passports in: {UPLOAD_DIR}")
 
 app = FastAPI()
 

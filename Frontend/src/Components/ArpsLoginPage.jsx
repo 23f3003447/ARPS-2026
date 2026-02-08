@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Mail, Lock, LogIn, ArrowRight, Eye, EyeOff } from "lucide-react"; // Added Eye, EyeOff
+import { Mail, Lock, ArrowRight, Eye, EyeOff } from "lucide-react";
 import { Link } from "react-router-dom";
 
 // --- Helper Components ---
@@ -48,9 +48,7 @@ const ArpsLoginPage = () => {
     password: "",
   });
 
-  // New state for toggling password visibility
   const [showPassword, setShowPassword] = useState(false);
-
   const [errors, setErrors] = useState({});
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [statusMessage, setStatusMessage] = useState(null);
@@ -58,7 +56,6 @@ const ArpsLoginPage = () => {
   const handleChange = (e) => {
     const { name, value } = e.target;
     setFormData((prev) => ({ ...prev, [name]: value }));
-    // Clear error instantly
     if (errors[name]) {
       setErrors((prev) => ({ ...prev, [name]: null }));
     }
@@ -97,14 +94,11 @@ const ArpsLoginPage = () => {
     setIsSubmitting(true);
 
     try {
-      // REPLACE with your actual Login API endpoint
       const response = await fetch(
         `${import.meta.env.VITE_BACKEND_URL}/login`,
         {
           method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
+          headers: { "Content-Type": "application/json" },
           body: JSON.stringify(formData),
         },
       );
@@ -117,8 +111,6 @@ const ArpsLoginPage = () => {
           text: "Login successful! Redirecting...",
         });
         console.log("Login Token:", result.token);
-        // TODO: Redirect user to dashboard
-        // window.location.href = '/dashboard';
       } else {
         setStatusMessage({
           type: "error",
@@ -133,123 +125,145 @@ const ArpsLoginPage = () => {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 flex flex-col justify-center items-center px-4 sm:px-6 lg:px-8">
-      <div className="max-w-md w-full bg-white rounded-2xl shadow-xl overflow-hidden">
-        {/* Header */}
-        <div className="bg-blue-900 px-8 py-8 text-white text-center">
-          <div className="mx-auto bg-blue-800 w-16 h-16 rounded-full flex items-center justify-center mb-4">
-            {/* <LogIn className="w-8 h-8 text-blue-200" /> */}
-            <img
-              src="/src/assets/logo.jpeg"
-              alt="ARPS Logo"
-              srcSet=""
-              className="rounded-full "
-            />
-          </div>
-          <h2 className="text-3xl font-bold tracking-wide uppercase">
-            Welcome
-          </h2>
-          <p className="text-blue-200 text-sm mt-2">
-            Sign in to access your ARPS dashboard
-          </p>
-        </div>
-
-        {/* Form */}
-        <form onSubmit={handleSubmit} className="p-8 space-y-2" noValidate>
-          {statusMessage && (
-            <div
-              className={`mb-4 p-3 rounded-md text-center text-sm font-semibold border ${statusMessage.type === "success" ? "bg-green-100 text-green-700 border-green-200" : "bg-red-100 text-red-700 border-red-200"}`}
-            >
-              {statusMessage.text}
-            </div>
-          )}
-
-          <InputGroup
-            label="Email Address"
-            icon={Mail}
-            required
-            error={errors.email}
-          >
-            <input
-              type="email"
-              name="email"
-              value={formData.email}
-              onChange={handleChange}
-              className={inputClasses(true, !!errors.email)}
-              placeholder="you@example.com"
-            />
-          </InputGroup>
-
-          <InputGroup
-            label="Password"
-            icon={Lock}
-            required
-            error={errors.password}
-          >
-            <input
-              // Toggle type between text and password
-              type={showPassword ? "text" : "password"}
-              name="password"
-              value={formData.password}
-              onChange={handleChange}
-              // Added pr-10 to prevent text from overlapping with the eye icon
-              className={`${inputClasses(true, !!errors.password)} pr-10`}
-              placeholder="••••••••"
-            />
-
-            {/* Toggle Button Positioned Absolute Right */}
-            <button
-              type="button"
-              onClick={() => setShowPassword(!showPassword)}
-              className="absolute inset-y-0 right-0 pr-3 flex items-center text-gray-400 hover:text-gray-600 focus:outline-none cursor-pointer"
-            >
-              {showPassword ? (
-                <EyeOff className="h-5 w-5" />
-              ) : (
-                <Eye className="h-5 w-5" />
-              )}
-            </button>
-          </InputGroup>
-
-          {/* Changed justify-between to justify-end since "Remember me" is gone */}
-          <div className="flex items-center justify-end text-sm mb-6">
-            <Link
-              to="/forgot-password"
-              replace={true}
-              className="font-medium text-blue-700 hover:text-blue-500"
-            >
-              Forgot password?
-            </Link>
-          </div>
-
-          <button
-            type="submit"
-            disabled={isSubmitting}
-            className={`w-full flex justify-center items-center text-white font-bold py-3 px-4 rounded-lg shadow-lg transition-all 
-                ${isSubmitting ? "bg-gray-400 cursor-not-allowed" : "bg-blue-900 hover:bg-blue-800 hover:shadow-xl"}`}
-          >
-            {isSubmitting ? "Signing in..." : "Sign In"}
-            {!isSubmitting && <ArrowRight className="ml-2 h-5 w-5" />}
-          </button>
-        </form>
-
-        {/* Footer */}
-        <div className="bg-gray-50 px-8 py-4 border-t border-gray-100 text-center">
-          <p className="text-sm text-gray-600">
-            Don't have an account?{" "}
-            <Link
-              to="/register"
-              className="font-bold text-blue-900 hover:text-blue-700"
-            >
-              Register here
-            </Link>
-          </p>
-        </div>
+    <div className="min-h-screen flex font-sans">
+      {/* --- Left Half: FULL PAGE LOGO --- */}
+      <div className="hidden lg:block lg:w-1/2 relative bg-blue-900">
+        <img
+          src="/src/assets/logo.jpeg"
+          alt="ARPS Logo"
+          className="absolute inset-0 w-full h-full object-cover"
+        />
+        {/* Optional: Slight dark overlay to ensure it looks distinct from the white form */}
+        <div className="absolute inset-0 bg-black/10"></div>
       </div>
 
-      <p className="mt-8 text-center text-xs text-gray-500">
-        &copy; 2024 ARPS Organization. All rights reserved.
-      </p>
+      {/* --- Right Half: Login Form --- */}
+      <div className="w-full lg:w-1/2 flex flex-col justify-center items-center p-4 sm:p-8 bg-gray-50">
+        <div className="max-w-md w-full bg-white rounded-2xl shadow-xl overflow-hidden">
+          {/* Header */}
+          <div className="bg-white px-8 pt-10 pb-6 text-center">
+            {/* Mobile-only logo (Since left side is hidden on mobile) */}
+            <div className="lg:hidden mx-auto bg-blue-50 w-24 h-24 rounded-full flex items-center justify-center mb-6 overflow-hidden">
+              <img
+                src="/src/assets/logo.jpeg"
+                alt="ARPS Logo"
+                className="w-full h-full object-cover"
+              />
+            </div>
+
+            <h2 className="text-3xl font-extrabold text-gray-900 tracking-tight">
+              Welcome Back
+            </h2>
+            <p className="text-gray-500 text-sm mt-2">
+              Please enter your details to sign in
+            </p>
+          </div>
+
+          {/* Form */}
+          <form
+            onSubmit={handleSubmit}
+            className="px-8 pb-8 pt-2 space-y-5"
+            noValidate
+          >
+            {statusMessage && (
+              <div
+                className={`p-3 rounded-md text-center text-sm font-semibold border ${
+                  statusMessage.type === "success"
+                    ? "bg-green-50 text-green-700 border-green-200"
+                    : "bg-red-50 text-red-700 border-red-200"
+                }`}
+              >
+                {statusMessage.text}
+              </div>
+            )}
+
+            <InputGroup
+              label="Email Address"
+              icon={Mail}
+              required
+              error={errors.email}
+            >
+              <input
+                type="email"
+                name="email"
+                value={formData.email}
+                onChange={handleChange}
+                className={inputClasses(true, !!errors.email)}
+                placeholder="you@example.com"
+              />
+            </InputGroup>
+
+            <InputGroup
+              label="Password"
+              icon={Lock}
+              required
+              error={errors.password}
+            >
+              <div className="relative">
+                <input
+                  type={showPassword ? "text" : "password"}
+                  name="password"
+                  value={formData.password}
+                  onChange={handleChange}
+                  className={`${inputClasses(true, !!errors.password)} pr-10`}
+                  placeholder="••••••••"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(!showPassword)}
+                  className="absolute inset-y-0 right-0 pr-3 flex items-center text-gray-400 hover:text-gray-600 focus:outline-none cursor-pointer"
+                >
+                  {showPassword ? (
+                    <EyeOff className="h-5 w-5" />
+                  ) : (
+                    <Eye className="h-5 w-5" />
+                  )}
+                </button>
+              </div>
+            </InputGroup>
+
+            <div className="flex items-center justify-end text-sm mt-2">
+              <Link
+                to="/forgot-password"
+                className="font-medium text-blue-700 hover:text-blue-500 transition-colors"
+              >
+                Forgot password?
+              </Link>
+            </div>
+
+            <button
+              type="submit"
+              disabled={isSubmitting}
+              className={`w-full flex justify-center items-center text-white font-bold py-3.5 px-4 rounded-lg shadow-lg transition-all transform hover:-translate-y-0.5 
+                  ${
+                    isSubmitting
+                      ? "bg-gray-400 cursor-not-allowed"
+                      : "bg-blue-900 hover:bg-blue-800 hover:shadow-xl"
+                  }`}
+            >
+              {isSubmitting ? "Signing in..." : "Sign In"}
+              {!isSubmitting && <ArrowRight className="ml-2 h-5 w-5" />}
+            </button>
+          </form>
+
+          {/* Footer */}
+          <div className="bg-gray-50 px-8 py-4 border-t border-gray-100 text-center">
+            <p className="text-sm text-gray-600">
+              Don't have an account?{" "}
+              <Link
+                to="/register"
+                className="font-bold text-blue-900 hover:text-blue-700 transition-colors"
+              >
+                Register here
+              </Link>
+            </p>
+          </div>
+        </div>
+
+        <p className="mt-8 text-center text-xs text-gray-400">
+          &copy; 2024 ARPS Organization. All rights reserved.
+        </p>
+      </div>
     </div>
   );
 };
