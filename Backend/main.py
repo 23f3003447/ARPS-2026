@@ -1,14 +1,15 @@
+import re
+import os
 import shutil
 import uuid
-import os
 from dotenv import load_dotenv
-import re
-from fastapi import FastAPI, Depends, Form, HTTPException, BackgroundTasks, Body, UploadFile, File, Response
+
+from fastapi import FastAPI, Depends, Form, HTTPException, BackgroundTasks, File, UploadFile, Response
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 from datetime import date
-from typing import Optional
+
 from email_utils import send_registration_email, send_recovery_email
 from crypto_utils import encrypt_data, hash_data, decrypt_data
 from pydantic import BaseModel
@@ -16,20 +17,16 @@ from file_validator import validate_file
 
 from database import engine, Base, get_db
 import models
-from models import Registration
 
+# --- SETUP ENVIRONMENT & UPLOAD DIR ---
 load_dotenv()
-# Read the path from .env. Default to a local 'uploads' folder if missing.
 UPLOAD_DIR = os.getenv("PASSPORT_UPLOAD_DIR", "uploads/passports")
-
-# Create the directory immediately if it doesn't exist
 os.makedirs(UPLOAD_DIR, exist_ok=True)
-print(f" Storing passports in: {UPLOAD_DIR}")
 
 app = FastAPI()
 
-# Enable CORS for your React App
-origins = ["http://localhost:3000", "http://localhost:5173"]
+# Enable CORS
+origins = ["http://localhost:3000", "http://localhost:5173", "*"]
 app.add_middleware(
     CORSMiddleware,
     allow_origins=origins,
@@ -44,26 +41,24 @@ async def startup():
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
 
+# ==========================================
+# 📝 REGISTRATION ENDPOINT
+# ==========================================
 @app.post("/register")
 async def register_user(
-    # --- 1. Form Inputs (All set to Form(...) means they are required) ---
     fullName: str = Form(...),
     dob: date = Form(...),
     gender: str = Form(...),
     age: int = Form(...),
     email: str = Form(...),
-    
     mobileCode: str = Form(...),
     mobileNumber: str = Form(...),
-    
-    # I've made these required based on your request "All fields compulsory"
-    # If you want them optional, change Form(...) to Form(None)
     whatsappCode: str = Form(...), 
     whatsappNumber: str = Form(...),
     
-    sibirarthiCategory: str = Form(...),
-    selectedPranth: str = Form(...),
-    selectedCountry: str = Form(...),
+    sibirarthiCategory: str = Form(...), # Maps to SibirarthiCategory table
+    selectedPranth: str = Form(...),     # Maps to Pranth table
+    selectedCountry: str = Form(...),    # Maps to Country table
     currentResponsibility: str = Form(...),
     
     passportNumber: str = Form(...),
@@ -73,145 +68,117 @@ async def register_user(
     visaRequired: str = Form(...),
     passportFile: UploadFile = File(...),
     
-    # Dependencies
     background_tasks: BackgroundTasks = BackgroundTasks(),
     db: AsyncSession = Depends(get_db)
 ):
-    # ==========================================
-    # 🚨 CUSTOM VALIDATION BLOCK START
-    # ==========================================
+    # 1. Basic Validation
+    if not fullName.strip() or not email.strip() or not passportNumber.strip():
+        raise HTTPException(status_code=400, detail="Mandatory fields cannot be empty")
 
-    # 1. Check for Empty Strings (FastAPI allows "" by default, we must block it)
-    mandatory_fields = {
-        "Full Name": fullName,
-        "Gender": gender,
-        "Email": email,
-        "Mobile Number": mobileNumber,
-        "Passport Number": passportNumber,
-        "Place of Issue": placeOfIssue,
-        "Current Responsibility": currentResponsibility
-    }
-    for field_name, value in mandatory_fields.items():
-        if not value or not value.strip():
-            raise HTTPException(status_code=400, detail=f"{field_name} cannot be empty")
+    await validate_file(passportFile)
 
-    # 2. Validate Email Format
-    # Regex explanation: valid chars + @ + valid chars + . + valid chars
-    email_regex = r"^[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+$"
-    if not re.match(email_regex, email):
-        raise HTTPException(status_code=400, detail="Invalid Email Address format")
-
-    # 3. Validate Mobile Number (Digits only, length 7-15)
-    # This prevents users from entering "123" or "abcdef"
-    if not mobileNumber.isdigit() or len(mobileNumber) < 7 or len(mobileNumber) > 15:
-        raise HTTPException(status_code=400, detail="Mobile Number must be valid (7-15 digits)")
+    # 2. Generate Safe Filename & Save
+    ext_map = {"application/pdf": ".pdf", "image/jpeg": ".jpg", "image/jpg": ".jpg", "image/png": ".png"}
+    file_extension = ext_map.get(passportFile.content_type, ".pdf")
+    unique_filename = f"{uuid.uuid4()}{file_extension}"
+    save_path = os.path.join(UPLOAD_DIR, unique_filename)
     
-    # (Optional) Validate WhatsApp if it's meant to be a number too
-    if not whatsappNumber.isdigit() or len(whatsappNumber) < 7 or len(whatsappNumber) > 15:
-        raise HTTPException(status_code=400, detail="WhatsApp Number must be valid")
-
-    # 4. Passport Date Logic
-    # Rule: Issue Date < Expiry Date
-    if dateOfIssue >= dateOfExpiry:
-        raise HTTPException(status_code=400, detail="Passport Date of Issue must be before Date of Expiry")
-
-    # Rule: Passport should not be expired (Optional, but good practice)
-    if dateOfExpiry < date.today():
-        raise HTTPException(status_code=400, detail="Passport has already expired")
-
-    # ==========================================
-    # 🚨 VALIDATION BLOCK END
-    # ==========================================
+    with open(save_path, "wb") as buffer:
+        shutil.copyfileobj(passportFile.file, buffer)
 
     try:
-        # ==========================
-        # 🛡️ SECURITY & FILE UPLOAD (NEW BLOCK)
-        # ==========================
-        
-        # 1. Validate File Security (Size & Type)
-        await validate_file(passportFile)
-
-        # 2. Generate Safe Filename
-        # We rename the file to a random UUID to prevent overwriting/hacking
-        # We try to detect extension from content_type, default to .pdf
-        ext_map = {"application/pdf": ".pdf", "image/jpeg": ".jpg", "image/jpg": ".jpg", "image/png": ".png"}
-        file_extension = ext_map.get(passportFile.content_type, ".pdf")
-        unique_filename = f"{uuid.uuid4()}{file_extension}"
-        
-        # 3. Save File to Disk
-        save_path = os.path.join(UPLOAD_DIR, unique_filename)
-        
-        with open(save_path, "wb") as buffer:
-            shutil.copyfileobj(passportFile.file, buffer)
-
-        # ==========================
-        # 💾 DATABASE OPERATIONS
-        # ==========================
-
-        # 4. Generate Hashes for Duplicate Checking
+        # 3. Generate Fingerprints for Security
         email_fingerprint = hash_data(email)
-        passport_fingerprint = hash_data(passportNumber)
-        whatsapp_fingerprint = hash_data(whatsappNumber)
         mobile_fingerprint = hash_data(mobileNumber)
+        passport_fingerprint = hash_data(passportNumber)
 
-        # 5. Check Duplicates (Existing Logic)
-        q_email = await db.execute(select(models.Registration).where(models.Registration.email_hash == email_fingerprint))
+        # 4. Check for Duplicates across the different tables
+        q_email = await db.execute(select(models.User).where(models.User.email_hash == email_fingerprint))
         if q_email.scalars().first():
             raise HTTPException(status_code=400, detail="Email already registered")
-
-        q_passport = await db.execute(select(models.Registration).where(models.Registration.passport_hash == passport_fingerprint))
-        if q_passport.scalars().first():
-            raise HTTPException(status_code=400, detail="Passport number already registered")
-        
-        q_mobile = await db.execute(select(models.Registration).where(models.Registration.mobile_hash == mobile_fingerprint))
+            
+        q_mobile = await db.execute(select(models.Sibirarthi).where(models.Sibirarthi.mobile_hash == mobile_fingerprint))
         if q_mobile.scalars().first():
             raise HTTPException(status_code=400, detail="Mobile number already registered")
-        
-        if whatsappNumber:
-            q_whatsapp = await db.execute(select(models.Registration).where(models.Registration.whatsapp_hash == whatsapp_fingerprint))
-            if q_whatsapp.scalars().first():
-                raise HTTPException(status_code=400, detail="WhatsApp number already registered")
 
-        # 6. Create Record (Add passport_file_path)
-        new_registration = models.Registration(
+        q_passport = await db.execute(select(models.PassportDetail).where(models.PassportDetail.passport_hash == passport_fingerprint))
+        if q_passport.scalars().first():
+            raise HTTPException(status_code=400, detail="Passport already registered")
+
+        # 5. Lookups for Master Data (Role, Category, Country, Pranth)
+        
+        # Default Role for new public registrations is "Sibirarthi"
+        q_role = await db.execute(select(models.Role).where(models.Role.role_name == "Sibirarthi"))
+        role_obj = q_role.scalars().first()
+
+        q_category = await db.execute(select(models.SibirarthiCategory).where(models.SibirarthiCategory.name == sibirarthiCategory))
+        category_obj = q_category.scalars().first()
+
+        q_country = await db.execute(select(models.Country).where(models.Country.name == selectedCountry))
+        country_obj = q_country.scalars().first()
+
+        q_pranth = await db.execute(select(models.Pranth).where(models.Pranth.name == selectedPranth))
+        pranth_obj = q_pranth.scalars().first()
+
+        if not all([role_obj, category_obj, country_obj, pranth_obj]):
+            raise HTTPException(status_code=400, detail="Invalid Category, Country, or Pranth selected.")
+
+        # 6. Create the USER (Authentication Identity)
+        new_user = models.User(
             full_name=fullName,
+            email=encrypt_data(email),
+            email_hash=email_fingerprint,
+            password_hash=hash_data(passportNumber), # We hash the passport to use as password
+            role_id=role_obj.id,
+            country_id=country_obj.id,
+            pranth_id=pranth_obj.id
+        )
+        db.add(new_user)
+        await db.flush() # Get the new_user.id
+
+        # 7. Create the SIBIRARTHI (Logistics Profile)
+        new_sibirarthi = models.Sibirarthi(
+            user_id=new_user.id,
+            sibirarthi_category_id=category_obj.id,
+            country=selectedCountry,
             dob=dob,
             gender=gender,
             age=age,
-            
-            # 📂 NEW: SAVE FILENAME TO DB
-            passport_file_path=unique_filename, 
-
-            # 🔒 ENCRYPT SENSITIVE DATA
-            email=encrypt_data(email),
+            current_responsibility=currentResponsibility, # Now in its proper column
             mobile_number=encrypt_data(mobileNumber),
-            whatsapp_number=encrypt_data(whatsappNumber),
-            passport_number=encrypt_data(passportNumber),
-            
-            # 🔍 SAVE HASHES
-            email_hash=email_fingerprint,
-            passport_hash=passport_fingerprint,
-            whatsapp_hash=whatsapp_fingerprint,
             mobile_hash=mobile_fingerprint,
-            
-            # Standard Data
-            mobile_code=mobileCode,
-            whatsapp_code=whatsappCode,
-            sibirarthi_category=sibirarthiCategory,
-            selected_pranth=selectedPranth,
-            selected_country=selectedCountry,
-            current_responsibility=currentResponsibility,
+            whatsapp_number=encrypt_data(whatsappNumber) if whatsappNumber else None,
+            whatsapp_hash=hash_data(whatsappNumber) if whatsappNumber else None
+        )
+        db.add(new_sibirarthi)
+        await db.flush() # Get the new_sibirarthi.id
+
+        # 8. Create the PASSPORT Record
+        new_passport = models.PassportDetail(
+            sibirarthi_id=new_sibirarthi.id,
+            passport_number=encrypt_data(passportNumber),
+            passport_hash=passport_fingerprint,
             date_of_issue=dateOfIssue,
             date_of_expiry=dateOfExpiry,
             place_of_issue=placeOfIssue,
-            visa_required=visaRequired
+            file_path=unique_filename # Saving the local file name
         )
+        db.add(new_passport)
 
-        db.add(new_registration)
+        # 9. Create the VISA Record
+        initial_visa_status = "Pending" if visaRequired.lower() == "yes" else "Not Required"
+        new_visa = models.VisaDetail(
+            sibirarthi_id=new_sibirarthi.id,
+            visa_required=visaRequired,
+            status=initial_visa_status
+        )
+        db.add(new_visa)
+        
+        # 🚀 10. COMMIT EVERYTHING AT ONCE
         await db.commit()
-        await db.refresh(new_registration)
+        await db.refresh(new_user)
 
-        # 7. Send Email (Background Task)
+        # Send Email
         background_tasks.add_task(
             send_registration_email, 
             email_to=email, 
@@ -219,57 +186,73 @@ async def register_user(
             password=passportNumber
         )
 
-        return {"status": "success", "message": "Registration successful", "id": new_registration.id}
+        return {"status": "success", "message": "Registration successful"}
 
     except HTTPException as he:
-        # If file validation fails, we want to catch it here
         raise he
     except Exception as e:
         await db.rollback()
         print(f"Server Error: {e}")
         raise HTTPException(status_code=500, detail="Internal Server Error")
 
-@app.get("/registrations")
-async def get_registrations(db: AsyncSession = Depends(get_db)):
-    result = await db.execute(select(models.Registration))
-    registrations = result.scalars().all()
-    return registrations
 
+# ==========================================
+# 🔐 LOGIN ENDPOINT
+# ==========================================
 class LoginRequest(BaseModel):
     email: str
     password: str
 
 @app.post("/login")
-async def login_user(payload: LoginRequest, db: AsyncSession = Depends(get_db)):
+async def login_user(payload: LoginRequest, response: Response, db: AsyncSession = Depends(get_db)):
     
-    # --- Step 1: Find the User ---
-    # We search using the Email Hash (Fingerprint)
+    # 1. Find User by Email Hash
     email_fingerprint = hash_data(payload.email)
-    
-    result = await db.execute(select(models.Registration).where(models.Registration.email_hash == email_fingerprint))
+    result = await db.execute(select(models.User).where(models.User.email_hash == email_fingerprint))
     user = result.scalars().first()
 
     if not user:
-        # User not found
         raise HTTPException(status_code=401, detail="Invalid email or password")
 
-    # --- Step 2: Verify Password (Passport Number) ---
-    # Decrypt the stored passport number to check against input password
-    decrypted_passport = decrypt_data(user.passport_number)
-    
-    # Compare (using strip() to remove accidental spaces)
-    if payload.password.strip() != decrypted_passport:
+    # 2. Verify Password 
+    if hash_data(payload.password) != user.password_hash:
         raise HTTPException(status_code=401, detail="Invalid email or password")
 
-    # --- Step 3: Success ---
+    # 3. Get User Role
+    q_role = await db.execute(select(models.Role).where(models.Role.id == user.role_id))
+    role_obj = q_role.scalars().first()
+    role_name = role_obj.role_name if role_obj else "Sibirarthi"
+
+    # 4. Set Cookies
+    response.set_cookie(
+        key="access_token",
+        value=f"fake-jwt-token-{user.id}",
+        httponly=True,
+        max_age=86400,
+        samesite="lax",
+        secure=False
+    )
+
+    response.set_cookie(
+        key="user_role",
+        value=role_name,
+        httponly=False,
+        max_age=86400,
+        samesite="lax",
+        secure=False
+    )
+
     return {
         "status": "success", 
         "message": "Login successful", 
-        "token": f"fake-jwt-token-{user.id}", 
         "user_id": user.id,
-        "name": user.full_name
+        "name": user.full_name,
+        "role": role_name
     }
 
+# ==========================================
+# 🔑 FORGOT PASSWORD ENDPOINT
+# ==========================================
 class ForgotPasswordRequest(BaseModel):
     email: str
 
@@ -281,26 +264,30 @@ async def forgot_password(
 ):
     # 1. Find User by Email Hash
     email_fingerprint = hash_data(payload.email)
-    
-    result = await db.execute(select(models.Registration).where(models.Registration.email_hash == email_fingerprint))
+    result = await db.execute(select(models.User).where(models.User.email_hash == email_fingerprint))
     user = result.scalars().first()
 
-    # 2. Security Handling
-    # Even if the user is NOT found, we return "Success" to the frontend.
-    # This prevents hackers from guessing which emails are registered ("Email Enumeration Attack").
     if not user:
-        # We just return success but don't send an email
         return {"status": "success", "message": "If your email is registered, you will receive a reset link shortly."}
 
-    # 3. Decrypt the Password (Passport Number)
-    recovered_pass = decrypt_data(user.passport_number)
-
-    # 4. Send Email in Background
-    background_tasks.add_task(
-        send_recovery_email,
-        email_to=payload.email,
-        full_name=user.full_name,
-        recovered_password=recovered_pass
+    # 2. Find the Passport Number to email to them
+    # We join User -> Sibirarthi -> PassportDetail
+    q_passport = await db.execute(
+        select(models.PassportDetail.passport_number)
+        .join(models.Sibirarthi, models.Sibirarthi.id == models.PassportDetail.sibirarthi_id)
+        .where(models.Sibirarthi.user_id == user.id)
     )
+    encrypted_passport = q_passport.scalars().first()
+
+    if encrypted_passport:
+        recovered_pass = decrypt_data(encrypted_passport)
+
+        # 3. Send Email in Background
+        background_tasks.add_task(
+            send_recovery_email,
+            email_to=payload.email,
+            full_name=user.full_name,
+            recovered_password=recovered_pass
+        )
 
     return {"status": "success", "message": "If your email is registered, you will receive a reset link shortly."}
