@@ -7,6 +7,7 @@ from dotenv import load_dotenv
 from fastapi import FastAPI, Depends, Form, HTTPException, BackgroundTasks, File, UploadFile, Response
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import sessionmaker
 from sqlalchemy.future import select
 from datetime import date
 
@@ -36,10 +37,76 @@ app.add_middleware(
 )
 
 # Create Database Tables on Startup
+# ==========================================
+# 🚀 DATABASE BOOTSTRAP (AUTO-SEEDING)
+# ==========================================
+# Create a local session factory just for background/startup tasks
+AsyncSessionLocal = sessionmaker(
+    bind=engine, class_=AsyncSession, expire_on_commit=False
+)
+
+async def seed_master_data():
+    """Checks for Master Data on startup and inserts it if missing."""
+    async with AsyncSessionLocal() as db:
+        try:
+            # 1. SEED ROLES
+            roles = [
+                "Administrator", "Event Administrator", "Backend Support Team",
+                "Regional Viewer", "Pranth Viewer", "Sibirarthi",
+                "Vyavasta Pramukh", "Samyojak", "Karyakarta", "Helpdesk"
+            ]
+            for r in roles:
+                exists = await db.execute(select(models.Role).where(models.Role.role_name == r))
+                if not exists.scalars().first():
+                    db.add(models.Role(role_name=r))
+
+            # 2. SEED CATEGORIES
+            categories = ["Pranth", "Arab Region", "Viswa Vibhag", "Bharat"]
+            for cat in categories:
+                exists = await db.execute(select(models.SibirarthiCategory).where(models.SibirarthiCategory.name == cat))
+                if not exists.scalars().first():
+                    db.add(models.SibirarthiCategory(name=cat))
+
+            # 3. SEED COUNTRIES & PRANTHS
+            country_pranth_map = {
+                "Bahrain": ["Bahrain"],
+                "Egypt": ["Egypt"],
+                "Kingdom of Saudi Arabia (KSA)": ["KSA Poorvam", "KSA Madhyam", "KSA Utharam"],
+                "Kuwait": ["Kuwait"],
+                "Oman": ["Salalah", "Muscat"], 
+                "Qatar": ["Qatar"],
+                "United Arab Emirates (UAE)": ["UAE Utharam", "UAE Madhyam", "UAE Dakshinam"]
+            }
+
+            for country_name, pranth_list in country_pranth_map.items():
+                q_country = await db.execute(select(models.Country).where(models.Country.name == country_name))
+                country_obj = q_country.scalars().first()
+                
+                if not country_obj:
+                    country_obj = models.Country(name=country_name)
+                    db.add(country_obj)
+                    await db.flush() 
+                
+                for pranth_name in pranth_list:
+                    q_pranth = await db.execute(select(models.Pranth).where(models.Pranth.name == pranth_name))
+                    if not q_pranth.scalars().first():
+                        db.add(models.Pranth(name=pranth_name, country_id=country_obj.id))
+            
+            await db.commit()
+            print("✅ Master data verified and seeded successfully.")
+        except Exception as e:
+            print(f"⚠️ Error seeding database: {e}")
+            await db.rollback()
+
+# Hook it into FastAPI's startup
 @app.on_event("startup")
 async def startup():
+    # 1. Create tables if they don't exist
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
+    
+    # 2. Run the seeder to verify data
+    await seed_master_data()
 
 # ==========================================
 # 📝 REGISTRATION ENDPOINT
