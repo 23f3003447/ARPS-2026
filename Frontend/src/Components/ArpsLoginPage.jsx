@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { Mail, Lock, ArrowRight, Eye, EyeOff } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 
 // --- Helper Components ---
 
@@ -43,6 +43,7 @@ const inputClasses = (hasIcon, hasError = false) => `
 // --- Main Component ---
 
 const ArpsLoginPage = () => {
+  const navigate = useNavigate();
   const [formData, setFormData] = useState({
     email: "",
     password: "",
@@ -111,6 +112,7 @@ const ArpsLoginPage = () => {
           text: "Login successful! Redirecting...",
         });
         console.log("Login Token:", result.token);
+        navigate("/dashboard");
       } else {
         setStatusMessage({
           type: "error",
@@ -199,27 +201,25 @@ const ArpsLoginPage = () => {
               required
               error={errors.password}
             >
-              
-                <input
-                  type={showPassword ? "text" : "password"}
-                  name="password"
-                  value={formData.password}
-                  onChange={handleChange}
-                  className={`${inputClasses(true, !!errors.password)} pr-10`}
-                  placeholder="••••••••"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword(!showPassword)}
-                  className="absolute inset-y-0 right-0 pr-3 flex items-center text-gray-400 hover:text-gray-600 focus:outline-none cursor-pointer"
-                >
-                  {showPassword ? (
-                    <EyeOff className="h-5 w-5" />
-                  ) : (
-                    <Eye className="h-5 w-5" />
-                  )}
-                </button>
-              
+              <input
+                type={showPassword ? "text" : "password"}
+                name="password"
+                value={formData.password}
+                onChange={handleChange}
+                className={`${inputClasses(true, !!errors.password)} pr-10`}
+                placeholder="••••••••"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword(!showPassword)}
+                className="absolute inset-y-0 right-0 pr-3 flex items-center text-gray-400 hover:text-gray-600 focus:outline-none cursor-pointer"
+              >
+                {showPassword ? (
+                  <EyeOff className="h-5 w-5" />
+                ) : (
+                  <Eye className="h-5 w-5" />
+                )}
+              </button>
             </InputGroup>
 
             <div className="flex items-center justify-end text-sm mt-2">

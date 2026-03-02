@@ -303,6 +303,7 @@ const ParticipantRegistrationForm = () => {
       dataToSend.append("passportFile", formData.passportFile);
 
     try {
+      console.log(formData);
       const response = await fetch(
         `${import.meta.env.VITE_BACKEND_URL}/register`,
         {

@@ -3,7 +3,7 @@ import {
   BrowserRouter as Router,
   Routes,
   Route,
-  Navigate,
+  Outlet,
 } from "react-router-dom";
 
 import ArpsLoginPage from "./Components/ArpsLoginPage";
@@ -13,31 +13,46 @@ import ArpsHomePage from "./Components/ArpsHomePage";
 import ArpsNotFound from "./Components/ArpsNotFound";
 import ProtectedRoute from "./Components/ProtectedRoute";
 import { AuthProvider } from "./context/AuthContext";
-import Dashboard from "./Components/Dashboard";
+import ShibirarthiDashboard from "./Components/ShibirarthiDashboard";
+import EditProfile from "./Components/EditProfile";
+import Header from "./Components/Header";
+import Footer from "./Components/Footer";
+import TravelDetails from "./Components/TravelDetails";
 
+const MainLayout = () => (
+  <div className="flex flex-col min-h-screen">
+    <Header />
+    <main className="flex-grow">
+      <Outlet /> {/* Child components render here */}
+    </main>
+    <Footer />
+  </div>
+);
 const App = () => {
   return (
     <Router>
       <AuthProvider>
-        <div className="App font-sans text-gray-900">
-          <Routes>
-            {/* --- Public Routes (Accessible to everyone) --- */}
+        <Routes>
+          {/* --- 1. ROUTES WITHOUT LAYOUT (Disabled) --- */}
+          <Route path="/login" element={<ArpsLoginPage />} />
+          <Route path="/register" element={<RegisterPage />} />
+          <Route path="/forgot-password" element={<ArpsForgotPassword />} />
+
+          {/* --- 2. ROUTES WITH LAYOUT (Enabled) --- */}
+          <Route element={<MainLayout />}>
             <Route path="/" element={<ArpsHomePage />} />
-            <Route path="/login" element={<ArpsLoginPage />} />
-            <Route path="/register" element={<RegisterPage />} />
 
-            {/* PLACE IT HERE 👇 */}
-            <Route path="/forgot-password" element={<ArpsForgotPassword />} />
-
-            {/* --- Protected Routes (Login required) --- */}
+            {/* Protected Routes inside the Layout */}
             <Route element={<ProtectedRoute />}>
-              <Route path="/dashboard" element={<Dashboard />} />
+              <Route path="/dashboard" element={<ShibirarthiDashboard />} />
+              <Route path="/edit-profile" element={<EditProfile />} />
+              <Route path="/travel-details" element={<TravelDetails />} />
             </Route>
 
-            {/* Catch-all */}
+            {/* Catch-all inside Layout (shows Header/Footer on 404) */}
             <Route path="*" element={<ArpsNotFound />} />
-          </Routes>
-        </div>
+          </Route>
+        </Routes>
       </AuthProvider>
     </Router>
   );

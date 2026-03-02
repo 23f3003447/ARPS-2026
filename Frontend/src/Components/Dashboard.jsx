@@ -4,7 +4,8 @@ import { useAuth } from "../context/AuthContext";
 import { LogOut, User, Shield, Users } from "lucide-react";
 
 const Dashboard = () => {
-  const { user, logout } = useAuth();
+  const { logout } = useAuth();
+  let user = { role: "participant", name: "Admin User" }; // Mock user data for testing
 
   if (!user) return <p>Loading...</p>;
 
