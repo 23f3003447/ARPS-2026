@@ -27,7 +27,7 @@ os.makedirs(UPLOAD_DIR, exist_ok=True)
 app = FastAPI()
 
 # Enable CORS
-origins = ["http://localhost:3000", "http://localhost:5173", "*"]
+origins = ["http://localhost:3000", "http://localhost:5173","*"]
 app.add_middleware(
     CORSMiddleware,
     allow_origins=origins,

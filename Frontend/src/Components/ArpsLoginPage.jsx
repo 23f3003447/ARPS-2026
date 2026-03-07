@@ -131,7 +131,7 @@ const ArpsLoginPage = () => {
       {/* --- Left Half: FULL PAGE LOGO --- */}
       <div className="hidden lg:block lg:w-1/2 relative bg-blue-900">
         <img
-          src="/src/assets/logo.jpeg"
+          src="/logo.jpeg"
           alt="ARPS Logo"
           className="absolute inset-0 w-full h-full object-cover"
         />

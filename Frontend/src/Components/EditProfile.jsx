@@ -1,11 +1,6 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import {
   User,
-  Mail,
-  MapPin,
-  Calendar,
-  HeartPulse,
-  ShieldAlert,
   Phone,
   Lock,
   Save,
@@ -13,44 +8,106 @@ import {
   Utensils,
   Camera,
   FileText,
+  ShieldAlert,
+  HeartPulse,
+  RefreshCw,
+  AlertCircle,
 } from "lucide-react";
 import { Link } from "react-router-dom";
 
-const EditProfile = ({ onBack, userData }) => {
+// --- Skeleton Component (Matches UI Layout) ---
+const SkeletonLoader = () => (
+  <div className="max-w-5xl mx-auto animate-pulse">
+    <div className="flex items-center gap-4 mb-8">
+      <div className="w-10 h-10 bg-slate-200 rounded-xl" />
+      <div className="space-y-2">
+        <div className="h-6 w-32 bg-slate-200 rounded" />
+        <div className="h-4 w-48 bg-slate-200 rounded" />
+      </div>
+    </div>
+    <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div className="lg:col-span-1 bg-white rounded-2xl p-6 border border-slate-100 space-y-4">
+        {[...Array(6)].map((_, i) => (
+          <div key={i} className="space-y-2">
+            <div className="h-3 w-16 bg-slate-100 rounded" />
+            <div className="h-9 w-full bg-slate-50 rounded-lg" />
+          </div>
+        ))}
+      </div>
+      <div className="lg:col-span-2 space-y-6">
+        <div className="bg-white rounded-2xl p-6 border border-slate-100 h-32 flex gap-6 items-center">
+          <div className="w-24 h-24 rounded-full bg-slate-200" />
+          <div className="flex-1 space-y-3">
+            <div className="h-5 w-32 bg-slate-200 rounded" />
+            <div className="h-4 w-full bg-slate-100 rounded" />
+          </div>
+        </div>
+        <div className="bg-white rounded-2xl p-8 border border-slate-100 h-64" />
+      </div>
+    </div>
+  </div>
+);
+
+const EditProfile = ({ onBack }) => {
   const [formData, setFormData] = useState({
-    // --- LOCKED FIELDS (From Registration - Read Only) ---
-    fullName: userData?.fullName || "Rajesh Sharma",
-    email: userData?.email || "rajesh.sharma@example.com",
-    dob: userData?.dob || "1990-05-15",
-    gender: userData?.gender || "Male",
-    category: userData?.category || "Arab Region",
-    country: userData?.country || "United Arab Emirates (UAE)",
-    pranth: userData?.pranth || "UAE Utharam",
-    passportNumber: userData?.passportNumber || "A12345678",
-
-    // --- EDITABLE FIELDS (User can change these) ---
-    currentResponsibility:
-      userData?.currentResponsibility || "Testing Coordinator",
-    mobileNumber: userData?.mobileNumber || "+971 501234567",
-    whatsappNumber: userData?.whatsappNumber || "+971 501234567",
-
-    emergencyContactName: userData?.emergencyContactName || "",
-    emergencyContactPhone: userData?.emergencyContactPhone || "",
-    emergencyRelation: userData?.emergencyRelation || "",
-
-    // NEW: Yes/No Logic for Food Preference
-    hasFoodPreference: userData?.hasFoodPreference || "No",
-    foodPreference: userData?.foodPreference || "", // Starts empty for them to type
-
-    medicalNotes: userData?.medicalNotes || "",
+    fullName: "",
+    email: "",
+    dob: "",
+    gender: "",
+    category: "",
+    country: "",
+    pranth: "",
+    passportNumber: "",
+    currentResponsibility: "",
+    mobileNumber: "",
+    whatsappNumber: "",
+    emergencyContactName: "",
+    emergencyContactPhone: "",
+    emergencyRelation: "",
+    hasFoodPreference: "No",
+    foodPreference: "",
+    medicalNotes: "",
   });
 
-  // State for Profile Photo
   const [photoFile, setPhotoFile] = useState(null);
-  const [photoPreview, setPhotoPreview] = useState(
-    userData?.profilePhotoUrl || null,
-  );
+  const [photoPreview, setPhotoPreview] = useState(null);
   const [isSaving, setIsSaving] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState(null);
+
+  const fetchUserData = async () => {
+    setIsLoading(true);
+    setError(null);
+    try {
+      const response = await fetch(
+        `${import.meta.env.VITE_BACKEND_URL}/profile`,
+        {
+          headers: { Authorization: `Bearer ${localStorage.getItem("token")}` },
+        },
+      );
+      if (!response.ok) throw new Error("Failed to fetch data");
+      const result = await response.json();
+
+      setFormData({
+        ...result,
+        hasFoodPreference:
+          result.foodPreference && result.foodPreference !== "None"
+            ? "Yes"
+            : "No",
+        foodPreference:
+          result.foodPreference === "None" ? "" : result.foodPreference,
+      });
+      if (result.profilePhotoUrl) setPhotoPreview(result.profilePhotoUrl);
+    } catch (err) {
+      setError("Network error: Unable to retrieve profile information.");
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchUserData();
+  }, []);
 
   const handleChange = (e) => {
     const { name, value } = e.target;
@@ -59,47 +116,86 @@ const EditProfile = ({ onBack, userData }) => {
 
   const handlePhotoChange = (e) => {
     const file = e.target.files[0];
-    if (file) {
-      if (file.size > 2 * 1024 * 1024) {
-        alert("File size must be less than 2MB");
-        return;
-      }
+    if (file && file.size < 2 * 1024 * 1024) {
       setPhotoFile(file);
       setPhotoPreview(URL.createObjectURL(file));
+    } else if (file) {
+      alert("File size must be less than 2MB");
     }
   };
 
   const handleSave = async (e) => {
     e.preventDefault();
     setIsSaving(true);
-
     const payload = new FormData();
-
-    // Append fields
     Object.keys(formData).forEach((key) => {
-      // If they selected "No" for food preference, send "None"
-      if (key === "foodPreference" && formData.hasFoodPreference === "No") {
+      if (key === "foodPreference" && formData.hasFoodPreference === "No")
         payload.append(key, "None");
-      } else {
-        payload.append(key, formData[key]);
-      }
+      else payload.append(key, formData[key]);
     });
+    if (photoFile) payload.append("profilePhoto", photoFile);
 
-    if (photoFile) {
-      payload.append("profilePhoto", photoFile);
-    }
-
-    setTimeout(() => {
-      alert("Profile updated successfully!");
+    try {
+      const response = await fetch(
+        `${import.meta.env.VITE_BACKEND_URL}/profile/update`,
+        {
+          method: "POST",
+          headers: { Authorization: `Bearer ${localStorage.getItem("token")}` },
+          body: payload,
+        },
+      );
+      if (response.ok) {
+        alert("Profile updated successfully!");
+        if (onBack) onBack();
+      } else throw new Error();
+    } catch {
+      alert("Save failed. Please check your connection.");
+    } finally {
       setIsSaving(false);
-      if (onBack) onBack();
-    }, 1500);
+    }
   };
+
+  // --- RENDERING LOGIC ---
+
+  if (isLoading) {
+    return (
+      <div className="min-h-screen bg-slate-50 p-4 md:p-8">
+        <SkeletonLoader />
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6">
+        <div className="max-w-md w-full bg-white rounded-3xl shadow-sm border border-slate-100 p-8 text-center">
+          <div className="w-16 h-16 bg-rose-50 text-rose-500 rounded-full flex items-center justify-center mx-auto mb-6">
+            <AlertCircle size={32} />
+          </div>
+          <h2 className="text-xl font-bold text-slate-800 mb-2">
+            Connection Error
+          </h2>
+          <p className="text-slate-500 text-sm mb-8 leading-relaxed">{error}</p>
+          <button
+            onClick={fetchUserData}
+            className="w-full bg-blue-600 text-white py-3 rounded-xl font-semibold flex items-center justify-center gap-2 hover:bg-blue-700 transition-all"
+          >
+            <RefreshCw size={18} /> Try Again
+          </button>
+          <Link
+            to="/dashboard"
+            className="block mt-4 text-sm text-slate-400 hover:text-slate-600 font-medium"
+          >
+            Return to Dashboard
+          </Link>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-slate-50 font-sans p-4 md:p-8">
       <div className="max-w-5xl mx-auto">
-        {/* 🔙 HEADER */}
         <div className="flex items-center gap-4 mb-8">
           <button
             onClick={onBack}
@@ -121,24 +217,14 @@ const EditProfile = ({ onBack, userData }) => {
           onSubmit={handleSave}
           className="grid grid-cols-1 lg:grid-cols-3 gap-6"
         >
-          {/* ========================================== */}
-          {/* 🔒 LEFT COLUMN: LOCKED BASIC DETAILS */}
-          {/* ========================================== */}
           <div className="lg:col-span-1 space-y-6">
             <div className="bg-white rounded-2xl shadow-sm border border-slate-100 p-6">
-              <div className="flex items-center gap-3 mb-6 pb-4 border-b border-slate-50">
-                <div className="p-2 bg-blue-50 rounded-lg text-blue-600">
-                  <User size={20} />
-                </div>
-                <div>
-                  <h2 className="text-base font-bold text-slate-800">
-                    Identity Details
-                  </h2>
-                  <p className="text-xs text-slate-400">Verified & Locked</p>
-                </div>
-                <Lock size={14} className="ml-auto text-slate-300" />
-              </div>
-
+              <SectionHeader
+                icon={<User size={20} />}
+                title="Identity Details"
+                subtitle="Verified & Locked"
+                locked
+              />
               <div className="space-y-4">
                 <LockedField label="Full Name" value={formData.fullName} />
                 <LockedField label="Email Address" value={formData.email} />
@@ -149,30 +235,18 @@ const EditProfile = ({ onBack, userData }) => {
                 <LockedField label="Category" value={formData.category} />
                 <LockedField label="Passport No." value="••••••••" />
               </div>
-
-              <div className="mt-6 bg-blue-50 p-3 rounded-lg flex gap-3">
-                <ShieldAlert className="text-blue-600 shrink-0" size={18} />
-                <p className="text-xs text-blue-700 leading-relaxed">
-                  To change these details, please contact the{" "}
-                  <strong>Helpdesk</strong> or your{" "}
-                  <strong>Pranth Coordinator</strong>.
-                </p>
-              </div>
             </div>
           </div>
 
-          {/* ========================================== */}
-          {/* ✍️ RIGHT COLUMN: EDITABLE FIELDS */}
-          {/* ========================================== */}
           <div className="lg:col-span-2 space-y-6">
-            {/* 📸 Profile Photo Upload Card */}
+            {/* PHOTO SECTION */}
             <div className="bg-white rounded-2xl shadow-sm border border-slate-100 p-6 flex flex-col sm:flex-row items-center gap-6">
               <div className="relative group shrink-0">
                 <div className="w-24 h-24 rounded-full overflow-hidden border-4 border-white shadow-md bg-slate-100 flex items-center justify-center">
                   {photoPreview ? (
                     <img
                       src={photoPreview}
-                      alt="Profile Preview"
+                      alt="Profile"
                       className="w-full h-full object-cover"
                     />
                   ) : (
@@ -180,13 +254,10 @@ const EditProfile = ({ onBack, userData }) => {
                   )}
                 </div>
                 <label className="absolute inset-0 bg-black/50 rounded-full flex flex-col items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer">
-                  <Camera size={24} className="text-white mb-1" />
-                  <span className="text-[10px] text-white font-semibold">
-                    Change
-                  </span>
+                  <Camera size={24} className="text-white" />
                   <input
                     type="file"
-                    accept="image/jpeg, image/png, image/jpg"
+                    accept="image/*"
                     className="hidden"
                     onChange={handlePhotoChange}
                   />
@@ -196,14 +267,11 @@ const EditProfile = ({ onBack, userData }) => {
                 <h3 className="text-lg font-bold text-slate-800">
                   Profile Photo
                 </h3>
-                <p className="text-sm text-slate-500 mb-4">
-                  Recommended size: 500x500px. JPG or PNG only (Max 2MB).
-                </p>
-                <label className="text-sm font-semibold text-blue-600 bg-blue-50 px-5 py-2.5 rounded-xl cursor-pointer hover:bg-blue-100 transition-colors inline-flex items-center gap-2">
+                <label className="mt-4 text-sm font-semibold text-blue-600 bg-blue-50 px-5 py-2.5 rounded-xl cursor-pointer hover:bg-blue-100 inline-flex items-center gap-2">
                   <Camera size={16} /> Select New Image
                   <input
                     type="file"
-                    accept="image/jpeg, image/png, image/jpg"
+                    accept="image/*"
                     className="hidden"
                     onChange={handlePhotoChange}
                   />
@@ -211,7 +279,7 @@ const EditProfile = ({ onBack, userData }) => {
               </div>
             </div>
 
-            {/* 📞 Contact Info & Responsibility Card */}
+            {/* CONTACT & RESPONSIBILITY */}
             <div className="bg-white rounded-2xl shadow-sm border border-slate-100 p-6 md:p-8">
               <SectionHeader
                 icon={<Phone size={20} />}
@@ -219,7 +287,6 @@ const EditProfile = ({ onBack, userData }) => {
                 color="text-indigo-600"
                 bg="bg-indigo-50"
               />
-
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <InputField
                   label="Mobile Number"
@@ -235,7 +302,6 @@ const EditProfile = ({ onBack, userData }) => {
                   onChange={handleChange}
                   icon={<Phone size={16} />}
                 />
-
                 <div className="md:col-span-2">
                   <InputField
                     label="Current Responsibility"
@@ -248,7 +314,7 @@ const EditProfile = ({ onBack, userData }) => {
               </div>
             </div>
 
-            {/* 🚨 Emergency Contact Card */}
+            {/* EMERGENCY CONTACT */}
             <div className="bg-white rounded-2xl shadow-sm border border-slate-100 p-6 md:p-8">
               <SectionHeader
                 icon={<ShieldAlert size={20} />}
@@ -262,7 +328,6 @@ const EditProfile = ({ onBack, userData }) => {
                   name="emergencyContactName"
                   value={formData.emergencyContactName}
                   onChange={handleChange}
-                  placeholder="Name of relative/friend"
                   required
                 />
                 <InputField
@@ -270,7 +335,6 @@ const EditProfile = ({ onBack, userData }) => {
                   name="emergencyRelation"
                   value={formData.emergencyRelation}
                   onChange={handleChange}
-                  placeholder="e.g. Spouse, Father"
                   required
                 />
                 <div className="md:col-span-2">
@@ -280,14 +344,13 @@ const EditProfile = ({ onBack, userData }) => {
                     value={formData.emergencyContactPhone}
                     onChange={handleChange}
                     icon={<Phone size={16} />}
-                    placeholder="+971..."
                     required
                   />
                 </div>
               </div>
             </div>
 
-            {/* ❤️ Preferences Card */}
+            {/* HEALTH & PREFERENCES */}
             <div className="bg-white rounded-2xl shadow-sm border border-slate-100 p-6 md:p-8">
               <SectionHeader
                 icon={<HeartPulse size={20} />}
@@ -295,89 +358,53 @@ const EditProfile = ({ onBack, userData }) => {
                 color="text-rose-600"
                 bg="bg-rose-50"
               />
-
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                {/* 🥦 Left: Yes/No Dropdown */}
                 <div className="space-y-1.5">
                   <label className="text-sm font-medium text-slate-700">
-                    Specific Food Preference?
+                    Food Preference?
                   </label>
-                  <div className="relative">
-                    <Utensils
-                      className="absolute left-3 top-3 text-slate-400"
-                      size={16}
-                    />
-                    <select
-                      name="hasFoodPreference"
-                      value={formData.hasFoodPreference}
-                      onChange={handleChange}
-                      className="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all appearance-none"
-                    >
-                      <option value="No">No</option>
-                      <option value="Yes">Yes</option>
-                    </select>
-                  </div>
+                  <select
+                    name="hasFoodPreference"
+                    value={formData.hasFoodPreference}
+                    onChange={handleChange}
+                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl outline-none"
+                  >
+                    <option value="No">No</option>
+                    <option value="Yes">Yes</option>
+                  </select>
                 </div>
-
-                {/* 🥦 Right: Text Input (Only shows if 'Yes' is selected) */}
-                {formData.hasFoodPreference === "Yes" ? (
+                {formData.hasFoodPreference === "Yes" && (
                   <InputField
                     label="Please Specify"
                     name="foodPreference"
                     value={formData.foodPreference}
                     onChange={handleChange}
                     icon={<Utensils size={16} />}
-                    placeholder="e.g. Jain, Vegan, Gluten-Free"
                     required
                   />
-                ) : (
-                  // Invisible placeholder to keep the grid perfectly aligned if "No"
-                  <div className="hidden md:block"></div>
                 )}
-
-                {/* 📝 Full Width: Medical Notes */}
-                <div className="md:col-span-2 space-y-1.5 mt-1">
+                <div className="md:col-span-2">
                   <label className="text-sm font-medium text-slate-700">
-                    Medical Notes / Allergies
+                    Medical Notes
                   </label>
                   <textarea
                     name="medicalNotes"
                     value={formData.medicalNotes}
                     onChange={handleChange}
-                    placeholder="Please list any specific food allergies, daily medications, or medical conditions..."
-                    className="w-full p-4 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none transition-all min-h-[100px] resize-y text-sm placeholder:text-slate-400"
+                    className="w-full p-4 bg-slate-50 border border-slate-200 rounded-xl min-h-[100px]"
                   />
-                </div>
-
-                {/* ℹ️ Full Width Bottom: Info Banner */}
-                <div className="md:col-span-2 bg-rose-50 border border-rose-100 rounded-xl p-4 flex items-start gap-3 mt-2">
-                  <HeartPulse
-                    className="text-rose-500 shrink-0 mt-0.5"
-                    size={18}
-                  />
-                  <div>
-                    <h4 className="text-xs font-bold text-rose-800 uppercase tracking-wider mb-1">
-                      Your Wellbeing
-                    </h4>
-                    <p className="text-xs text-rose-700 leading-relaxed">
-                      Your dietary and health needs are important to us. Please
-                      be accurate so our event catering and medical teams can
-                      prepare accordingly in case of an emergency.
-                    </p>
-                  </div>
                 </div>
               </div>
             </div>
 
-            {/* SAVE BUTTON */}
-            <div className="flex justify-end pt-2 pb-10">
+            <div className="flex justify-end pb-10">
               <button
                 type="submit"
                 disabled={isSaving}
-                className="bg-blue-600 hover:bg-blue-700 text-white px-8 py-3 rounded-xl font-semibold shadow-lg shadow-blue-200 transition-all hover:scale-[1.02] flex items-center gap-2 disabled:opacity-70 disabled:hover:scale-100"
+                className="bg-blue-600 text-white px-8 py-3 rounded-xl font-semibold shadow-lg hover:scale-[1.02] flex items-center gap-2 disabled:opacity-70 transition-all"
               >
                 {isSaving ? (
-                  <>Saving...</>
+                  "Saving..."
                 ) : (
                   <>
                     <Save size={18} /> Save Changes
@@ -393,10 +420,25 @@ const EditProfile = ({ onBack, userData }) => {
 };
 
 // --- Sub-Components ---
-const SectionHeader = ({ icon, title, color, bg }) => (
+const SectionHeader = ({
+  icon,
+  title,
+  subtitle,
+  color = "text-blue-600",
+  bg = "bg-blue-50",
+  locked,
+}) => (
   <div className="flex items-center gap-3 mb-6 pb-4 border-b border-slate-50">
     <div className={`p-2 ${bg} ${color} rounded-lg`}>{icon}</div>
-    <h2 className="text-lg font-bold text-slate-800">{title}</h2>
+    <div>
+      <h2 className="text-base font-bold text-slate-800">{title}</h2>
+      {subtitle && (
+        <p className="text-[10px] text-slate-400 uppercase tracking-wider">
+          {subtitle}
+        </p>
+      )}
+    </div>
+    {locked && <Lock size={14} className="ml-auto text-slate-300" />}
   </div>
 );
 
@@ -421,14 +463,12 @@ const InputField = ({
   required,
 }) => (
   <div className="space-y-1.5">
-    <label className="text-sm font-medium text-slate-700 flex items-center gap-1">
-      {label} {required && <span className="text-red-500">*</span>}
+    <label className="text-sm font-medium text-slate-700">
+      {label} {required && "*"}
     </label>
-    <div className="relative group">
+    <div className="relative">
       {icon && (
-        <div className="absolute left-3 top-3 text-slate-400 group-focus-within:text-blue-500 transition-colors">
-          {icon}
-        </div>
+        <div className="absolute left-3 top-3 text-slate-400">{icon}</div>
       )}
       <input
         type="text"
@@ -437,7 +477,7 @@ const InputField = ({
         onChange={onChange}
         placeholder={placeholder}
         required={required}
-        className={`w-full ${icon ? "pl-10" : "pl-4"} pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all placeholder:text-slate-400`}
+        className={`w-full ${icon ? "pl-10" : "pl-4"} pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none transition-all`}
       />
     </div>
   </div>

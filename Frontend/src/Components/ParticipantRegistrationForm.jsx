@@ -9,6 +9,7 @@ import {
   Globe,
   Layers,
   Mail,
+  Camera,
 } from "lucide-react";
 
 // --- Data Constants ---
@@ -115,6 +116,7 @@ const ParticipantRegistrationForm = () => {
     dateOfExpiry: "",
     placeOfIssue: "",
     passportFile: null,
+    passportPhoto: null,
     visaRequired: "No",
   });
 
@@ -122,6 +124,7 @@ const ParticipantRegistrationForm = () => {
   const [isRegionDisabled, setIsRegionDisabled] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [statusMessage, setStatusMessage] = useState(null);
+  console.log("errors:", errors);
 
   // 1. Auto-Calculate Age
   useEffect(() => {
@@ -181,8 +184,7 @@ const ParticipantRegistrationForm = () => {
     let newErrors = {};
     let isValid = true;
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    const phoneRegex = /^\d{7,15}$/;
-    const MAX_FILE_SIZE = 2 * 1024 * 1024; // 2MB in bytes
+    const MAX_FILE_SIZE = 2 * 1024 * 1024; // 2MB
     const allowedTypes = ["application/pdf", "image/jpeg", "image/jpg"];
 
     // Personal Details
@@ -190,25 +192,25 @@ const ParticipantRegistrationForm = () => {
     if (!formData.dob) newErrors.dob = "Date of Birth is required";
     if (!formData.gender) newErrors.gender = "Gender is required";
 
-    // Email
+    // Email with Regex
     if (!formData.email.trim()) {
       newErrors.email = "Email is required";
     } else if (!emailRegex.test(formData.email)) {
-      newErrors.email = "Invalid email address";
+      newErrors.email = "Invalid email format";
     }
 
-    // Mobile
+    // Mobile (Checking length)
     if (!formData.mobileNumber.trim()) {
       newErrors.mobileNumber = "Mobile Number is required";
-    } else if (!phoneRegex.test(formData.mobileNumber)) {
-      newErrors.mobileNumber = "Invalid mobile number";
+    } else if (formData.mobileNumber.length < 7) {
+      newErrors.mobileNumber = "Minimum 7 digits required";
     }
 
-    // WhatsApp
+    // WhatsApp (Checking length)
     if (!formData.whatsappNumber.trim()) {
       newErrors.whatsappNumber = "WhatsApp Number is required";
-    } else if (!phoneRegex.test(formData.whatsappNumber)) {
-      newErrors.whatsappNumber = "Invalid WhatsApp number";
+    } else if (formData.whatsappNumber.length < 7) {
+      newErrors.whatsappNumber = "Minimum 7 digits required";
     }
 
     // Region
@@ -226,14 +228,31 @@ const ParticipantRegistrationForm = () => {
     // Passport Details
     if (!formData.passportNumber.trim())
       newErrors.passportNumber = "Passport Number is required";
-    if (!formData.dateOfIssue)
+
+    // --- Date Validation Logic ---
+    if (!formData.dateOfIssue) {
       newErrors.dateOfIssue = "Date of Issue is required";
-    if (!formData.dateOfExpiry)
+    }
+    if (!formData.dateOfExpiry) {
       newErrors.dateOfExpiry = "Date of Expiry is required";
+    } else if (formData.dateOfIssue && formData.dateOfExpiry) {
+      const issue = new Date(formData.dateOfIssue);
+      const expiry = new Date(formData.dateOfExpiry);
+      if (issue >= expiry) {
+        newErrors.dateOfExpiry = "Expiry date must be after Issue date";
+      }
+    }
+
     if (!formData.placeOfIssue.trim())
       newErrors.placeOfIssue = "Place of Issue is required";
 
-    // --- FILE VALIDATION ---
+    // --- File Validation ---
+    if (!formData.passportPhoto) {
+      newErrors.passportPhoto = "Passport size photo is required";
+    } else if (formData.passportPhoto.size > MAX_FILE_SIZE) {
+      newErrors.passportPhoto = "Photo exceeds 2MB limit";
+    }
+
     if (!formData.passportFile) {
       newErrors.passportFile = "Passport copy upload is required";
     } else {
@@ -254,27 +273,57 @@ const ParticipantRegistrationForm = () => {
   };
 
   const handleChange = (e) => {
-    const { name, value } = e.target;
-    setFormData((prev) => ({ ...prev, [name]: value }));
-    // Clear error instantly
+    const { name, value, type } = e.target;
+    let finalValue = value;
+
+    // 1. Force Uppercase & Allow ONLY Letters/Spaces for Full Name
+    if (name === "fullName") {
+      if (value !== "" && !/^[A-Za-z\s]*$/.test(value)) {
+        return;
+      }
+      finalValue = value.toUpperCase();
+    }
+
+    // 2. Prevent non-numeric entry & Limit to 15 Digits
+    if (
+      type === "tel" ||
+      name === "mobileNumber" ||
+      name === "whatsappNumber"
+    ) {
+      if (value !== "" && !/^\d+$/.test(value)) {
+        return;
+      }
+      if (value.length > 15) {
+        return;
+      }
+    }
+
+    setFormData((prev) => ({ ...prev, [name]: finalValue }));
+
     if (errors[name]) {
       setErrors((prev) => ({ ...prev, [name]: null }));
     }
   };
 
   const handleFileChange = (e) => {
-    const file = e.target.files[0];
+    const { name, files } = e.target;
+    const file = files[0];
     const MAX_FILE_SIZE = 2 * 1024 * 1024; // 2MB
-    setFormData((prev) => ({ ...prev, passportFile: file }));
 
-    // Immediate feedback if file is too big (Optional UX improvement)
-    if (file.size > MAX_FILE_SIZE) {
+    const stateKey =
+      name === "passportPhoto" || e.target.id === "passportPhoto"
+        ? "passportPhoto"
+        : "passportFile";
+
+    setFormData((prev) => ({ ...prev, [stateKey]: file }));
+
+    if (file && file.size > MAX_FILE_SIZE) {
       setErrors((prev) => ({
         ...prev,
-        passportFile: "File size exceeds 2MB limit",
+        [stateKey]: "File size exceeds 2MB limit",
       }));
     } else {
-      setErrors((prev) => ({ ...prev, passportFile: null }));
+      setErrors((prev) => ({ ...prev, [stateKey]: null }));
     }
   };
 
@@ -283,7 +332,6 @@ const ParticipantRegistrationForm = () => {
     setStatusMessage(null);
     setErrors({});
 
-    // Run Validation on Click
     if (!validateForm()) {
       setStatusMessage({
         type: "error",
@@ -297,18 +345,25 @@ const ParticipantRegistrationForm = () => {
 
     const dataToSend = new FormData();
     Object.keys(formData).forEach((key) => {
-      if (key !== "passportFile") dataToSend.append(key, formData[key]);
+      if (key !== "passportFile" && key !== "passportPhoto") {
+        dataToSend.append(key, formData[key]);
+      }
     });
     if (formData.passportFile)
       dataToSend.append("passportFile", formData.passportFile);
+    if (formData.passportPhoto)
+      dataToSend.append("passportPhoto", formData.passportPhoto);
 
     try {
-      console.log(formData);
+      console.log("Prepared FormData entries:");
+      dataToSend.forEach((value, key) => console.log(`${key}:`, value));
+
       const response = await fetch(
         `${import.meta.env.VITE_BACKEND_URL}/register`,
         {
           method: "POST",
           body: dataToSend,
+          credentials: "include",
         },
       );
 
@@ -316,27 +371,22 @@ const ParticipantRegistrationForm = () => {
 
       if (response.ok) {
         setStatusMessage({ type: "success", text: "Registration successful!" });
-        console.log("Server response:", result);
       } else {
-        console.log(result);
         if (result.errors) {
           setErrors(result.errors);
           setStatusMessage({
             type: "error",
             text: result.detail || "Please fix the errors below.",
           });
-
-          window.scrollTo({ top: 0, behavior: "smooth" });
         } else {
           setStatusMessage({
             type: "error",
             text: result.detail || "Registration failed.",
           });
-          window.scrollTo({ top: 0, behavior: "smooth" });
         }
+        window.scrollTo({ top: 0, behavior: "smooth" });
       }
     } catch (error) {
-      console.error("Network Error:", error);
       setStatusMessage({ type: "error", text: "Network connection failed." });
       window.scrollTo({ top: 0, behavior: "smooth" });
     } finally {
@@ -348,13 +398,11 @@ const ParticipantRegistrationForm = () => {
     <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 py-10 px-4 sm:px-6 lg:px-8 flex justify-center items-center">
       <div className="max-w-4xl w-full bg-white rounded-2xl shadow-xl overflow-hidden">
         <div className="bg-blue-900 px-8 py-6 text-white text-center">
-          {/* Image added here. Replace 'src' with your actual image path or import */}
           <img
-            src="/src/assets/logo.jpeg"
+            src="/logo.jpeg"
             alt="Logo"
             className="h-16 w-auto mx-auto mb-4 rounded-full"
           />
-
           <h1 className="text-3xl font-bold tracking-wide uppercase">
             ARPS Registration
           </h1>
@@ -393,7 +441,7 @@ const ParticipantRegistrationForm = () => {
                     value={formData.fullName}
                     onChange={handleChange}
                     className={inputClasses(true, false, !!errors.fullName)}
-                    placeholder="John Doe"
+                    placeholder="JOHN DOE"
                   />
                 </InputGroup>
               </div>
@@ -457,7 +505,8 @@ const ParticipantRegistrationForm = () => {
 
               <div className="col-span-1 md:col-span-2">
                 <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Mobile Number (Call) <span className="text-red-500">*</span>
+                  Mobile Number (Numbers only){" "}
+                  <span className="text-red-500">*</span>
                 </label>
                 <div className="flex rounded-md shadow-sm">
                   <select
@@ -491,7 +540,7 @@ const ParticipantRegistrationForm = () => {
 
               <div className="col-span-1 md:col-span-2">
                 <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Mobile Number (WhatsApp){" "}
+                  WhatsApp Number (Numbers only){" "}
                   <span className="text-red-500">*</span>
                 </label>
                 <div className="flex rounded-md shadow-sm">
@@ -720,7 +769,54 @@ const ParticipantRegistrationForm = () => {
                 </InputGroup>
               </div>
 
-              {/* FILE UPLOAD (COMPULSORY + SIZE CHECK) */}
+              {/* PASSPORT SIZE PHOTO */}
+              <div className="col-span-1 md:col-span-3">
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Upload Passport Size Photo (.jpeg, .jpg){" "}
+                  <span className="text-red-500">*</span>
+                </label>
+                <div
+                  className={`mt-1 flex justify-center px-6 pt-5 pb-6 border-2 border-dashed rounded-lg transition-colors cursor-pointer
+                         ${errors.passportPhoto ? "border-red-500 bg-red-50" : "border-gray-300 bg-gray-50 hover:bg-gray-100"}`}
+                >
+                  <div className="space-y-1 text-center">
+                    <Camera
+                      className={`mx-auto h-12 w-12 ${errors.passportPhoto ? "text-red-400" : "text-gray-400"}`}
+                    />
+                    <div className="flex text-sm text-gray-600 justify-center">
+                      <label
+                        htmlFor="passportPhoto"
+                        className="relative cursor-pointer rounded-md font-medium text-blue-600 hover:text-blue-500"
+                      >
+                        <span>Upload a photo</span>
+                        <input
+                          id="passportPhoto"
+                          name="passportPhoto"
+                          type="file"
+                          className="sr-only"
+                          accept=".jpg,.jpeg"
+                          onChange={handleFileChange}
+                        />
+                      </label>
+                    </div>
+                    <p className="text-xs text-gray-500">
+                      JPG or JPEG up to 2MB
+                    </p>
+                    {formData.passportPhoto && (
+                      <p className="text-sm text-green-600 font-semibold mt-2">
+                        Selected: {formData.passportPhoto.name}
+                      </p>
+                    )}
+                    {errors.passportPhoto && (
+                      <p className="text-sm text-red-600 font-semibold mt-2 animate-pulse">
+                        {errors.passportPhoto}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {/* PASSPORT COPY UPLOAD */}
               <div className="col-span-1 md:col-span-3">
                 <label className="block text-sm font-medium text-gray-700 mb-1">
                   Upload Passport Copy (.pdf, .jpeg, .jpg){" "}
