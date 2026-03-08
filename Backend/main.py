@@ -2,6 +2,8 @@ import re
 import os
 import shutil
 import uuid
+import random
+import models
 from dotenv import load_dotenv
 
 from fastapi import FastAPI, Depends, Form, HTTPException, BackgroundTasks, File, UploadFile, Response
@@ -17,17 +19,23 @@ from pydantic import BaseModel
 from file_validator import validate_file
 
 from database import engine, Base, get_db
-import models
 
 # --- SETUP ENVIRONMENT & UPLOAD DIR ---
 load_dotenv()
-UPLOAD_DIR = os.getenv("PASSPORT_UPLOAD_DIR", "uploads/passports")
+
+# Build absolute paths based on the current directory
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+
+UPLOAD_DIR = os.path.join(BASE_DIR, os.getenv("PASSPORT_UPLOAD_DIR", "uploads/passports"))
 os.makedirs(UPLOAD_DIR, exist_ok=True)
+
+PHOTO_UPLOAD_DIR = os.path.join(BASE_DIR, os.getenv("PHOTO_UPLOAD_DIR", "uploads/photos"))
+os.makedirs(PHOTO_UPLOAD_DIR, exist_ok=True)
 
 app = FastAPI()
 
 # Enable CORS
-origins = ["http://localhost:3000", "http://localhost:5173","*"]
+origins = ["http://localhost:3000", "http://localhost:5173"]
 app.add_middleware(
     CORSMiddleware,
     allow_origins=origins,
@@ -75,7 +83,8 @@ async def seed_master_data():
                 "Kuwait": ["Kuwait"],
                 "Oman": ["Salalah", "Muscat"], 
                 "Qatar": ["Qatar"],
-                "United Arab Emirates (UAE)": ["UAE Utharam", "UAE Madhyam", "UAE Dakshinam"]
+                "United Arab Emirates (UAE)": ["UAE Utharam", "UAE Madhyam", "UAE Dakshinam"],
+                "NA": ["NA"]
             }
 
             for country_name, pranth_list in country_pranth_map.items():
@@ -123,9 +132,9 @@ async def register_user(
     whatsappCode: str = Form(...), 
     whatsappNumber: str = Form(...),
     
-    sibirarthiCategory: str = Form(...), # Maps to SibirarthiCategory table
-    selectedPranth: str = Form(...),     # Maps to Pranth table
-    selectedCountry: str = Form(...),    # Maps to Country table
+    sibirarthiCategory: str = Form(...), 
+    selectedPranth: str = Form(...),     
+    selectedCountry: str = Form(...),    
     currentResponsibility: str = Form(...),
     
     passportNumber: str = Form(...),
@@ -133,25 +142,48 @@ async def register_user(
     dateOfExpiry: date = Form(...),
     placeOfIssue: str = Form(...),
     visaRequired: str = Form(...),
+    
     passportFile: UploadFile = File(...),
+    photoFile: UploadFile = File(...), # 📸 NEW: Passport size photo
     
     background_tasks: BackgroundTasks = BackgroundTasks(),
     db: AsyncSession = Depends(get_db)
 ):
-    # 1. Basic Validation
+    # 1. Basic & Regex Validation
     if not fullName.strip() or not email.strip() or not passportNumber.strip():
         raise HTTPException(status_code=400, detail="Mandatory fields cannot be empty")
 
-    await validate_file(passportFile)
+    # 🛡️ NEW: Backend Regex Validations to match frontend
+    if not re.fullmatch(r"^[A-Z\s]+$", fullName):
+        raise HTTPException(status_code=400, detail="Full name must contain only capital letters and spaces.")
+        
+    if not re.fullmatch(r"^\d+$", mobileNumber):
+        raise HTTPException(status_code=400, detail="Mobile number must contain only numbers.")
+        
+    if whatsappNumber and not re.fullmatch(r"^\d+$", whatsappNumber):
+        raise HTTPException(status_code=400, detail="WhatsApp number must contain only numbers.")
 
-    # 2. Generate Safe Filename & Save
+    # Validate both files using your existing validator
+    await validate_file(passportFile)
+    await validate_file(photoFile)
+
+    # 2. Generate Safe Filenames & Save Files
     ext_map = {"application/pdf": ".pdf", "image/jpeg": ".jpg", "image/jpg": ".jpg", "image/png": ".png"}
-    file_extension = ext_map.get(passportFile.content_type, ".pdf")
-    unique_filename = f"{uuid.uuid4()}{file_extension}"
-    save_path = os.path.join(UPLOAD_DIR, unique_filename)
     
-    with open(save_path, "wb") as buffer:
+    # Save Passport
+    passport_ext = ext_map.get(passportFile.content_type, ".pdf")
+    passport_filename = f"passport_{uuid.uuid4()}{passport_ext}"
+    passport_save_path = os.path.join(UPLOAD_DIR, passport_filename)
+    with open(passport_save_path, "wb") as buffer:
         shutil.copyfileobj(passportFile.file, buffer)
+
+    # 📸 NEW: Save Photo
+    # Defaulting to .jpg since photos are usually images
+    photo_ext = ext_map.get(photoFile.content_type, ".jpg") 
+    photo_filename = f"photo_{uuid.uuid4()}{photo_ext}"
+    photo_save_path = os.path.join(PHOTO_UPLOAD_DIR, photo_filename)
+    with open(photo_save_path, "wb") as buffer:
+        shutil.copyfileobj(photoFile.file, buffer)
 
     try:
         # 3. Generate Fingerprints for Security
@@ -159,7 +191,7 @@ async def register_user(
         mobile_fingerprint = hash_data(mobileNumber)
         passport_fingerprint = hash_data(passportNumber)
 
-        # 4. Check for Duplicates across the different tables
+        # 4. Check for Duplicates 
         q_email = await db.execute(select(models.User).where(models.User.email_hash == email_fingerprint))
         if q_email.scalars().first():
             raise HTTPException(status_code=400, detail="Email already registered")
@@ -172,14 +204,17 @@ async def register_user(
         if q_passport.scalars().first():
             raise HTTPException(status_code=400, detail="Passport already registered")
 
-        # 5. Lookups for Master Data (Role, Category, Country, Pranth)
-        
-        # Default Role for new public registrations is "Sibirarthi"
+# 5. Lookups for Master Data 
         q_role = await db.execute(select(models.Role).where(models.Role.role_name == "Sibirarthi"))
         role_obj = q_role.scalars().first()
 
         q_category = await db.execute(select(models.SibirarthiCategory).where(models.SibirarthiCategory.name == sibirarthiCategory))
         category_obj = q_category.scalars().first()
+
+        # 🛑 NEW: Auto-assign 'NA' for specific categories
+        if sibirarthiCategory in ["Viswa Vibhag", "Bharat"]:
+            selectedCountry = "NA"
+            selectedPranth = "NA"
 
         q_country = await db.execute(select(models.Country).where(models.Country.name == selectedCountry))
         country_obj = q_country.scalars().first()
@@ -190,35 +225,61 @@ async def register_user(
         if not all([role_obj, category_obj, country_obj, pranth_obj]):
             raise HTTPException(status_code=400, detail="Invalid Category, Country, or Pranth selected.")
 
-        # 6. Create the USER (Authentication Identity)
+
+        # 🎫 6. GENERATE UNIQUE BADGE ID
+        category_initials = {
+            "Pranth": "PR",
+            "Arab Region": "AR",
+            "Viswa Vibhag": "VV",
+            "Bharat": "BH"
+        }
+        
+        # Get the initial, fallback to 'XX' just in case something weird happens
+        initial = category_initials.get(sibirarthiCategory, "XX") 
+
+        while True:
+            # Generate a random 4-digit number (e.g., 0492, 5921)
+            random_num = f"{random.randint(1000, 9999)}"
+            generated_badge_id = f"ARPS2026{initial}{random_num}"
+            
+            # Ask the database: "Does anyone else have this exact Badge ID?"
+            q_badge = await db.execute(select(models.Sibirarthi).where(models.Sibirarthi.badge_id == generated_badge_id))
+            if not q_badge.scalars().first():
+                # If no one has it, break the loop! It's perfectly unique.
+                break
+
+
+        # 7. Create the USER 
         new_user = models.User(
             full_name=fullName,
             email=encrypt_data(email),
             email_hash=email_fingerprint,
-            password_hash=hash_data(passportNumber), # We hash the passport to use as password
+            password_hash=hash_data(passportNumber), 
             role_id=role_obj.id,
             country_id=country_obj.id,
             pranth_id=pranth_obj.id
         )
         db.add(new_user)
-        await db.flush() # Get the new_user.id
+        await db.flush() 
 
-        # 7. Create the SIBIRARTHI (Logistics Profile)
+        # 8. Create the SIBIRARTHI 
         new_sibirarthi = models.Sibirarthi(
             user_id=new_user.id,
             sibirarthi_category_id=category_obj.id,
+            badge_id=generated_badge_id, # 🎫 NEW: Assigning the generated Badge ID
             country=selectedCountry,
             dob=dob,
             gender=gender,
             age=age,
-            current_responsibility=currentResponsibility, # Now in its proper column
+            current_responsibility=currentResponsibility, 
             mobile_number=encrypt_data(mobileNumber),
             mobile_hash=mobile_fingerprint,
             whatsapp_number=encrypt_data(whatsappNumber) if whatsappNumber else None,
-            whatsapp_hash=hash_data(whatsappNumber) if whatsappNumber else None
+            whatsapp_hash=hash_data(whatsappNumber) if whatsappNumber else None,
+            photo_path=photo_filename 
         )
         db.add(new_sibirarthi)
-        await db.flush() # Get the new_sibirarthi.id
+        await db.flush() 
 
         # 8. Create the PASSPORT Record
         new_passport = models.PassportDetail(
@@ -228,7 +289,7 @@ async def register_user(
             date_of_issue=dateOfIssue,
             date_of_expiry=dateOfExpiry,
             place_of_issue=placeOfIssue,
-            file_path=unique_filename # Saving the local file name
+            file_path=passport_filename 
         )
         db.add(new_passport)
 

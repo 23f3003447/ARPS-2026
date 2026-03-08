@@ -147,7 +147,7 @@ const ArpsLoginPage = () => {
             {/* Mobile-only logo (Since left side is hidden on mobile) */}
             <div className="lg:hidden mx-auto bg-blue-50 w-24 h-24 rounded-full flex items-center justify-center mb-6 overflow-hidden">
               <img
-                src="/src/assets/logo.jpeg"
+                src="/logo.jpeg"
                 alt="ARPS Logo"
                 className="w-full h-full object-cover"
               />

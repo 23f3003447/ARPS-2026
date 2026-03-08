@@ -94,6 +94,7 @@ class Sibirarthi(Base):
     
     # NEW: Link to the Category Table
     sibirarthi_category_id = Column(Integer, ForeignKey("sibirarthi_categories.id"))
+    photo_path = Column(Text, nullable=True)
     
     # Standard Info
     badge_id = Column(String(50), unique=True, nullable=True)

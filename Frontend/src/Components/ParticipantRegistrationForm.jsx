@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import {useNavigate} from "react-router-dom";
 import {
   User,
   Calendar,
@@ -116,7 +117,7 @@ const ParticipantRegistrationForm = () => {
     dateOfExpiry: "",
     placeOfIssue: "",
     passportFile: null,
-    passportPhoto: null,
+    photoFile: null,
     visaRequired: "No",
   });
 
@@ -125,6 +126,7 @@ const ParticipantRegistrationForm = () => {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [statusMessage, setStatusMessage] = useState(null);
   console.log("errors:", errors);
+  const navigate = useNavigate()
 
   // 1. Auto-Calculate Age
   useEffect(() => {
@@ -247,10 +249,10 @@ const ParticipantRegistrationForm = () => {
       newErrors.placeOfIssue = "Place of Issue is required";
 
     // --- File Validation ---
-    if (!formData.passportPhoto) {
-      newErrors.passportPhoto = "Passport size photo is required";
-    } else if (formData.passportPhoto.size > MAX_FILE_SIZE) {
-      newErrors.passportPhoto = "Photo exceeds 2MB limit";
+    if (!formData.photoFile) {
+      newErrors.photoFile = "Passport size photo is required";
+    } else if (formData.photoFile.size > MAX_FILE_SIZE) {
+      newErrors.photoFile = "Photo exceeds 2MB limit";
     }
 
     if (!formData.passportFile) {
@@ -311,8 +313,8 @@ const ParticipantRegistrationForm = () => {
     const MAX_FILE_SIZE = 2 * 1024 * 1024; // 2MB
 
     const stateKey =
-      name === "passportPhoto" || e.target.id === "passportPhoto"
-        ? "passportPhoto"
+      name === "photoFile" || e.target.id === "photoFile"
+        ? "photoFile"
         : "passportFile";
 
     setFormData((prev) => ({ ...prev, [stateKey]: file }));
@@ -345,14 +347,14 @@ const ParticipantRegistrationForm = () => {
 
     const dataToSend = new FormData();
     Object.keys(formData).forEach((key) => {
-      if (key !== "passportFile" && key !== "passportPhoto") {
+      if (key !== "passportFile" && key !== "photoFile") {
         dataToSend.append(key, formData[key]);
       }
     });
     if (formData.passportFile)
       dataToSend.append("passportFile", formData.passportFile);
-    if (formData.passportPhoto)
-      dataToSend.append("passportPhoto", formData.passportPhoto);
+    if (formData.photoFile)
+      dataToSend.append("photoFile", formData.photoFile);
 
     try {
       console.log("Prepared FormData entries:");
@@ -371,6 +373,7 @@ const ParticipantRegistrationForm = () => {
 
       if (response.ok) {
         setStatusMessage({ type: "success", text: "Registration successful!" });
+        navigate("/login")
       } else {
         if (result.errors) {
           setErrors(result.errors);
@@ -777,21 +780,21 @@ const ParticipantRegistrationForm = () => {
                 </label>
                 <div
                   className={`mt-1 flex justify-center px-6 pt-5 pb-6 border-2 border-dashed rounded-lg transition-colors cursor-pointer
-                         ${errors.passportPhoto ? "border-red-500 bg-red-50" : "border-gray-300 bg-gray-50 hover:bg-gray-100"}`}
+                         ${errors.photoFile ? "border-red-500 bg-red-50" : "border-gray-300 bg-gray-50 hover:bg-gray-100"}`}
                 >
                   <div className="space-y-1 text-center">
                     <Camera
-                      className={`mx-auto h-12 w-12 ${errors.passportPhoto ? "text-red-400" : "text-gray-400"}`}
+                      className={`mx-auto h-12 w-12 ${errors.photoFile ? "text-red-400" : "text-gray-400"}`}
                     />
                     <div className="flex text-sm text-gray-600 justify-center">
                       <label
-                        htmlFor="passportPhoto"
+                        htmlFor="photoFile"
                         className="relative cursor-pointer rounded-md font-medium text-blue-600 hover:text-blue-500"
                       >
                         <span>Upload a photo</span>
                         <input
-                          id="passportPhoto"
-                          name="passportPhoto"
+                          id="photoFile"
+                          name="photoFile"
                           type="file"
                           className="sr-only"
                           accept=".jpg,.jpeg"
@@ -802,14 +805,14 @@ const ParticipantRegistrationForm = () => {
                     <p className="text-xs text-gray-500">
                       JPG or JPEG up to 2MB
                     </p>
-                    {formData.passportPhoto && (
+                    {formData.photoFile && (
                       <p className="text-sm text-green-600 font-semibold mt-2">
-                        Selected: {formData.passportPhoto.name}
+                        Selected: {formData.photoFile.name}
                       </p>
                     )}
-                    {errors.passportPhoto && (
+                    {errors.photoFile && (
                       <p className="text-sm text-red-600 font-semibold mt-2 animate-pulse">
-                        {errors.passportPhoto}
+                        {errors.photoFile}
                       </p>
                     )}
                   </div>
