@@ -26,7 +26,7 @@ const RoleSelectionModal = ({ onSelect }) => {
             </div>
             <div className="ml-5 text-left">
               <h3 className="text-xl font-bold text-gray-800 group-hover:text-blue-800 transition-colors">
-                Sibirarthi
+                Participant
               </h3>
               <p className="text-gray-500 text-sm mt-1">
                 I am attending the event as a participant.
@@ -44,7 +44,7 @@ const RoleSelectionModal = ({ onSelect }) => {
             </div>
             <div className="ml-5 text-left">
               <h3 className="text-xl font-bold text-gray-800 group-hover:text-green-800 transition-colors">
-                Karyakarta
+                Vyavastha
               </h3>
               <p className="text-gray-500 text-sm mt-1">
                 I am an active volunteer/organizer.

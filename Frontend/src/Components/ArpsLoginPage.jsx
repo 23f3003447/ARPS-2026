@@ -112,7 +112,7 @@ const ArpsLoginPage = () => {
           text: "Login successful! Redirecting...",
         });
         console.log("Login Token:", result.token);
-        navigate("/dashboard");
+        navigate("/dashboard", { replace: true });
       } else {
         setStatusMessage({
           type: "error",

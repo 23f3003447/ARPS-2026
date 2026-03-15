@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import {useNavigate} from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import {
   User,
   Calendar,
@@ -125,8 +125,7 @@ const ParticipantRegistrationForm = () => {
   const [isRegionDisabled, setIsRegionDisabled] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [statusMessage, setStatusMessage] = useState(null);
-  console.log("errors:", errors);
-  const navigate = useNavigate()
+  const navigate = useNavigate();
 
   // 1. Auto-Calculate Age
   useEffect(() => {
@@ -180,6 +179,19 @@ const ParticipantRegistrationForm = () => {
     }
   }, [formData.selectedPranth, isRegionDisabled]);
 
+  useEffect(() => {
+    if (formData.selectedCountry === "Oman") {
+      setFormData((prev) => ({
+        ...prev,
+        passportNumber: "",
+        dateOfIssue: "",
+        dateOfExpiry: "",
+        placeOfIssue: "",
+        passportFile: null,
+      }));
+    }
+  }, [formData.selectedCountry]);
+
   // --- Handlers ---
 
   const validateForm = () => {
@@ -226,44 +238,44 @@ const ParticipantRegistrationForm = () => {
     if (!formData.currentResponsibility.trim()) {
       newErrors.currentResponsibility = "Current Responsibility is required";
     }
+    if (formData.selectedCountry !== "Oman") {
+      // Passport Details
+      if (!formData.passportNumber.trim())
+        newErrors.passportNumber = "Passport Number is required";
 
-    // Passport Details
-    if (!formData.passportNumber.trim())
-      newErrors.passportNumber = "Passport Number is required";
+      // --- Date Validation Logic ---
+      if (!formData.dateOfIssue) {
+        newErrors.dateOfIssue = "Date of Issue is required";
+      }
+      if (!formData.dateOfExpiry) {
+        newErrors.dateOfExpiry = "Date of Expiry is required";
+      } else if (formData.dateOfIssue && formData.dateOfExpiry) {
+        const issue = new Date(formData.dateOfIssue);
+        const expiry = new Date(formData.dateOfExpiry);
+        if (issue >= expiry) {
+          newErrors.dateOfExpiry = "Expiry date must be after Issue date";
+        }
+      }
 
-    // --- Date Validation Logic ---
-    if (!formData.dateOfIssue) {
-      newErrors.dateOfIssue = "Date of Issue is required";
-    }
-    if (!formData.dateOfExpiry) {
-      newErrors.dateOfExpiry = "Date of Expiry is required";
-    } else if (formData.dateOfIssue && formData.dateOfExpiry) {
-      const issue = new Date(formData.dateOfIssue);
-      const expiry = new Date(formData.dateOfExpiry);
-      if (issue >= expiry) {
-        newErrors.dateOfExpiry = "Expiry date must be after Issue date";
+      if (!formData.placeOfIssue.trim())
+        newErrors.placeOfIssue = "Place of Issue is required";
+
+      if (!formData.passportFile) {
+        newErrors.passportFile = "Passport copy upload is required";
+      } else {
+        if (formData.passportFile.size > MAX_FILE_SIZE) {
+          newErrors.passportFile = "File size exceeds 2MB limit";
+        }
+        if (!allowedTypes.includes(formData.passportFile.type)) {
+          newErrors.passportFile = "Only PDF, JPEG, and JPG files are allowed";
+        }
       }
     }
-
-    if (!formData.placeOfIssue.trim())
-      newErrors.placeOfIssue = "Place of Issue is required";
-
     // --- File Validation ---
     if (!formData.photoFile) {
       newErrors.photoFile = "Passport size photo is required";
     } else if (formData.photoFile.size > MAX_FILE_SIZE) {
       newErrors.photoFile = "Photo exceeds 2MB limit";
-    }
-
-    if (!formData.passportFile) {
-      newErrors.passportFile = "Passport copy upload is required";
-    } else {
-      if (formData.passportFile.size > MAX_FILE_SIZE) {
-        newErrors.passportFile = "File size exceeds 2MB limit";
-      }
-      if (!allowedTypes.includes(formData.passportFile.type)) {
-        newErrors.passportFile = "Only PDF, JPEG, and JPG files are allowed";
-      }
     }
 
     if (Object.keys(newErrors).length > 0) {
@@ -353,8 +365,7 @@ const ParticipantRegistrationForm = () => {
     });
     if (formData.passportFile)
       dataToSend.append("passportFile", formData.passportFile);
-    if (formData.photoFile)
-      dataToSend.append("photoFile", formData.photoFile);
+    if (formData.photoFile) dataToSend.append("photoFile", formData.photoFile);
 
     try {
       console.log("Prepared FormData entries:");
@@ -373,7 +384,7 @@ const ParticipantRegistrationForm = () => {
 
       if (response.ok) {
         setStatusMessage({ type: "success", text: "Registration successful!" });
-        navigate("/login")
+        navigate("/login");
       } else {
         if (result.errors) {
           setErrors(result.errors);
@@ -679,196 +690,202 @@ const ParticipantRegistrationForm = () => {
           </div>
 
           {/* --- Section 3: Passport Details --- */}
-          <div>
-            <h3 className="text-xl font-semibold text-gray-800 border-b pb-2 mb-6 flex items-center gap-2">
-              <FileText className="w-5 h-5 text-blue-600" /> Passport
-              Information
-            </h3>
+          {formData.selectedCountry && formData.selectedCountry !== "Oman" && (
+            <>
+              <div>
+                <div>
+                  <h3 className="text-xl font-semibold text-gray-800 border-b pb-2 mb-6 flex items-center gap-2">
+                    <FileText className="w-5 h-5 text-blue-600" /> Passport
+                    Information
+                  </h3>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              <div className="md:col-span-1">
-                <InputGroup
-                  label="Passport Number"
-                  required
-                  error={errors.passportNumber}
-                >
-                  <input
-                    type="text"
-                    name="passportNumber"
-                    value={formData.passportNumber}
-                    onChange={handleChange}
-                    className={inputClasses(
-                      false,
-                      false,
-                      !!errors.passportNumber,
-                    )}
-                  />
-                </InputGroup>
-              </div>
-              <div className="md:col-span-1">
-                <InputGroup
-                  label="Date of Issue"
-                  required
-                  error={errors.dateOfIssue}
-                >
-                  <input
-                    type="date"
-                    name="dateOfIssue"
-                    value={formData.dateOfIssue}
-                    onChange={handleChange}
-                    className={inputClasses(false, false, !!errors.dateOfIssue)}
-                  />
-                </InputGroup>
-              </div>
-              <div className="md:col-span-1">
-                <InputGroup
-                  label="Date of Expiry"
-                  required
-                  error={errors.dateOfExpiry}
-                >
-                  <input
-                    type="date"
-                    name="dateOfExpiry"
-                    value={formData.dateOfExpiry}
-                    onChange={handleChange}
-                    className={inputClasses(
-                      false,
-                      false,
-                      !!errors.dateOfExpiry,
-                    )}
-                  />
-                </InputGroup>
-              </div>
-              <div className="md:col-span-2">
-                <InputGroup
-                  label="Place of Issue"
-                  required
-                  error={errors.placeOfIssue}
-                >
-                  <input
-                    type="text"
-                    name="placeOfIssue"
-                    value={formData.placeOfIssue}
-                    onChange={handleChange}
-                    className={inputClasses(
-                      false,
-                      false,
-                      !!errors.placeOfIssue,
-                    )}
-                  />
-                </InputGroup>
-              </div>
-              <div className="md:col-span-1">
-                <InputGroup label="Visa Required?" required>
-                  <select
-                    name="visaRequired"
-                    value={formData.visaRequired}
-                    onChange={handleChange}
-                    className={inputClasses(false)}
-                  >
-                    <option value="No">No</option>
-                    <option value="Yes">Yes</option>
-                  </select>
-                </InputGroup>
-              </div>
-
-              {/* PASSPORT SIZE PHOTO */}
-              <div className="col-span-1 md:col-span-3">
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Upload Passport Size Photo (.jpeg, .jpg){" "}
-                  <span className="text-red-500">*</span>
-                </label>
-                <div
-                  className={`mt-1 flex justify-center px-6 pt-5 pb-6 border-2 border-dashed rounded-lg transition-colors cursor-pointer
-                         ${errors.photoFile ? "border-red-500 bg-red-50" : "border-gray-300 bg-gray-50 hover:bg-gray-100"}`}
-                >
-                  <div className="space-y-1 text-center">
-                    <Camera
-                      className={`mx-auto h-12 w-12 ${errors.photoFile ? "text-red-400" : "text-gray-400"}`}
-                    />
-                    <div className="flex text-sm text-gray-600 justify-center">
-                      <label
-                        htmlFor="photoFile"
-                        className="relative cursor-pointer rounded-md font-medium text-blue-600 hover:text-blue-500"
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                    <div className="md:col-span-1">
+                      <InputGroup
+                        label="Passport Number"
+                        required
+                        error={errors.passportNumber}
                       >
-                        <span>Upload a photo</span>
                         <input
-                          id="photoFile"
-                          name="photoFile"
-                          type="file"
-                          className="sr-only"
-                          accept=".jpg,.jpeg"
-                          onChange={handleFileChange}
+                          type="text"
+                          name="passportNumber"
+                          value={formData.passportNumber}
+                          onChange={handleChange}
+                          className={inputClasses(
+                            false,
+                            false,
+                            !!errors.passportNumber,
+                          )}
                         />
-                      </label>
+                      </InputGroup>
                     </div>
-                    <p className="text-xs text-gray-500">
-                      JPG or JPEG up to 2MB
-                    </p>
-                    {formData.photoFile && (
-                      <p className="text-sm text-green-600 font-semibold mt-2">
-                        Selected: {formData.photoFile.name}
-                      </p>
-                    )}
-                    {errors.photoFile && (
-                      <p className="text-sm text-red-600 font-semibold mt-2 animate-pulse">
-                        {errors.photoFile}
-                      </p>
-                    )}
-                  </div>
-                </div>
-              </div>
+                    <div className="md:col-span-1">
+                      <InputGroup
+                        label="Date of Issue"
+                        required
+                        error={errors.dateOfIssue}
+                      >
+                        <input
+                          type="date"
+                          name="dateOfIssue"
+                          value={formData.dateOfIssue}
+                          onChange={handleChange}
+                          className={inputClasses(
+                            false,
+                            false,
+                            !!errors.dateOfIssue,
+                          )}
+                        />
+                      </InputGroup>
+                    </div>
+                    <div className="md:col-span-1">
+                      <InputGroup
+                        label="Date of Expiry"
+                        required
+                        error={errors.dateOfExpiry}
+                      >
+                        <input
+                          type="date"
+                          name="dateOfExpiry"
+                          value={formData.dateOfExpiry}
+                          onChange={handleChange}
+                          className={inputClasses(
+                            false,
+                            false,
+                            !!errors.dateOfExpiry,
+                          )}
+                        />
+                      </InputGroup>
+                    </div>
+                    <div className="md:col-span-2">
+                      <InputGroup
+                        label="Place of Issue"
+                        required
+                        error={errors.placeOfIssue}
+                      >
+                        <input
+                          type="text"
+                          name="placeOfIssue"
+                          value={formData.placeOfIssue}
+                          onChange={handleChange}
+                          className={inputClasses(
+                            false,
+                            false,
+                            !!errors.placeOfIssue,
+                          )}
+                        />
+                      </InputGroup>
+                    </div>
+                    <div className="md:col-span-1">
+                      <InputGroup label="Visa Required?" required>
+                        <select
+                          name="visaRequired"
+                          value={formData.visaRequired}
+                          onChange={handleChange}
+                          className={inputClasses(false)}
+                        >
+                          <option value="No">No</option>
+                          <option value="Yes">Yes</option>
+                        </select>
+                      </InputGroup>
+                    </div>
 
-              {/* PASSPORT COPY UPLOAD */}
-              <div className="col-span-1 md:col-span-3">
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Upload Passport Copy (.pdf, .jpeg, .jpg){" "}
-                  <span className="text-red-500">*</span>
-                </label>
-                <div
-                  className={`mt-1 flex justify-center px-6 pt-5 pb-6 border-2 border-dashed rounded-lg transition-colors cursor-pointer
+                    {/* PASSPORT COPY UPLOAD */}
+                    <div className="col-span-1 md:col-span-3">
+                      <label className="block text-sm font-medium text-gray-700 mb-1">
+                        Upload Passport Copy (.pdf, .jpeg, .jpg){" "}
+                        <span className="text-red-500">*</span>
+                      </label>
+                      <div
+                        className={`mt-1 flex justify-center px-6 pt-5 pb-6 border-2 border-dashed rounded-lg transition-colors cursor-pointer
                          ${errors.passportFile ? "border-red-500 bg-red-50" : "border-gray-300 bg-gray-50 hover:bg-gray-100"}`}
-                >
-                  <div className="space-y-1 text-center">
-                    <Upload
-                      className={`mx-auto h-12 w-12 ${errors.passportFile ? "text-red-400" : "text-gray-400"}`}
-                    />
-                    <div className="flex text-sm text-gray-600 justify-center">
-                      <label
-                        htmlFor="file-upload"
-                        className="relative cursor-pointer rounded-md font-medium text-blue-600 hover:text-blue-500"
                       >
-                        <span>Upload a file</span>
-                        <input
-                          id="file-upload"
-                          name="file-upload"
-                          type="file"
-                          className="sr-only"
-                          accept=".pdf,.jpg,.jpeg"
-                          onChange={handleFileChange}
-                        />
-                      </label>
-                      <p className="pl-1">or drag and drop</p>
+                        <div className="space-y-1 text-center">
+                          <Upload
+                            className={`mx-auto h-12 w-12 ${errors.passportFile ? "text-red-400" : "text-gray-400"}`}
+                          />
+                          <div className="flex text-sm text-gray-600 justify-center">
+                            <label
+                              htmlFor="file-upload"
+                              className="relative cursor-pointer rounded-md font-medium text-blue-600 hover:text-blue-500"
+                            >
+                              <span>Upload a file</span>
+                              <input
+                                id="file-upload"
+                                name="file-upload"
+                                type="file"
+                                className="sr-only"
+                                accept=".pdf,.jpg,.jpeg"
+                                onChange={handleFileChange}
+                              />
+                            </label>
+                            <p className="pl-1">or drag and drop</p>
+                          </div>
+                          <p className="text-xs text-gray-500">
+                            PDF, JPG, or JPEG up to 2MB
+                          </p>
+                          {formData.passportFile && (
+                            <p className="text-sm text-green-600 font-semibold mt-2">
+                              Selected: {formData.passportFile.name}
+                            </p>
+                          )}
+                          {errors.passportFile && (
+                            <p className="text-sm text-red-600 font-semibold mt-2 animate-pulse">
+                              {errors.passportFile}
+                            </p>
+                          )}
+                        </div>
+                      </div>
                     </div>
-                    <p className="text-xs text-gray-500">
-                      PDF, JPG, or JPEG up to 2MB
-                    </p>
-                    {formData.passportFile && (
-                      <p className="text-sm text-green-600 font-semibold mt-2">
-                        Selected: {formData.passportFile.name}
-                      </p>
-                    )}
-                    {errors.passportFile && (
-                      <p className="text-sm text-red-600 font-semibold mt-2 animate-pulse">
-                        {errors.passportFile}
-                      </p>
-                    )}
                   </div>
                 </div>
+              </div>
+            </>
+          )}
+          {/* PASSPORT SIZE PHOTO */}
+          <div className="col-span-1 md:col-span-3">
+            <label className="block text-sm font-medium text-gray-700 mb-1">
+              Upload Passport Size Photo (.jpeg, .jpg){" "}
+              <span className="text-red-500">*</span>
+            </label>
+            <div
+              className={`mt-1 flex justify-center px-6 pt-5 pb-6 border-2 border-dashed rounded-lg transition-colors cursor-pointer
+                         ${errors.photoFile ? "border-red-500 bg-red-50" : "border-gray-300 bg-gray-50 hover:bg-gray-100"}`}
+            >
+              <div className="space-y-1 text-center">
+                <Camera
+                  className={`mx-auto h-12 w-12 ${errors.photoFile ? "text-red-400" : "text-gray-400"}`}
+                />
+                <div className="flex text-sm text-gray-600 justify-center">
+                  <label
+                    htmlFor="photoFile"
+                    className="relative cursor-pointer rounded-md font-medium text-blue-600 hover:text-blue-500"
+                  >
+                    <span>Upload a photo</span>
+                    <input
+                      id="photoFile"
+                      name="photoFile"
+                      type="file"
+                      className="sr-only"
+                      accept=".jpg,.jpeg"
+                      onChange={handleFileChange}
+                    />
+                  </label>
+                </div>
+                <p className="text-xs text-gray-500">JPG or JPEG up to 2MB</p>
+                {formData.photoFile && (
+                  <p className="text-sm text-green-600 font-semibold mt-2">
+                    Selected: {formData.photoFile.name}
+                  </p>
+                )}
+                {errors.photoFile && (
+                  <p className="text-sm text-red-600 font-semibold mt-2 animate-pulse">
+                    {errors.photoFile}
+                  </p>
+                )}
               </div>
             </div>
           </div>
-
           <div className="pt-4">
             <button
               type="submit"

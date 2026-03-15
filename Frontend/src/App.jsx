@@ -18,6 +18,7 @@ import EditProfile from "./Components/EditProfile";
 import Header from "./Components/Header";
 import Footer from "./Components/Footer";
 import TravelDetails from "./Components/TravelDetails";
+import VisaDepartmentDashboard from "./Components/VisaDepartmentDashboard";
 
 const MainLayout = () => (
   <div className="flex flex-col min-h-screen">
@@ -48,6 +49,10 @@ const App = () => {
               <Route path="/edit-profile" element={<EditProfile />} />
               <Route path="/travel-details" element={<TravelDetails />} />
             </Route>
+            <Route
+              path="/visa-dashboard"
+              element={<VisaDepartmentDashboard />}
+            />
 
             {/* Catch-all inside Layout (shows Header/Footer on 404) */}
             <Route path="*" element={<ArpsNotFound />} />

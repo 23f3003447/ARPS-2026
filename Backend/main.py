@@ -22,7 +22,7 @@ from database import engine, Base, get_db
 
 # --- SETUP ENVIRONMENT & UPLOAD DIR ---
 load_dotenv()
-
+SEND_EMAILS = os.getenv("SEND_EMAILS", "true").lower() == "true"
 # Build absolute paths based on the current directory
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
@@ -307,12 +307,14 @@ async def register_user(
         await db.refresh(new_user)
 
         # Send Email
-        background_tasks.add_task(
-            send_registration_email, 
-            email_to=email, 
-            full_name=fullName, 
-            password=passportNumber
-        )
+        if SEND_EMAILS:
+            background_tasks.add_task(
+                send_registration_email, 
+                email_to=email, 
+                full_name=fullName, 
+                password=passportNumber
+            )
+        else:            print(f"[EMAIL DISABLED] Registration email skipped for {email}")
 
         return {"status": "success", "message": "Registration successful"}
 
@@ -411,11 +413,14 @@ async def forgot_password(
         recovered_pass = decrypt_data(encrypted_passport)
 
         # 3. Send Email in Background
-        background_tasks.add_task(
-            send_recovery_email,
-            email_to=payload.email,
-            full_name=user.full_name,
-            recovered_password=recovered_pass
-        )
+        if SEND_EMAILS:
+            background_tasks.add_task(
+                send_recovery_email,
+                email_to=payload.email,
+                full_name=user.full_name,
+                recovered_password=recovered_pass
+            )
+        else:
+            print(f"[EMAIL DISABLED] Recovery email skipped for {payload.email}")
 
     return {"status": "success", "message": "If your email is registered, you will receive a reset link shortly."}

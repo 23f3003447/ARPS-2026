@@ -26,18 +26,6 @@ const SibirarthiDashboard = () => {
 
   return (
     <div className="min-h-screen bg-slate-50 font-sans pb-10">
-      {/* 🔵 COMPACT HEADER */}
-      <header className="bg-blue-700 text-white px-6 py-4 flex justify-between items-center shadow-sm sticky top-0 z-10">
-        <h1 className="text-xl font-medium tracking-wide">
-          Sibirarthi Dashboard
-        </h1>
-        <div className="flex items-center gap-2">
-          <div className="text-yellow-400 font-bold text-lg tracking-widest flex items-center gap-1">
-            <span className="text-xl">🌅</span> ARPS
-          </div>
-        </div>
-      </header>
-
       {/* 📱 MAIN CONTENT CONTAINER */}
       <div className="p-4 md:p-6 max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-6 mt-4">
         {/* ========================================== */}
