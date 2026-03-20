@@ -1,40 +1,69 @@
 import React from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import { useAuth } from "../context/AuthContext";
 
 const Header = () => {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const { user, logout } = useAuth();
+
+  const path = location.pathname;
+
+  // Pages where logout should NOT show
+  const hideLogout =
+    path === "/login" ||
+    path === "/register" ||
+    path === "/forgot-password" ||
+    path === "/";
+
+  // Home button hidden only on homepage
+  const hideHome = path === "/";
+
+  const handleLogout = () => {
+    logout();
+    navigate("/login");
+  };
+
   return (
     <header className="sticky top-0 z-50 w-full bg-blue-700 text-white shadow-md border-b border-blue-800">
       <div className="max-w-7xl mx-auto px-4 md:px-8 py-3 flex items-center justify-between">
-        {/* 🌅 Clickable Logo pointing to Dashboard */}
+        {/* LEFT SIDE → LOGO */}
         <Link
-          to="/dashboard"
-          className="flex items-center gap-2 hover:opacity-80 transition-opacity"
-          aria-label="Go to Dashboard"
+          to="/"
+          className="flex items-center gap-3 hover:opacity-80 transition-opacity"
         >
-          <div className="text-yellow-400 font-bold text-xl tracking-widest flex items-center gap-1.5">
-            <span className="text-2xl drop-shadow-sm">🌅</span> ARPS
-          </div>
-          <span className="hidden sm:block text-sm font-medium border-l border-blue-500 pl-3 ml-1 text-blue-100">
-            Event Portal
+          <img
+            src="/logo.jpeg"
+            alt="ARPS Logo"
+            className="h-10 w-auto object-contain"
+          />
+
+          <span className="hidden sm:block text-lg font-semibold tracking-wide">
+            ARPS Portal
           </span>
         </Link>
 
-        {/* 👤 Right Side Placeholder (Optional: Profile Icon / Logout) */}
+        {/* RIGHT SIDE BUTTONS */}
         <div className="flex items-center gap-4">
-          <div className="hidden sm:flex flex-col items-end mr-2">
-            <span className="text-xs font-bold text-blue-100">
-              Portal Access
-            </span>
-            <span className="text-[10px] text-blue-300">Secure Session</span>
-          </div>
+          {/* HOME BUTTON */}
+          {!hideHome && (
+            <Link
+              to="/"
+              className="px-4 py-1.5 bg-blue-600 hover:bg-blue-500 rounded-md text-sm font-semibold transition"
+            >
+              Home
+            </Link>
+          )}
 
-          {/* Simple Profile Avatar Placeholder */}
-          <Link
-            to="/dashboard"
-            className="w-9 h-9 rounded-full bg-blue-600 border-2 border-blue-400 flex items-center justify-center hover:bg-blue-500 transition-colors shadow-inner"
-          >
-            <span className="text-sm font-bold text-white">👤</span>
-          </Link>
+          {/* LOGOUT BUTTON */}
+          {!hideLogout && user && (
+            <button
+              onClick={handleLogout}
+              className="px-4 py-1.5 bg-red-500 hover:bg-red-600 rounded-md text-sm font-semibold transition"
+            >
+              Logout
+            </button>
+          )}
         </div>
       </div>
     </header>

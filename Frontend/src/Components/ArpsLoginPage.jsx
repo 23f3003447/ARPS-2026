@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { Mail, Lock, ArrowRight, Eye, EyeOff } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
+import { useAuth } from "../context/AuthContext";
 
 // --- Helper Components ---
 
@@ -48,11 +49,13 @@ const ArpsLoginPage = () => {
     email: "",
     password: "",
   });
+  const { user, setUser } = useAuth();
 
   const [showPassword, setShowPassword] = useState(false);
   const [errors, setErrors] = useState({});
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [statusMessage, setStatusMessage] = useState(null);
+  console.log(user);
 
   const handleChange = (e) => {
     const { name, value } = e.target;
@@ -96,23 +99,31 @@ const ArpsLoginPage = () => {
 
     try {
       const response = await fetch(
-        `${import.meta.env.VITE_BACKEND_URL}/login`,
+        `${import.meta.env.VITE_BACKEND_URL}/auth/login`,
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(formData),
+          credentials: "include", // Include cookies if your backend uses them for sessions
         },
       );
 
       const result = await response.json();
+      console.log("result", result);
 
       if (response.ok) {
         setStatusMessage({
           type: "success",
           text: "Login successful! Redirecting...",
         });
-        console.log("Login Token:", result.token);
         navigate("/dashboard", { replace: true });
+        setUser({
+          userId: result.user_id,
+          name: result.name,
+          role: result.role,
+          team: result.team,
+          display_role: result.display_role,
+        });
       } else {
         setStatusMessage({
           type: "error",

@@ -1,181 +1,260 @@
-from sqlalchemy import Column, Integer, String, Boolean, Date, ForeignKey, DateTime, Text
+from sqlalchemy import Column, Integer, String, Text, Boolean, Date, ForeignKey
 from sqlalchemy.orm import relationship
-from sqlalchemy.sql import func
 from database import Base
 
-# ==========================================
-# 1. ROLES TABLE
-# ==========================================
-class Role(Base):
-    __tablename__ = "roles" # [cite: 31]
-    
-    id = Column(Integer, primary_key=True, index=True) # [cite: 33]
-    role_name = Column(String(50), unique=True, nullable=False) # [cite: 34]
 
-    # The "relationship" tells SQLAlchemy that one Role can have many Users
-    users = relationship("User", back_populates="role")
+# =========================
+# USER
+# =========================
 
-# ==========================================
-# 2. GEOGRAPHY TABLES
-# ==========================================
-class Country(Base):
-    __tablename__ = "countries"
-    
-    id = Column(Integer, primary_key=True, index=True)
-    name = Column(String(100), unique=True, nullable=False)
-
-    # One Country has many Pranths
-    pranths = relationship("Pranth", back_populates="country")
-    users = relationship("User", back_populates="country")
-
-class Pranth(Base):
-    __tablename__ = "pranths"
-    
-    id = Column(Integer, primary_key=True, index=True)
-    name = Column(String(100), nullable=False)
-    
-    # ForeignKey links this Pranth to a specific Country
-    country_id = Column(Integer, ForeignKey("countries.id"))
-
-    country = relationship("Country", back_populates="pranths")
-    users = relationship("User", back_populates="pranth")
-
-# ==========================================
-# 3. USERS TABLE (Authentication & Security)
-# ==========================================
 class User(Base):
     __tablename__ = "users"
-    
+
     id = Column(Integer, primary_key=True, index=True)
-    full_name = Column(String(200), nullable=False)
 
-    # 🔒 CRYPTO FIELDS
-    email = Column(String, nullable=False) 
-    email_hash = Column(String, unique=True, index=True, nullable=False) 
-    password_hash = Column(Text, nullable=False) 
-
-    # 🔗 FOREIGN KEYS
-    role_id = Column(Integer, ForeignKey("roles.id"))
-    pranth_id = Column(Integer, ForeignKey("pranths.id"), nullable=True)
-    country_id = Column(Integer, ForeignKey("countries.id"), nullable=True)
-
-    is_active = Column(Boolean, default=True)
-    created_at = Column(DateTime(timezone=True), server_default=func.now())
-
-    # 🤝 RELATIONSHIPS
-    role = relationship("Role", back_populates="users")
-    country = relationship("Country", back_populates="users") 
-    pranth = relationship("Pranth", back_populates="users")
+    full_name = Column(String(200))
+    mobile_code = Column(String(10))
     
-    # CHANGED: Now points to Sibirarthi instead of Participant
-    sibirarthi_profile = relationship("Sibirarthi", back_populates="user", uselist=False)
 
-# ==========================================
-# 4. SIBIRARTHI CATEGORY MODULE (NEW)
-# ==========================================
-class SibirarthiCategory(Base):
-    __tablename__ = "sibirarthi_categories"
+    whatsapp_code = Column(String(10))
     
+
+    
+    password = Column(String)
+
+    email = Column(Text)  # encrypted
+    email_hash = Column(String, unique=True, index=True)
+
+    mobile_number = Column(Text)
+    mobile_hash = Column(String, unique=True)
+
+    whatsapp_number = Column(Text)
+    whatsapp_hash = Column(String, unique=True)
+
+    # relationships
+    participant = relationship("Participant", back_populates="user", uselist=False)
+    volunteer = relationship("Volunteer", back_populates="user", uselist=False)
+
+
+# =========================
+# PARTICIPANT
+# =========================
+
+class Participant(Base):
+    __tablename__ = "participant"
+
     id = Column(Integer, primary_key=True, index=True)
-    name = Column(String(100), unique=True, nullable=False)
 
-    # One category can have many Sibirarthis
-    sibirarthis = relationship("Sibirarthi", back_populates="category")
-
-
-# ==========================================
-# 5. SIBIRARTHI TABLE (Formerly Participants)
-# ==========================================
-class Sibirarthi(Base):
-    __tablename__ = "sibirarthis" # CHANGED
-    
-    id = Column(Integer, primary_key=True, index=True)
     user_id = Column(Integer, ForeignKey("users.id"))
-    
-    # NEW: Link to the Category Table
-    sibirarthi_category_id = Column(Integer, ForeignKey("sibirarthi_categories.id"))
-    photo_path = Column(Text, nullable=True)
-    
-    # Standard Info
-    badge_id = Column(String(50), unique=True, nullable=True)
-    country = Column(String(100))
+
+    participant_category_id = Column(Integer, ForeignKey("participant_category.id"))
+    photo_path = Column(Text)
+
     dob = Column(Date)
     gender = Column(String(20))
-    age = Column(Integer)
-    
-    # NEW: Current Responsibility
-    current_responsibility = Column(String(200), nullable=True)
 
-    # 🔒 CRYPTO FIELDS
-    mobile_number = Column(String, nullable=False)
-    mobile_hash = Column(String, unique=True, nullable=False)
-    whatsapp_number = Column(String, nullable=True)
-    whatsapp_hash = Column(String, unique=True, nullable=True)
+    current_responsibility = Column(String(200))
 
-    # Emergency & Notes
+    emergency_contact_number = Column(String(20))
     emergency_contact_name = Column(String(200))
-    emergency_contact_phone = Column(String(20))
     emergency_relation = Column(String(100))
+
     accompanying_person = Column(Boolean, default=False)
+
     medical_notes = Column(Text)
-    food_preference = Column(String(200))
+    food_preferences = Column(String(200))
     remarks = Column(Text)
-    
-    registration_status = Column(String(50), default="Pending")
-    created_at = Column(DateTime(timezone=True), server_default=func.now())
 
-    # 🤝 RELATIONSHIPS
-    user = relationship("User", back_populates="sibirarthi_profile")
-    category = relationship("SibirarthiCategory", back_populates="sibirarthis") # NEW
-    passport = relationship("PassportDetail", back_populates="sibirarthi", uselist=False) # CHANGED
-    visa = relationship("VisaDetail", back_populates="sibirarthi", uselist=False) # CHANGED
+    visa_required = Column(Boolean, default=False)
 
-# ==========================================
-# 6. PASSPORT MODULE
-# ==========================================
-class PassportDetail(Base):
-    __tablename__ = "passport_details"
-    
+    pranth_id = Column(Integer, ForeignKey("pranth.id"))
+    country_id = Column(Integer, ForeignKey("country.id"))
+
+    badge_id = Column(String, unique=True)
+
+    # relationships
+    user = relationship("User", back_populates="participant")
+    category = relationship("ParticipantCategory")
+    pranth = relationship("Pranth")
+    country = relationship("Country")
+
+    passport = relationship("PassportDetails", back_populates="participant", uselist=False)
+    visa = relationship("VisaDetails", back_populates="participant", uselist=False)
+    accompanying = relationship("Accompanying", back_populates="participant")
+
+
+# =========================
+# VOLUNTEER
+# =========================
+
+class Volunteer(Base):
+    __tablename__ = "volunteer"
+
     id = Column(Integer, primary_key=True, index=True)
-    # CHANGED: Now references sibirarthis.id
-    sibirarthi_id = Column(Integer, ForeignKey("sibirarthis.id")) 
-    
-    # 🔒 CRYPTO FIELDS
-    passport_number = Column(String, nullable=False) 
-    passport_hash = Column(String, unique=True, index=True, nullable=False) 
-    
+
+    user_id = Column(Integer, ForeignKey("users.id"))
+
+    team_id = Column(Integer, ForeignKey("team.id"))
+
+    photo_path = Column(Text)
+    approval_status = Column(String(50))
+
+    vibhag_id = Column(Integer, ForeignKey("vibhag.id"))
+    bhag_id = Column(Integer, ForeignKey("bhag.id"))
+
+    yoga = Column(String(50))
+
+    badge_id = Column(String, unique=True)
+
+    role_id = Column(Integer, ForeignKey("role.id"))
+
+    # relationships
+    user = relationship("User", back_populates="volunteer")
+    team = relationship("Team")
+    vibhag = relationship("Vibhag")
+    bhag = relationship("Bhag")
+    role = relationship("Role")
+
+
+# =========================
+# PASSPORT DETAILS
+# =========================
+
+class PassportDetails(Base):
+    __tablename__ = "passport_details"
+
+    id = Column(Integer, primary_key=True, index=True)
+
+    participant_id = Column(Integer, ForeignKey("participant.id"))
+
+    passport_number = Column(Text)  # encrypted
+    passport_hash = Column(String, unique=True)
+
     date_of_issue = Column(Date)
     date_of_expiry = Column(Date)
     place_of_issue = Column(String(100))
-    file_path = Column(Text) 
-    
-    uploaded_at = Column(DateTime(timezone=True), server_default=func.now())
 
-    # 🤝 RELATIONSHIPS
-    sibirarthi = relationship("Sibirarthi", back_populates="passport")
+    file_path = Column(Text)
 
-# ==========================================
-# 7. VISA MODULE
-# ==========================================
-class VisaDetail(Base):
+    # relationships
+    participant = relationship("Participant", back_populates="passport")
+
+
+# =========================
+# VISA DETAILS
+# =========================
+
+class VisaDetails(Base):
     __tablename__ = "visa_details"
-    
-    id = Column(Integer, primary_key=True, index=True)
-    # CHANGED: Now references sibirarthis.id
-    sibirarthi_id = Column(Integer, ForeignKey("sibirarthis.id"))
-    
-    visa_required = Column(String(50)) 
-    
-    visa_number = Column(String(100), nullable=True)
-    visa_type = Column(String(100), nullable=True)
-    issue_date = Column(Date, nullable=True)
-    expiry_date = Column(Date, nullable=True)
-    status = Column(String(50), default="Pending")
-    file_path = Column(Text, nullable=True)
-    remarks = Column(Text, nullable=True)
-    
-    uploaded_by = Column(Integer, ForeignKey("users.id"), nullable=True)
-    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 
-    # 🤝 RELATIONSHIPS
-    sibirarthi = relationship("Sibirarthi", back_populates="visa")
+    id = Column(Integer, primary_key=True, index=True)
+
+    participant_id = Column(Integer, ForeignKey("participant.id"))
+
+    visa_number = Column(String)
+    issue_date = Column(Date)
+    expiry_date = Column(Date)
+
+    file_path = Column(Text)
+    remarks = Column(Text)
+
+    # relationships
+    participant = relationship("Participant", back_populates="visa")
+
+
+# =========================
+# ACCOMPANYING
+# =========================
+
+class Accompanying(Base):
+    __tablename__ = "accompanying"
+
+    id = Column(Integer, primary_key=True, index=True)
+
+    participant_id = Column(Integer, ForeignKey("participant.id"))
+
+    full_name = Column(String(200))
+    dob = Column(Date)
+    gender = Column(String(20))
+
+    passport_id = Column(Integer, ForeignKey("passport_details.id"))
+
+    medical_notes = Column(Text)
+    food_preference = Column(String(200))
+    remarks = Column(Text)
+
+    badge_id = Column(String, unique=True)
+
+    # relationships
+    participant = relationship("Participant", back_populates="accompanying")
+    passport = relationship("PassportDetails")
+
+
+# =========================
+# VISA REQUIRED PARTICIPANTS
+# =========================
+
+class VisaRequiredParticipants(Base):
+    __tablename__ = "visa_required_participants"
+
+    id = Column(Integer, primary_key=True, index=True)
+
+    volunteer_id = Column(Integer, ForeignKey("volunteer.id"))
+    participant_id = Column(Integer, ForeignKey("participant.id"))
+
+
+# =========================
+# MASTER TABLES
+# =========================
+
+class Bhag(Base):
+    __tablename__ = "bhag"
+
+    id = Column(Integer, primary_key=True, index=True)
+    name = Column(String(100))
+
+    vibhag_id = Column(Integer, ForeignKey("vibhag.id"))
+
+
+class Vibhag(Base):
+    __tablename__ = "vibhag"
+
+    id = Column(Integer, primary_key=True, index=True)
+    name = Column(String(100))
+
+
+class ParticipantCategory(Base):
+    __tablename__ = "participant_category"
+
+    id = Column(Integer, primary_key=True, index=True)
+    name = Column(String(100))
+
+
+class Role(Base):
+    __tablename__ = "role"
+
+    id = Column(Integer, primary_key=True, index=True)
+    role_name = Column(String(100))
+
+
+class Country(Base):
+    __tablename__ = "country"
+
+    id = Column(Integer, primary_key=True, index=True)
+    name = Column(String(100))
+
+
+class Team(Base):
+    __tablename__ = "team"
+
+    id = Column(Integer, primary_key=True, index=True)
+    name = Column(String(100))
+
+
+class Pranth(Base):
+    __tablename__ = "pranth"
+
+    id = Column(Integer, primary_key=True, index=True)
+    name = Column(String(100))
+
+    country_id = Column(Integer, ForeignKey("country.id"))

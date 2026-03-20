@@ -1,41 +1,670 @@
-import re
-import os
-import shutil
-import uuid
-import random
-import models
-from dotenv import load_dotenv
-
-from fastapi import FastAPI, Depends, Form, HTTPException, BackgroundTasks, File, UploadFile, Response
-from fastapi.middleware.cors import CORSMiddleware
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import sessionmaker
-from sqlalchemy.future import select
-from datetime import date
-
-from email_utils import send_registration_email, send_recovery_email
-from crypto_utils import encrypt_data, hash_data, decrypt_data
-from pydantic import BaseModel
-from file_validator import validate_file
-
 from database import engine, Base, get_db
+from fastapi.middleware.cors import CORSMiddleware
+# from fastapi import FastAPI, Depends, HTTPException
+# from pydantic import EmailStr
+# from sqlalchemy.ext.asyncio import AsyncSession
+# from sqlalchemy.future import select
+# from email_utils import send_recovery_email, send_registration_email
+# from seed import seed_master_data
+# from schemas import LoginRequest
+# from utils.security import verify_password
+# import models
+# from fastapi import Depends, HTTPException, Response
+# from schemas import LoginRequest, LoginResponse,ForgotPasswordRequest, ResetPasswordRequest
+# from utils.jwt import create_access_token
+# from fastapi import Depends
+# from utils.dependencies import get_current_user
+# from utils.jwt import verify_token
+# from utils.security import hash_password, encrypt_data, hash_for_search
+# from utils.jwt import create_reset_token
+# from fastapi import BackgroundTasks
+# from fastapi import APIRouter, Depends, Form, File, UploadFile
+# from fastapi import Depends, Form, File, UploadFile
+# from sqlalchemy.ext.asyncio import AsyncSession
+# from sqlalchemy.future import select
+# from datetime import date
+# import models
 
-# --- SETUP ENVIRONMENT & UPLOAD DIR ---
-load_dotenv()
-SEND_EMAILS = os.getenv("SEND_EMAILS", "true").lower() == "true"
-# Build absolute paths based on the current directory
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+# from fastapi import APIRouter, Depends, Form, File, UploadFile
+# from sqlalchemy.ext.asyncio import AsyncSession
+# from sqlalchemy.future import select
+# from datetime import date
+# import models
+# from pydantic import TypeAdapter
 
-UPLOAD_DIR = os.path.join(BASE_DIR, os.getenv("PASSPORT_UPLOAD_DIR", "uploads/passports"))
-os.makedirs(UPLOAD_DIR, exist_ok=True)
+# router = APIRouter()
 
-PHOTO_UPLOAD_DIR = os.path.join(BASE_DIR, os.getenv("PHOTO_UPLOAD_DIR", "uploads/photos"))
-os.makedirs(PHOTO_UPLOAD_DIR, exist_ok=True)
+
+# from datetime import date
+# import re, os, shutil, uuid
+
+# import models
+# from database import get_db
+
+# router = APIRouter()
+
+# UPLOAD_DIR = "uploads/passports"
+# PHOTO_DIR = "uploads/photos"
+
+# os.makedirs(UPLOAD_DIR, exist_ok=True)
+# os.makedirs(PHOTO_DIR, exist_ok=True)
+
+# from utils.security import hash_for_search, decrypt_data
+# app = FastAPI()  
+
+# origins = ["http://localhost:3000", "http://localhost:5173"]
+# app.add_middleware(
+#     CORSMiddleware,
+#     allow_origins=origins,
+#     allow_credentials=True,
+#     allow_methods=["*"],
+#     allow_headers=["*"],
+# )
+
+
+
+
+# from fastapi import HTTPException, Response
+# from pydantic import TypeAdapter, EmailStr
+
+# from fastapi import HTTPException, Depends, Response
+# from sqlalchemy.ext.asyncio import AsyncSession
+# from sqlalchemy.future import select
+# from sqlalchemy.orm import selectinload
+
+# import models
+# from database import get_db
+# from schemas import LoginRequest, LoginResponse
+# from utils.security import verify_password, hash_for_search, decrypt_data
+# from utils.jwt import create_access_token
+
+
+# @app.post("/login", response_model=LoginResponse)
+# async def login_user(
+#     payload: LoginRequest,
+#     response: Response,
+#     db: AsyncSession = Depends(get_db)
+# ):
+#     try:
+#         # =========================
+#         # 🔐 HASH EMAIL FOR SEARCH
+#         # =========================
+#         email_hash = hash_for_search(payload.email)
+
+#         # =========================
+#         # 🔍 FETCH USER + RELATIONS
+#         # =========================
+#         result = await db.execute(
+#             select(models.User)
+#             .options(
+#                 selectinload(models.User.participant),
+#                 selectinload(models.User.volunteer).selectinload(models.Volunteer.role)
+#             )
+#             .where(models.User.email_hash == email_hash)
+#         )
+
+#         user = result.scalars().first()
+
+#         if not user:
+#             raise HTTPException(status_code=401, detail="Invalid email or password")
+
+#         # =========================
+#         # 🔐 VERIFY PASSWORD
+#         # =========================
+#         if not verify_password(payload.password, user.password):
+#             raise HTTPException(status_code=401, detail="Invalid email or password")
+
+#         # =========================
+#         # 🎭 DETERMINE ROLE
+#         # =========================
+#         if user.participant:
+#             role = "participant"
+
+#         elif user.volunteer:
+#             role = user.volunteer.role.role_name  # e.g. Admin / Team Lead
+
+#         else:
+#             role = "unknown"
+
+        
+#         # =========================
+#         # 🎟️ CREATE TOKEN
+#         # =========================
+#         token_data = {
+#             "sub": str(user.id),
+#             "role": role,
+#             "name": user.full_name
+#         }
+
+#         access_token = create_access_token(token_data)
+
+#         # =========================
+#         # 🍪 SET COOKIE (OPTIONAL)
+#         # =========================
+#         response.set_cookie(
+#             key="access_token",
+#             value=access_token,
+#             httponly=True,
+#             max_age=3600,
+#             samesite="lax",
+#             secure=False  # ⚠️ True in production
+#         )
+
+#         # =========================
+#         # ✅ RESPONSE
+#         # =========================
+#         return {
+#             "message": "Login successful",
+#             "user_id": user.id,
+#             "name": user.full_name,
+#             "role": role,
+#             "access_token": access_token  # optional (for frontend)
+#         }
+
+#     except HTTPException as e:
+#         raise e
+
+#     except Exception as e:
+#         raise HTTPException(status_code=500, detail=str(e))
+
+
+# import re
+# import uuid
+# import magic
+# from datetime import datetime
+# from fastapi import HTTPException
+
+# ALLOWED_MIME_TYPES = ["image/jpeg", "image/png", "application/pdf"]
+# MAX_FILE_SIZE = 5 * 1024 * 1024  # 5MB
+
+
+# async def validate_file(file: UploadFile):
+#     if not file:
+#         return None
+
+#     content = await file.read()
+
+#     # Size check
+#     if len(content) > MAX_FILE_SIZE:
+#         raise HTTPException(status_code=400, detail="File too large (max 5MB)")
+
+#     # MIME type check
+#     mime = magic.from_buffer(content, mime=True)
+#     if mime not in ALLOWED_MIME_TYPES:
+#         raise HTTPException(status_code=400, detail=f"Invalid file type: {mime}")
+
+#     await file.seek(0)
+#     return content
+
+
+# def generate_filename(file: UploadFile, folder: str):
+#     ext = file.filename.split(".")[-1]
+#     return f"{folder}/{uuid.uuid4()}.{ext}"
+
+
+# import os, shutil, uuid
+
+# UPLOAD_DIR = "uploads/passports"
+# PHOTO_DIR = "uploads/photos"
+
+# os.makedirs(UPLOAD_DIR, exist_ok=True)
+# os.makedirs(PHOTO_DIR, exist_ok=True)
+
+# import os, shutil, uuid
+
+# async def save_file(file: UploadFile, folder: str):
+#     if not file:
+#         return None
+
+#     ext = file.filename.split(".")[-1]
+#     filename = f"{uuid.uuid4()}.{ext}"
+
+#     file_path = os.path.join(folder, filename)
+
+#     with open(file_path, "wb") as buffer:
+#         shutil.copyfileobj(file.file, buffer)
+
+#     # ✅ FIX PATH FOR WEB
+#     file_path = file_path.replace("\\", "/")
+
+#     return file_path
+
+# CATEGORY_CODE_MAP = {
+#     "Viswa Vibhag": "VV",
+#     "Bharat": "BH",
+#     "Pranth": "PR",
+#     "Arab Region": "AR"
+# }
+
+
+# import random
+
+# async def generate_badge(db, category_name: str):
+#     code = CATEGORY_CODE_MAP.get(category_name)
+
+#     if not code:
+#         raise Exception("Invalid category")
+
+#     while True:
+#         number = random.randint(1000, 9999)
+#         badge = f"ARPS2026{code}{number}"
+
+#         # check uniqueness
+#         result = await db.execute(
+#             select(models.Participant).where(models.Participant.badge_id == badge)
+#         )
+
+#         if not result.scalars().first():
+#             return badge
+
+# from fastapi import HTTPException, BackgroundTasks
+# from sqlalchemy.future import select
+# from datetime import date
+# import re
+
+# @app.post("/register")
+# async def register_participant(
+#     background_tasks: BackgroundTasks,
+
+#     fullName: str = Form(...),
+#     dob: date = Form(...),
+#     gender: str = Form(...),
+#     age: int = Form(...),
+#     email: str = Form(...),
+
+#     mobileCode: str = Form(...),
+#     mobileNumber: str = Form(...),
+#     whatsappCode: str = Form(...),
+#     whatsappNumber: str = Form(...),
+
+#     participantCategory: str = Form(...),
+#     selectedPranth: str = Form(...),
+#     selectedCountry: str = Form(...),
+
+#     currentResponsibility: str = Form(...),
+
+#     passportNumber: str = Form(None),
+#     dateOfIssue: date = Form(None),
+#     dateOfExpiry: date = Form(None),
+#     placeOfIssue: str = Form(None),
+
+#     visaRequired: str = Form(...),
+
+#     passportFile: UploadFile = File(None),
+#     photoFile: UploadFile = File(...),
+
+#     db: AsyncSession = Depends(get_db)
+# ):
+#     try:
+#         TypeAdapter(EmailStr).validate_python(email)
+#     except Exception:
+#         raise HTTPException(status_code=400, detail="Invalid email format")
+#     # ✅ ADD THIS BLOCK HERE
+#     if photoFile:
+#         await validate_file(photoFile)
+
+#     if selectedCountry != "Oman" and passportFile:
+#         await validate_file(passportFile)
+    
+
+#     if not re.match(r"^[A-Z\s]+$", fullName):
+#         raise HTTPException(400, "Full name must be uppercase letters only")
+    
+#     if not re.match(r"^\d{7,15}$", mobileNumber):
+#         raise HTTPException(400, "Invalid mobile number")
+
+#     if not re.match(r"^\d{7,15}$", whatsappNumber):
+#         raise HTTPException(400, "Invalid whatsapp number")
+#     if selectedCountry != "Oman":
+#         if not passportNumber or not re.match(r"^[A-Za-z0-9]+$", passportNumber):
+#             raise HTTPException(400, "Invalid passport number")
+        
+#     if not re.match(r"^[A-Za-z\s]+$", currentResponsibility):
+#         raise HTTPException(400, "Invalid responsibility")
+    
+#     today = date.today()
+
+#     if selectedCountry != "Oman":
+#         if dateOfIssue >= today:
+#             raise HTTPException(400, "Date of issue must be before today")
+
+#         if dateOfExpiry <= today:
+#             raise HTTPException(400, "Expiry must be after today")
+
+#         if dateOfIssue >= dateOfExpiry:
+#             raise HTTPException(400, "Expiry must be after issue date")
+#     try:
+#         # =========================
+#         # 🔐 HASH (FOR SEARCH)
+#         # =========================
+#         email_hash = hash_for_search(email)
+#         mobile_hash = hash_for_search(mobileNumber)
+#         whatsapp_hash = hash_for_search(whatsappNumber)
+#         passport_hash = hash_for_search(passportNumber) if passportNumber else None
+
+#         # =========================
+#         # 🚫 DUPLICATE CHECKS
+#         # =========================
+#         if (await db.execute(
+#             select(models.User).where(models.User.email_hash == email_hash)
+#         )).scalars().first():
+#             raise HTTPException(400, "Email already exists")
+
+#         if (await db.execute(
+#             select(models.User).where(models.User.mobile_hash == mobile_hash)
+#         )).scalars().first():
+#             raise HTTPException(400, "Mobile already exists")
+
+#         if (await db.execute(
+#             select(models.User).where(models.User.whatsapp_hash == whatsapp_hash)
+#         )).scalars().first():
+#             raise HTTPException(400, "Whatsapp already exists")
+
+#         if passport_hash:
+#             if (await db.execute(
+#                 select(models.PassportDetails).where(
+#                     models.PassportDetails.passport_hash == passport_hash
+#                 )
+#             )).scalars().first():
+#                 raise HTTPException(400, "Passport already exists")
+
+#         # =========================
+#         # 🔐 ENCRYPT DATA
+#         # =========================
+#         encrypted_email = encrypt_data(email)
+#         encrypted_mobile = encrypt_data(mobileNumber)
+#         encrypted_whatsapp = encrypt_data(whatsappNumber)
+#         encrypted_passport = encrypt_data(passportNumber) if passportNumber else None
+
+#         # =========================
+#         # 🔐 PASSWORD
+#         # =========================
+#         raw_password = passportNumber if selectedCountry != "Oman" else mobileNumber
+#         hashed_password = hash_password(raw_password)
+
+#         # =========================
+#         # 👤 USER
+#         # =========================
+#         user = models.User(
+#             full_name=fullName,
+
+#             email=encrypted_email,
+#             email_hash=email_hash,
+
+#             mobile_code=mobileCode,
+#             mobile_number=encrypted_mobile,
+#             mobile_hash=mobile_hash,
+
+#             whatsapp_code=whatsappCode,
+#             whatsapp_number=encrypted_whatsapp,
+#             whatsapp_hash=whatsapp_hash,
+
+#             password=hashed_password
+#         )
+
+#         db.add(user)
+#         await db.flush()
+
+#         # =========================
+#         # MASTER DATA
+#         # =========================
+#         category = (await db.execute(
+#             select(models.ParticipantCategory).where(
+#                 models.ParticipantCategory.name == participantCategory
+#             )
+#         )).scalars().first()
+
+#         pranth = (await db.execute(
+#             select(models.Pranth).where(models.Pranth.name == selectedPranth)
+#         )).scalars().first()
+
+#         country = (await db.execute(
+#             select(models.Country).where(models.Country.name == selectedCountry)
+#         )).scalars().first()
+#         badge_id = await generate_badge(db, participantCategory)
+
+#         # =========================
+#         # PARTICIPANT
+#         # =========================
+#         participant = models.Participant(
+#             user_id=user.id,
+#             participant_category_id=category.id if category else None,
+#             photo_path = await save_file(photoFile, PHOTO_DIR),
+#             dob=dob,
+#             gender=gender,
+#             current_responsibility=currentResponsibility,
+#             visa_required=True if visaRequired == "Yes" else False,
+#             pranth_id=pranth.id if pranth else None,
+#             country_id=country.id if country else None,
+#             badge_id=badge_id 
+#         )
+
+#         db.add(participant)
+#         await db.flush()
+
+#         # =========================
+#         # PASSPORT
+#         # =========================
+#         if selectedCountry != "Oman":
+#             passport = models.PassportDetails(
+#                 participant_id=participant.id,
+#                 passport_number=encrypted_passport,
+#                 passport_hash=passport_hash,
+#                 date_of_issue=dateOfIssue,
+#                 date_of_expiry=dateOfExpiry,
+#                 place_of_issue=placeOfIssue,
+#                 file_path=await save_file(passportFile, UPLOAD_DIR),
+#             )
+#             db.add(passport)
+
+#         # =========================
+#         # COMMIT
+#         # =========================
+#         await db.commit()
+
+#         # =========================
+#         # EMAIL
+#         # =========================
+#         background_tasks.add_task(
+#             send_registration_email,
+#             email_to=email,  # RAW email here
+#             full_name=fullName,
+#             password=raw_password
+#         )
+
+#         return {"message": "Registration successful"}
+
+#     except HTTPException as e:
+#         await db.rollback()
+#         raise e
+
+#     except Exception as e:
+#         await db.rollback()
+#         raise HTTPException(500, str(e))
+
+
+
+# from pydantic import EmailStr, TypeAdapter
+# from fastapi import HTTPException
+
+# @app.post("/forgot-password")
+# async def forgot_password(
+#     payload: ForgotPasswordRequest,
+#     background_tasks: BackgroundTasks,
+#     db: AsyncSession = Depends(get_db)
+# ):
+#     # =========================
+#     # ✅ EMAIL VALIDATION
+#     # =========================
+#     try:
+#         TypeAdapter(EmailStr).validate_python(payload.email)
+#     except Exception:
+#         raise HTTPException(status_code=400, detail="Invalid email format")
+
+#     # normalize email
+#     email = payload.email.strip().lower()
+
+#     # =========================
+#     # 🔐 HASH LOOKUP
+#     # =========================
+#     email_hash = hash_for_search(email)
+
+#     result = await db.execute(
+#         select(models.User).where(models.User.email_hash == email_hash)
+#     )
+#     user = result.scalars().first()
+
+#     # =========================
+#     # 🛑 GENERIC RESPONSE (SECURITY)
+#     # =========================
+#     if not user:
+#         return {"message": "If the email exists, a reset link has been sent"}
+
+#     # =========================
+#     # 🔐 CREATE TOKEN
+#     # =========================
+#     token = create_reset_token(email)
+
+#     reset_link = f"http://localhost:3000/reset-password?token={token}"
+
+#     # =========================
+#     # 🔓 DECRYPT EMAIL
+#     # =========================
+#     email_to = decrypt_data(user.email)
+
+#     # =========================
+#     # 📧 SEND EMAIL (SAFE)
+#     # =========================
+#     try:
+#         background_tasks.add_task(
+#             send_recovery_email,
+#             email_to=email_to,
+#             full_name=user.full_name,
+#             reset_link=reset_link
+#         )
+#     except Exception as e:
+#         print("Email queue error:", e)
+
+#     return {"message": "If the email exists, a reset link has been sent"}
+
+# from fastapi import HTTPException
+# from pydantic import TypeAdapter, EmailStr
+
+# @app.post("/reset-password")
+# async def reset_password(
+#     payload: ResetPasswordRequest,
+#     db: AsyncSession = Depends(get_db)
+# ):
+#     try:
+#         # =========================
+#         # 🔐 VERIFY TOKEN
+#         # =========================
+#         payload_data = verify_token(payload.token)
+
+#         if not payload_data or payload_data.get("type") != "reset":
+#             raise HTTPException(status_code=400, detail="Invalid or expired token")
+
+#         email = payload_data.get("sub")
+
+#         if not email:
+#             raise HTTPException(status_code=400, detail="Invalid token data")
+
+#         # =========================
+#         # ✅ VALIDATE EMAIL
+#         # =========================
+#         try:
+#             TypeAdapter(EmailStr).validate_python(email)
+#         except Exception:
+#             raise HTTPException(status_code=400, detail="Invalid email in token")
+
+#         # =========================
+#         # 🔍 FIND USER
+#         # =========================
+#         email_hash = hash_for_search(email)
+
+#         result = await db.execute(
+#             select(models.User).where(models.User.email_hash == email_hash)
+#         )
+#         user = result.scalars().first()
+
+#         if not user:
+#             raise HTTPException(status_code=404, detail="User not found")
+
+#         # =========================
+#         # 🔐 PASSWORD VALIDATION
+#         # =========================
+#         if len(payload.new_password) < 6:
+#             raise HTTPException(status_code=400, detail="Password must be at least 6 characters")
+
+#         # OPTIONAL: stronger validation
+#         # if not re.match(r"^(?=.*[A-Za-z])(?=.*\d).{6,}$", payload.new_password):
+#         #     raise HTTPException(400, "Password must contain letters and numbers")
+
+#         # =========================
+#         # 🔐 HASH & UPDATE PASSWORD
+#         # =========================
+#         user.password = hash_password(payload.new_password)
+
+#         await db.commit()
+
+#         return {"message": "Password reset successful"}
+
+#     except HTTPException as e:
+#         raise e
+
+#     except Exception as e:
+#         raise HTTPException(status_code=500, detail=str(e))
+
+# @app.get("/me")
+# async def get_me(user_data: dict = Depends(get_current_user)):
+#     return {
+#         "id": int(user_data.get("sub")),
+#         "name": user_data.get("name"),
+#         "role": user_data.get("role")
+#     }
+
+# @app.on_event("startup")
+# async def startup():
+#     print("🔥 STARTUP STARTED")
+
+#     async with engine.begin() as conn:
+#         await conn.run_sync(Base.metadata.create_all)
+
+#     print("✅ TABLES CREATED")
+
+#     await seed_master_data()
+
+#     print("✅ SEED DONE")
+
+
+# @app.get("/")
+# async def root():
+#     return {"message": "Server is running 🚀"}
+
+
+
+
+# //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+
+
+
+
+
+
+
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+from database import Base, engine
+from seed import seed_master_data
+from routers import auth, participant, volunteer
 
 app = FastAPI()
 
-# Enable CORS
 origins = ["http://localhost:3000", "http://localhost:5173"]
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=origins,
@@ -44,383 +673,26 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Create Database Tables on Startup
-# ==========================================
-# 🚀 DATABASE BOOTSTRAP (AUTO-SEEDING)
-# ==========================================
-# Create a local session factory just for background/startup tasks
-AsyncSessionLocal = sessionmaker(
-    bind=engine, class_=AsyncSession, expire_on_commit=False
-)
+# routers
+app.include_router(auth.router)
+app.include_router(participant.router)
+app.include_router(volunteer.router)
 
-async def seed_master_data():
-    """Checks for Master Data on startup and inserts it if missing."""
-    async with AsyncSessionLocal() as db:
-        try:
-            # 1. SEED ROLES
-            roles = [
-                "Administrator", "Event Administrator", "Backend Support Team",
-                "Regional Viewer", "Pranth Viewer", "Sibirarthi",
-                "Vyavasta Pramukh", "Samyojak", "Karyakarta", "Helpdesk"
-            ]
-            for r in roles:
-                exists = await db.execute(select(models.Role).where(models.Role.role_name == r))
-                if not exists.scalars().first():
-                    db.add(models.Role(role_name=r))
 
-            # 2. SEED CATEGORIES
-            categories = ["Pranth", "Arab Region", "Viswa Vibhag", "Bharat"]
-            for cat in categories:
-                exists = await db.execute(select(models.SibirarthiCategory).where(models.SibirarthiCategory.name == cat))
-                if not exists.scalars().first():
-                    db.add(models.SibirarthiCategory(name=cat))
-
-            # 3. SEED COUNTRIES & PRANTHS
-            country_pranth_map = {
-                "Bahrain": ["Bahrain"],
-                "Egypt": ["Egypt"],
-                "Kingdom of Saudi Arabia (KSA)": ["KSA Poorvam", "KSA Madhyam", "KSA Utharam"],
-                "Kuwait": ["Kuwait"],
-                "Oman": ["Salalah", "Muscat"], 
-                "Qatar": ["Qatar"],
-                "United Arab Emirates (UAE)": ["UAE Utharam", "UAE Madhyam", "UAE Dakshinam"],
-                "NA": ["NA"]
-            }
-
-            for country_name, pranth_list in country_pranth_map.items():
-                q_country = await db.execute(select(models.Country).where(models.Country.name == country_name))
-                country_obj = q_country.scalars().first()
-                
-                if not country_obj:
-                    country_obj = models.Country(name=country_name)
-                    db.add(country_obj)
-                    await db.flush() 
-                
-                for pranth_name in pranth_list:
-                    q_pranth = await db.execute(select(models.Pranth).where(models.Pranth.name == pranth_name))
-                    if not q_pranth.scalars().first():
-                        db.add(models.Pranth(name=pranth_name, country_id=country_obj.id))
-            
-            await db.commit()
-            print("✅ Master data verified and seeded successfully.")
-        except Exception as e:
-            print(f"⚠️ Error seeding database: {e}")
-            await db.rollback()
-
-# Hook it into FastAPI's startup
 @app.on_event("startup")
 async def startup():
-    # 1. Create tables if they don't exist
+    print("🔥 STARTUP STARTED")
+
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
-    
-    # 2. Run the seeder to verify data
+
+    print("✅ TABLES CREATED")
+
     await seed_master_data()
 
-# ==========================================
-# 📝 REGISTRATION ENDPOINT
-# ==========================================
-@app.post("/register")
-async def register_user(
-    fullName: str = Form(...),
-    dob: date = Form(...),
-    gender: str = Form(...),
-    age: int = Form(...),
-    email: str = Form(...),
-    mobileCode: str = Form(...),
-    mobileNumber: str = Form(...),
-    whatsappCode: str = Form(...), 
-    whatsappNumber: str = Form(...),
-    
-    sibirarthiCategory: str = Form(...), 
-    selectedPranth: str = Form(...),     
-    selectedCountry: str = Form(...),    
-    currentResponsibility: str = Form(...),
-    
-    passportNumber: str = Form(...),
-    dateOfIssue: date = Form(...),
-    dateOfExpiry: date = Form(...),
-    placeOfIssue: str = Form(...),
-    visaRequired: str = Form(...),
-    
-    passportFile: UploadFile = File(...),
-    photoFile: UploadFile = File(...), # 📸 NEW: Passport size photo
-    
-    background_tasks: BackgroundTasks = BackgroundTasks(),
-    db: AsyncSession = Depends(get_db)
-):
-    # 1. Basic & Regex Validation
-    if not fullName.strip() or not email.strip() or not passportNumber.strip():
-        raise HTTPException(status_code=400, detail="Mandatory fields cannot be empty")
-
-    # 🛡️ NEW: Backend Regex Validations to match frontend
-    if not re.fullmatch(r"^[A-Z\s]+$", fullName):
-        raise HTTPException(status_code=400, detail="Full name must contain only capital letters and spaces.")
-        
-    if not re.fullmatch(r"^\d+$", mobileNumber):
-        raise HTTPException(status_code=400, detail="Mobile number must contain only numbers.")
-        
-    if whatsappNumber and not re.fullmatch(r"^\d+$", whatsappNumber):
-        raise HTTPException(status_code=400, detail="WhatsApp number must contain only numbers.")
-
-    # Validate both files using your existing validator
-    await validate_file(passportFile)
-    await validate_file(photoFile)
-
-    # 2. Generate Safe Filenames & Save Files
-    ext_map = {"application/pdf": ".pdf", "image/jpeg": ".jpg", "image/jpg": ".jpg", "image/png": ".png"}
-    
-    # Save Passport
-    passport_ext = ext_map.get(passportFile.content_type, ".pdf")
-    passport_filename = f"passport_{uuid.uuid4()}{passport_ext}"
-    passport_save_path = os.path.join(UPLOAD_DIR, passport_filename)
-    with open(passport_save_path, "wb") as buffer:
-        shutil.copyfileobj(passportFile.file, buffer)
-
-    # 📸 NEW: Save Photo
-    # Defaulting to .jpg since photos are usually images
-    photo_ext = ext_map.get(photoFile.content_type, ".jpg") 
-    photo_filename = f"photo_{uuid.uuid4()}{photo_ext}"
-    photo_save_path = os.path.join(PHOTO_UPLOAD_DIR, photo_filename)
-    with open(photo_save_path, "wb") as buffer:
-        shutil.copyfileobj(photoFile.file, buffer)
-
-    try:
-        # 3. Generate Fingerprints for Security
-        email_fingerprint = hash_data(email)
-        mobile_fingerprint = hash_data(mobileNumber)
-        passport_fingerprint = hash_data(passportNumber)
-
-        # 4. Check for Duplicates 
-        q_email = await db.execute(select(models.User).where(models.User.email_hash == email_fingerprint))
-        if q_email.scalars().first():
-            raise HTTPException(status_code=400, detail="Email already registered")
-            
-        q_mobile = await db.execute(select(models.Sibirarthi).where(models.Sibirarthi.mobile_hash == mobile_fingerprint))
-        if q_mobile.scalars().first():
-            raise HTTPException(status_code=400, detail="Mobile number already registered")
-
-        q_passport = await db.execute(select(models.PassportDetail).where(models.PassportDetail.passport_hash == passport_fingerprint))
-        if q_passport.scalars().first():
-            raise HTTPException(status_code=400, detail="Passport already registered")
-
-# 5. Lookups for Master Data 
-        q_role = await db.execute(select(models.Role).where(models.Role.role_name == "Sibirarthi"))
-        role_obj = q_role.scalars().first()
-
-        q_category = await db.execute(select(models.SibirarthiCategory).where(models.SibirarthiCategory.name == sibirarthiCategory))
-        category_obj = q_category.scalars().first()
-
-        # 🛑 NEW: Auto-assign 'NA' for specific categories
-        if sibirarthiCategory in ["Viswa Vibhag", "Bharat"]:
-            selectedCountry = "NA"
-            selectedPranth = "NA"
-
-        q_country = await db.execute(select(models.Country).where(models.Country.name == selectedCountry))
-        country_obj = q_country.scalars().first()
-
-        q_pranth = await db.execute(select(models.Pranth).where(models.Pranth.name == selectedPranth))
-        pranth_obj = q_pranth.scalars().first()
-
-        if not all([role_obj, category_obj, country_obj, pranth_obj]):
-            raise HTTPException(status_code=400, detail="Invalid Category, Country, or Pranth selected.")
+    print("✅ SEED DONE")
 
 
-        # 🎫 6. GENERATE UNIQUE BADGE ID
-        category_initials = {
-            "Pranth": "PR",
-            "Arab Region": "AR",
-            "Viswa Vibhag": "VV",
-            "Bharat": "BH"
-        }
-        
-        # Get the initial, fallback to 'XX' just in case something weird happens
-        initial = category_initials.get(sibirarthiCategory, "XX") 
-
-        while True:
-            # Generate a random 4-digit number (e.g., 0492, 5921)
-            random_num = f"{random.randint(1000, 9999)}"
-            generated_badge_id = f"ARPS2026{initial}{random_num}"
-            
-            # Ask the database: "Does anyone else have this exact Badge ID?"
-            q_badge = await db.execute(select(models.Sibirarthi).where(models.Sibirarthi.badge_id == generated_badge_id))
-            if not q_badge.scalars().first():
-                # If no one has it, break the loop! It's perfectly unique.
-                break
-
-
-        # 7. Create the USER 
-        new_user = models.User(
-            full_name=fullName,
-            email=encrypt_data(email),
-            email_hash=email_fingerprint,
-            password_hash=hash_data(passportNumber), 
-            role_id=role_obj.id,
-            country_id=country_obj.id,
-            pranth_id=pranth_obj.id
-        )
-        db.add(new_user)
-        await db.flush() 
-
-        # 8. Create the SIBIRARTHI 
-        new_sibirarthi = models.Sibirarthi(
-            user_id=new_user.id,
-            sibirarthi_category_id=category_obj.id,
-            badge_id=generated_badge_id, # 🎫 NEW: Assigning the generated Badge ID
-            country=selectedCountry,
-            dob=dob,
-            gender=gender,
-            age=age,
-            current_responsibility=currentResponsibility, 
-            mobile_number=encrypt_data(mobileNumber),
-            mobile_hash=mobile_fingerprint,
-            whatsapp_number=encrypt_data(whatsappNumber) if whatsappNumber else None,
-            whatsapp_hash=hash_data(whatsappNumber) if whatsappNumber else None,
-            photo_path=photo_filename 
-        )
-        db.add(new_sibirarthi)
-        await db.flush() 
-
-        # 8. Create the PASSPORT Record
-        new_passport = models.PassportDetail(
-            sibirarthi_id=new_sibirarthi.id,
-            passport_number=encrypt_data(passportNumber),
-            passport_hash=passport_fingerprint,
-            date_of_issue=dateOfIssue,
-            date_of_expiry=dateOfExpiry,
-            place_of_issue=placeOfIssue,
-            file_path=passport_filename 
-        )
-        db.add(new_passport)
-
-        # 9. Create the VISA Record
-        initial_visa_status = "Pending" if visaRequired.lower() == "yes" else "Not Required"
-        new_visa = models.VisaDetail(
-            sibirarthi_id=new_sibirarthi.id,
-            visa_required=visaRequired,
-            status=initial_visa_status
-        )
-        db.add(new_visa)
-        
-        # 🚀 10. COMMIT EVERYTHING AT ONCE
-        await db.commit()
-        await db.refresh(new_user)
-
-        # Send Email
-        if SEND_EMAILS:
-            background_tasks.add_task(
-                send_registration_email, 
-                email_to=email, 
-                full_name=fullName, 
-                password=passportNumber
-            )
-        else:            print(f"[EMAIL DISABLED] Registration email skipped for {email}")
-
-        return {"status": "success", "message": "Registration successful"}
-
-    except HTTPException as he:
-        raise he
-    except Exception as e:
-        await db.rollback()
-        print(f"Server Error: {e}")
-        raise HTTPException(status_code=500, detail="Internal Server Error")
-
-
-# ==========================================
-# 🔐 LOGIN ENDPOINT
-# ==========================================
-class LoginRequest(BaseModel):
-    email: str
-    password: str
-
-@app.post("/login")
-async def login_user(payload: LoginRequest, response: Response, db: AsyncSession = Depends(get_db)):
-    
-    # 1. Find User by Email Hash
-    email_fingerprint = hash_data(payload.email)
-    result = await db.execute(select(models.User).where(models.User.email_hash == email_fingerprint))
-    user = result.scalars().first()
-
-    if not user:
-        raise HTTPException(status_code=401, detail="Invalid email or password")
-
-    # 2. Verify Password 
-    if hash_data(payload.password) != user.password_hash:
-        raise HTTPException(status_code=401, detail="Invalid email or password")
-
-    # 3. Get User Role
-    q_role = await db.execute(select(models.Role).where(models.Role.id == user.role_id))
-    role_obj = q_role.scalars().first()
-    role_name = role_obj.role_name if role_obj else "Sibirarthi"
-
-    # 4. Set Cookies
-    response.set_cookie(
-        key="access_token",
-        value=f"fake-jwt-token-{user.id}",
-        httponly=True,
-        max_age=86400,
-        samesite="lax",
-        secure=False
-    )
-
-    response.set_cookie(
-        key="user_role",
-        value=role_name,
-        httponly=False,
-        max_age=86400,
-        samesite="lax",
-        secure=False
-    )
-
-    return {
-        "status": "success", 
-        "message": "Login successful", 
-        "user_id": user.id,
-        "name": user.full_name,
-        "role": role_name
-    }
-
-# ==========================================
-# 🔑 FORGOT PASSWORD ENDPOINT
-# ==========================================
-class ForgotPasswordRequest(BaseModel):
-    email: str
-
-@app.post("/forgot-password")
-async def forgot_password(
-    payload: ForgotPasswordRequest,
-    background_tasks: BackgroundTasks,
-    db: AsyncSession = Depends(get_db)
-):
-    # 1. Find User by Email Hash
-    email_fingerprint = hash_data(payload.email)
-    result = await db.execute(select(models.User).where(models.User.email_hash == email_fingerprint))
-    user = result.scalars().first()
-
-    if not user:
-        return {"status": "success", "message": "If your email is registered, you will receive a reset link shortly."}
-
-    # 2. Find the Passport Number to email to them
-    # We join User -> Sibirarthi -> PassportDetail
-    q_passport = await db.execute(
-        select(models.PassportDetail.passport_number)
-        .join(models.Sibirarthi, models.Sibirarthi.id == models.PassportDetail.sibirarthi_id)
-        .where(models.Sibirarthi.user_id == user.id)
-    )
-    encrypted_passport = q_passport.scalars().first()
-
-    if encrypted_passport:
-        recovered_pass = decrypt_data(encrypted_passport)
-
-        # 3. Send Email in Background
-        if SEND_EMAILS:
-            background_tasks.add_task(
-                send_recovery_email,
-                email_to=payload.email,
-                full_name=user.full_name,
-                recovered_password=recovered_pass
-            )
-        else:
-            print(f"[EMAIL DISABLED] Recovery email skipped for {payload.email}")
-
-    return {"status": "success", "message": "If your email is registered, you will receive a reset link shortly."}
+@app.get("/")
+async def root():
+    return {"message": "Server running 🚀"}

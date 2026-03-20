@@ -13,7 +13,6 @@ backend/.env
 backend/*.db
 backend/*.sqlite3
 backend/uploads
-backend/seed.py
 
 # --- Frontend (React/Vite/Node) ---
 frontend/node_modules/

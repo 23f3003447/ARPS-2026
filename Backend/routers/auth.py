@@ -1,0 +1,282 @@
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Response
+from utils.dependencies import get_current_user
+from utils.jwt import create_access_token
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+from email_utils import send_recovery_email
+from utils.jwt import create_reset_token, verify_token
+import models
+from utils.security import decrypt_data, encrypt_data, hash_for_search, hash_password, verify_password
+from schemas import ForgotPasswordRequest, LoginRequest, LoginResponse, ResetPasswordRequest
+from database import get_db
+from sqlalchemy.orm import selectinload
+from pydantic import EmailStr, TypeAdapter
+from fastapi import HTTPException
+from fastapi import APIRouter, Depends
+
+router = APIRouter(prefix="/auth", tags=["Auth"])
+
+@router.post("/login", response_model=LoginResponse)
+async def login_user(
+    payload: LoginRequest,
+    response: Response,
+    db: AsyncSession = Depends(get_db)
+):
+    try:
+        # =========================
+        # 🔐 HASH EMAIL
+        # =========================
+        email_hash = hash_for_search(payload.email)
+
+        # =========================
+        # 🔍 FETCH USER
+        # =========================
+        result = await db.execute(
+            select(models.User)
+            .options(
+                selectinload(models.User.participant),
+                selectinload(models.User.volunteer).selectinload(models.Volunteer.role),
+                selectinload(models.User.volunteer).selectinload(models.Volunteer.team)
+            )
+            .where(models.User.email_hash == email_hash)
+        )
+
+        user = result.scalars().first()
+
+        if not user:
+            raise HTTPException(401, "Invalid email or password")
+
+        # =========================
+        # 🔐 VERIFY PASSWORD
+        # =========================
+        if not verify_password(payload.password, user.password):
+            raise HTTPException(401, "Invalid email or password")
+
+        # =========================
+        # 🎭 ROLE + TEAM
+        # =========================
+        if user.participant:
+            role = "participant"
+            team = None
+
+        elif user.volunteer:
+            role = user.volunteer.role.role_name
+            team = user.volunteer.team.name if user.volunteer.team else None
+
+        else:
+            role = "unknown"
+            team = None
+
+        # =========================
+        # 🎨 DISPLAY ROLE
+        # =========================
+        if role == "Team Lead" and team:
+            display_role = f"{team.capitalize()} Lead"
+
+        elif role == "Team Member" and team:
+            display_role = f"{team.capitalize()} Volunteer"
+
+        else:
+            display_role = role
+
+        # =========================
+        # 🎟️ TOKEN
+        # =========================
+        token_data = {
+            "sub": str(user.id),
+            "name": user.full_name,
+            "role": role,                 # raw role
+            "team": team,                 # raw team
+            "display_role": display_role  # UI friendly
+        }
+
+        access_token = create_access_token(token_data)
+
+        # =========================
+        # 🍪 COOKIE
+        # =========================
+        response.set_cookie(
+            key="access_token",
+            value=access_token,
+            httponly=True,
+            max_age=3600,
+            samesite="lax",
+            secure=False
+        )
+
+        # =========================
+        # ✅ RESPONSE
+        # =========================
+        return {
+            "message": "Login successful",
+            "userId": user.id,
+            "name": user.full_name,
+            "role": role,
+            "team": team,
+            "display_role": display_role,
+        }
+
+    except HTTPException as e:
+        raise e
+
+    except Exception as e:
+        raise HTTPException(500, str(e))
+
+
+@router.post("/forgot-password")
+async def forgot_password(
+    payload: ForgotPasswordRequest,
+    background_tasks: BackgroundTasks,
+    db: AsyncSession = Depends(get_db)
+):
+    # =========================
+    # ✅ EMAIL VALIDATION
+    # =========================
+    try:
+        TypeAdapter(EmailStr).validate_python(payload.email)
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid email format")
+
+    # normalize email
+    email = payload.email.strip().lower()
+
+    # =========================
+    # 🔐 HASH LOOKUP
+    # =========================
+    email_hash = hash_for_search(email)
+
+    result = await db.execute(
+        select(models.User).where(models.User.email_hash == email_hash)
+    )
+    user = result.scalars().first()
+
+    # =========================
+    # 🛑 GENERIC RESPONSE (SECURITY)
+    # =========================
+    if not user:
+        return {"message": "If the email exists, a reset link has been sent"}
+
+    # =========================
+    # 🔐 CREATE TOKEN
+    # =========================
+    token = create_reset_token(email)
+
+    reset_link = f"http://localhost:3000/reset-password?token={token}"
+
+    # =========================
+    # 🔓 DECRYPT EMAIL
+    # =========================
+    email_to = decrypt_data(user.email)
+
+    # =========================
+    # 📧 SEND EMAIL (SAFE)
+    # =========================
+    try:
+        background_tasks.add_task(
+            send_recovery_email,
+            email_to=email_to,
+            full_name=user.full_name,
+            reset_link=reset_link
+        )
+    except Exception as e:
+        print("Email queue error:", e)
+
+    return {"message": "If the email exists, a reset link has been sent"}
+
+
+
+@router.post("/reset-password")
+async def reset_password(
+    payload: ResetPasswordRequest,
+    db: AsyncSession = Depends(get_db)
+):
+    try:
+        # =========================
+        # 🔐 VERIFY TOKEN
+        # =========================
+        payload_data = verify_token(payload.token)
+
+        if not payload_data or payload_data.get("type") != "reset":
+            raise HTTPException(status_code=400, detail="Invalid or expired token")
+
+        email = payload_data.get("sub")
+
+        if not email:
+            raise HTTPException(status_code=400, detail="Invalid token data")
+
+        # =========================
+        # ✅ VALIDATE EMAIL
+        # =========================
+        try:
+            TypeAdapter(EmailStr).validate_python(email)
+        except Exception:
+            raise HTTPException(status_code=400, detail="Invalid email in token")
+
+        # =========================
+        # 🔍 FIND USER
+        # =========================
+        email_hash = hash_for_search(email)
+
+        result = await db.execute(
+            select(models.User).where(models.User.email_hash == email_hash)
+        )
+        user = result.scalars().first()
+
+        if not user:
+            raise HTTPException(status_code=404, detail="User not found")
+
+        # =========================
+        # 🔐 PASSWORD VALIDATION
+        # =========================
+        if len(payload.new_password) < 6:
+            raise HTTPException(status_code=400, detail="Password must be at least 6 characters")
+
+        # OPTIONAL: stronger validation
+        # if not re.match(r"^(?=.*[A-Za-z])(?=.*\d).{6,}$", payload.new_password):
+        #     raise HTTPException(400, "Password must contain letters and numbers")
+
+        # =========================
+        # 🔐 HASH & UPDATE PASSWORD
+        # =========================
+        user.password = hash_password(payload.new_password)
+
+        await db.commit()
+
+        return {"message": "Password reset successful"}
+
+    except HTTPException as e:
+        raise e
+
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+    
+
+@router.get("/me")
+async def get_me(user_data: dict = Depends(get_current_user)):
+    if not user_data:
+        raise HTTPException(status_code=401, detail="Not authenticated")
+
+    return {
+        "userId": int(user_data.get("sub")) if user_data.get("sub") else None,
+        "name": user_data.get("name"),
+        "role": user_data.get("role"),               # raw role
+        "team": user_data.get("team"),               # raw team
+        "display_role": user_data.get("display_role")  # UI role
+    }
+
+from fastapi import APIRouter, Response
+
+
+
+@router.post("/logout")
+async def logout_user(response: Response):
+    # remove cookie
+    response.delete_cookie(
+        key="access_token"
+    )
+
+    return {
+        "message": "Logged out successfully"
+    }
+
+

@@ -1,64 +1,75 @@
-// context/AuthContext.jsx
 import React, { createContext, useContext, useState, useEffect } from "react";
-import { useNavigate, useLocation } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 
 const AuthContext = createContext(null);
 
 export const AuthProvider = ({ children }) => {
-  const [user, setUser] = useState({});
+  const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
   const navigate = useNavigate();
-  const location = useLocation();
+  console.log("user", user);
 
   useEffect(() => {
     const checkUserLoggedIn = async () => {
       try {
-        const response = await fetch(`${import.meta.env.VITE_BACKEND_URL}/me`, {
-          method: "GET",
-          credentials: "include", // Important for cookies
-        });
+        const response = await fetch(
+          `${import.meta.env.VITE_BACKEND_URL}/auth/me`,
+          {
+            method: "GET",
+            credentials: "include", // Essential for cookie-based sessions
+          },
+        );
 
         if (response.ok) {
           const userData = await response.json();
           setUser(userData);
-          // Optional: redirect to dashboard if on login page
-          if (location.pathname === "/login") navigate("/dashboard");
+          // NOTE: We removed navigate("/dashboard") from here.
+          // App.jsx now handles the redirect if the user is logged in.
         } else {
-          setUser({});
+          setUser(null);
         }
       } catch (error) {
-        console.error("Auth check failed", error);
+        console.error("Auth check failed:", error);
         setUser(null);
       } finally {
+        // This ensures the "loading" screen is removed regardless of success or failure
         setLoading(false);
       }
     };
+
     checkUserLoggedIn();
   }, []);
 
   const login = (userData) => {
     setUser(userData);
-    navigate("/dashboard"); // <--- ALWAYS GO TO DASHBOARD
+    navigate("/dashboard");
   };
 
   const logout = async () => {
     try {
-      await fetch(`${import.meta.env.VITE_BACKEND_URL}/logout`, {
+      await fetch(`${import.meta.env.VITE_BACKEND_URL}/auth/logout`, {
         method: "POST",
         credentials: "include",
       });
     } catch (e) {
-      console.error(e);
+      console.error("Logout request failed:", e);
+    } finally {
+      setUser(null);
+      navigate("/login");
     }
-    setUser(null);
-    navigate("/login");
   };
 
   return (
-    <AuthContext.Provider value={{ user, login, logout, loading }}>
+    <AuthContext.Provider value={{ user, login, logout, loading, setUser }}>
       {children}
     </AuthContext.Provider>
   );
 };
 
-export const useAuth = () => useContext(AuthContext);
+export const useAuth = () => {
+  const context = useContext(AuthContext);
+  if (!context) {
+    throw new Error("useAuth must be used within an AuthProvider");
+  }
+  return context;
+};

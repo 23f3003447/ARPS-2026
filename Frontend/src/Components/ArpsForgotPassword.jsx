@@ -33,11 +33,12 @@ const ArpsForgotPassword = () => {
     try {
       // REPLACE with your actual API endpoint
       const response = await fetch(
-        `${import.meta.env.VITE_BACKEND_URL}/forgot-password`,
+        `${import.meta.env.VITE_BACKEND_URL}/auth/forgot-password`,
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ email }),
+          credentials: "include", // Include cookies if your backend uses them for sessions
         },
       );
 

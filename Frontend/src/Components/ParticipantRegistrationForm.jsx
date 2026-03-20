@@ -15,7 +15,7 @@ import {
 
 // --- Data Constants ---
 
-const SIBIRARTHI_CATEGORIES = [
+const participant_CATEGORIES = [
   "Pranth",
   "Arab Region",
   "Viswa Vibhag",
@@ -107,7 +107,7 @@ const ParticipantRegistrationForm = () => {
     whatsappCode: "+971",
     whatsappNumber: "",
 
-    sibirarthiCategory: "",
+    participantCategory: "",
     selectedPranth: "",
     selectedCountry: "",
 
@@ -120,7 +120,6 @@ const ParticipantRegistrationForm = () => {
     photoFile: null,
     visaRequired: "No",
   });
-
   const [errors, setErrors] = useState({});
   const [isRegionDisabled, setIsRegionDisabled] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -141,9 +140,9 @@ const ParticipantRegistrationForm = () => {
     }
   }, [formData.dob]);
 
-  // 2. Handle Sibirarthi Category Logic
+  // 2. Handle participant Category Logic
   useEffect(() => {
-    const category = formData.sibirarthiCategory;
+    const category = formData.participantCategory;
     if (category === "Viswa Vibhag" || category === "Bharat") {
       setIsRegionDisabled(true);
       setFormData((prev) => ({
@@ -166,7 +165,7 @@ const ParticipantRegistrationForm = () => {
         }));
       }
     }
-  }, [formData.sibirarthiCategory]);
+  }, [formData.participantCategory]);
 
   // 3. Auto-Select Country
   useEffect(() => {
@@ -213,23 +212,30 @@ const ParticipantRegistrationForm = () => {
       newErrors.email = "Invalid email format";
     }
 
-    // Mobile (Checking length)
+    // Mobile validation
     if (!formData.mobileNumber.trim()) {
       newErrors.mobileNumber = "Mobile Number is required";
-    } else if (formData.mobileNumber.length < 7) {
-      newErrors.mobileNumber = "Minimum 7 digits required";
+    } else if (
+      formData.mobileNumber.length < 7 ||
+      formData.mobileNumber.length > 15
+    ) {
+      newErrors.mobileNumber = "Mobile number must be between 7 and 15 digits";
     }
 
     // WhatsApp (Checking length)
     if (!formData.whatsappNumber.trim()) {
       newErrors.whatsappNumber = "WhatsApp Number is required";
-    } else if (formData.whatsappNumber.length < 7) {
-      newErrors.whatsappNumber = "Minimum 7 digits required";
+    } else if (
+      formData.whatsappNumber.length < 7 ||
+      formData.whatsappNumber.length > 15
+    ) {
+      newErrors.whatsappNumber =
+        "WhatsApp number must be between 7 and 15 digits";
     }
 
     // Region
-    if (!formData.sibirarthiCategory)
-      newErrors.sibirarthiCategory = "Category is required";
+    if (!formData.participantCategory)
+      newErrors.participantCategory = "Category is required";
     if (!isRegionDisabled && !formData.selectedPranth) {
       newErrors.selectedPranth = "Pranth is required";
     }
@@ -237,11 +243,17 @@ const ParticipantRegistrationForm = () => {
     // Responsibility
     if (!formData.currentResponsibility.trim()) {
       newErrors.currentResponsibility = "Current Responsibility is required";
+    } else if (!/^[A-Za-z\s]+$/.test(formData.currentResponsibility)) {
+      newErrors.currentResponsibility = "Only letters and spaces are allowed";
     }
     if (formData.selectedCountry !== "Oman") {
       // Passport Details
-      if (!formData.passportNumber.trim())
+      if (!formData.passportNumber.trim()) {
         newErrors.passportNumber = "Passport Number is required";
+      } else if (!/^[A-Za-z0-9]+$/.test(formData.passportNumber)) {
+        newErrors.passportNumber =
+          "Passport number must contain only letters and numbers";
+      }
 
       // --- Date Validation Logic ---
       if (!formData.dateOfIssue) {
@@ -252,6 +264,17 @@ const ParticipantRegistrationForm = () => {
       } else if (formData.dateOfIssue && formData.dateOfExpiry) {
         const issue = new Date(formData.dateOfIssue);
         const expiry = new Date(formData.dateOfExpiry);
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
+
+        if (issue >= today) {
+          newErrors.dateOfIssue = "Date of issue must be before today";
+        }
+
+        if (expiry <= today) {
+          newErrors.dateOfExpiry = "Expiry date must be after today";
+        }
+
         if (issue >= expiry) {
           newErrors.dateOfExpiry = "Expiry date must be after Issue date";
         }
@@ -289,6 +312,10 @@ const ParticipantRegistrationForm = () => {
   const handleChange = (e) => {
     const { name, value, type } = e.target;
     let finalValue = value;
+    // Prevent spaces in email
+    if (name === "email") {
+      if (/\s/.test(value)) return;
+    }
 
     // 1. Force Uppercase & Allow ONLY Letters/Spaces for Full Name
     if (name === "fullName") {
@@ -368,15 +395,12 @@ const ParticipantRegistrationForm = () => {
     if (formData.photoFile) dataToSend.append("photoFile", formData.photoFile);
 
     try {
-      console.log("Prepared FormData entries:");
-      dataToSend.forEach((value, key) => console.log(`${key}:`, value));
-
       const response = await fetch(
-        `${import.meta.env.VITE_BACKEND_URL}/register`,
+        `${import.meta.env.VITE_BACKEND_URL}/participant/register`,
         {
           method: "POST",
           body: dataToSend,
-          credentials: "include",
+          credentials: "include", // Include cookies if your backend uses them for sessions
         },
       );
 
@@ -601,20 +625,20 @@ const ParticipantRegistrationForm = () => {
                   label="Sibirarthi Category"
                   icon={Layers}
                   required
-                  error={errors.sibirarthiCategory}
+                  error={errors.participantCategory}
                 >
                   <select
-                    name="sibirarthiCategory"
-                    value={formData.sibirarthiCategory}
+                    name="participantCategory"
+                    value={formData.participantCategory}
                     onChange={handleChange}
                     className={inputClasses(
                       true,
                       false,
-                      !!errors.sibirarthiCategory,
+                      !!errors.participantCategory,
                     )}
                   >
                     <option value="">-- Select Category --</option>
-                    {SIBIRARTHI_CATEGORIES.map((cat) => (
+                    {participant_CATEGORIES.map((cat) => (
                       <option key={cat} value={cat}>
                         {cat}
                       </option>

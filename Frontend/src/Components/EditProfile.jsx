@@ -80,9 +80,10 @@ const EditProfile = ({ onBack }) => {
     setError(null);
     try {
       const response = await fetch(
-        `${import.meta.env.VITE_BACKEND_URL}/profile`,
+        `${import.meta.env.VITE_BACKEND_URL}/participant/profile`,
         {
-          headers: { Authorization: `Bearer ${localStorage.getItem("token")}` },
+          method: "GET",
+          credentials: "include", // Include cookies if your backend uses them for sessions
         },
       );
       if (!response.ok) throw new Error("Failed to fetch data");
@@ -111,45 +112,76 @@ const EditProfile = ({ onBack }) => {
 
   const handleChange = (e) => {
     const { name, value } = e.target;
-    setFormData((prev) => ({ ...prev, [name]: value }));
+
+    setFormData((prev) => ({
+      ...prev,
+      [name]: value,
+    }));
   };
 
   const handlePhotoChange = (e) => {
     const file = e.target.files[0];
-    if (file && file.size < 2 * 1024 * 1024) {
-      setPhotoFile(file);
-      setPhotoPreview(URL.createObjectURL(file));
-    } else if (file) {
+
+    if (!file) return;
+
+    if (file.size > 2 * 1024 * 1024) {
       alert("File size must be less than 2MB");
+      return;
     }
+
+    setPhotoFile(file);
+    setPhotoPreview(URL.createObjectURL(file));
   };
 
   const handleSave = async (e) => {
     e.preventDefault();
     setIsSaving(true);
+
     const payload = new FormData();
-    Object.keys(formData).forEach((key) => {
-      if (key === "foodPreference" && formData.hasFoodPreference === "No")
-        payload.append(key, "None");
-      else payload.append(key, formData[key]);
-    });
-    if (photoFile) payload.append("profilePhoto", photoFile);
+
+    // =========================
+    // 📦 BUILD FORM DATA
+    // =========================
+    payload.append("mobileNumber", formData.mobileNumber);
+    payload.append("whatsappNumber", formData.whatsappNumber);
+    payload.append("currentResponsibility", formData.currentResponsibility);
+
+    payload.append("emergencyContactName", formData.emergencyContactName);
+    payload.append("emergencyContactPhone", formData.emergencyContactPhone);
+    payload.append("emergencyRelation", formData.emergencyRelation);
+
+    payload.append(
+      "foodPreference",
+      formData.hasFoodPreference === "No" ? "None" : formData.foodPreference,
+    );
+
+    payload.append("medicalNotes", formData.medicalNotes || "");
+
+    if (photoFile) {
+      payload.append("profilePhoto", photoFile);
+    }
 
     try {
       const response = await fetch(
-        `${import.meta.env.VITE_BACKEND_URL}/profile/update`,
+        `${import.meta.env.VITE_BACKEND_URL}/participant/profile/update`,
         {
           method: "POST",
-          headers: { Authorization: `Bearer ${localStorage.getItem("token")}` },
           body: payload,
+          credentials: "include", // ✅ USE COOKIE AUTH ONLY
         },
       );
-      if (response.ok) {
-        alert("Profile updated successfully!");
-        if (onBack) onBack();
-      } else throw new Error();
-    } catch {
-      alert("Save failed. Please check your connection.");
+
+      const result = await response.json();
+
+      if (!response.ok) {
+        throw new Error(result.detail || "Update failed");
+      }
+
+      alert(result.message || "Profile updated successfully!");
+
+      if (onBack) onBack();
+    } catch (error) {
+      alert(error.message || "Something went wrong");
     } finally {
       setIsSaving(false);
     }
