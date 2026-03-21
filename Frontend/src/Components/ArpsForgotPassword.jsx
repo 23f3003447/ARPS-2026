@@ -49,6 +49,9 @@ const ArpsForgotPassword = () => {
           type: "success",
           text: "Reset link sent! Check your inbox.",
         });
+        setTimeout(() => {
+          navigate("/login", { replace: true });
+        }, 2000);
       } else {
         setStatusMessage({
           type: "error",

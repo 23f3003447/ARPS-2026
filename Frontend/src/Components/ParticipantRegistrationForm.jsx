@@ -408,7 +408,10 @@ const ParticipantRegistrationForm = () => {
 
       if (response.ok) {
         setStatusMessage({ type: "success", text: "Registration successful!" });
-        navigate("/login");
+        window.scrollTo({ top: 0, behavior: "smooth" });
+        setTimeout(() => {
+          navigate("/login");
+        }, 2000);
       } else {
         if (result.errors) {
           setErrors(result.errors);

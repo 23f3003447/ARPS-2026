@@ -26,6 +26,7 @@ import Dashboard from "./Components/Dashboard";
 import AdminDashboard from "./Components/AdminDashboard";
 import VisaTeamPage from "./Components/VisaTeamPage";
 import TeamMemberUsers from "./Components/TeamMemberUser";
+import ResetPassword from "./Components/ResetPassword";
 
 // Layout Component
 const MainLayout = () => (
@@ -71,7 +72,7 @@ const AppContent = () => {
           }
         />
         <Route path="/forgot-password" element={<ArpsForgotPassword />} />
-
+        <Route path="/reset-password" element={<ResetPassword />} />
         {/* --- PROTECTED ROUTES --- */}
         <Route element={<ProtectedRoute />}>
           <Route path="/dashboard" element={<Dashboard />} />

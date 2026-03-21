@@ -23,6 +23,7 @@ export const AuthProvider = ({ children }) => {
         if (response.ok) {
           const userData = await response.json();
           setUser(userData);
+          console.log(userData);
           // NOTE: We removed navigate("/dashboard") from here.
           // App.jsx now handles the redirect if the user is logged in.
         } else {

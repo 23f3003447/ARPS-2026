@@ -21,6 +21,50 @@ router = APIRouter(prefix="/participant", tags=["Participant"])
 ALLOWED_MIME_TYPES = ["image/jpeg", "image/png", "application/pdf"]
 MAX_FILE_SIZE = 5 * 1024 * 1024  # 5MB
 
+def calculate_profile_completion(user, participant):
+    total_fields = 17
+    filled = 0
+
+    # USER
+    if user.full_name:
+        filled += 1
+    if user.email:
+        filled += 1
+    if user.mobile_number:
+        filled += 1
+    if user.whatsapp_number:
+        filled += 1
+
+    # PARTICIPANT
+    if participant.dob:
+        filled += 1
+    if participant.gender:
+        filled += 1
+    if participant.country_id:
+        filled += 1
+    if participant.pranth_id:
+        filled += 1
+    if participant.participant_category_id:
+        filled += 1
+    if participant.photo_path:
+        filled += 1
+    if participant.current_responsibility:
+        filled += 1
+    if participant.emergency_contact_name:
+        filled += 1
+    if participant.emergency_contact_number:
+        filled += 1
+    if participant.emergency_relation:
+        filled += 1
+    if participant.food_preferences:
+        filled += 1
+    if participant.medical_notes:
+        filled += 1
+    if participant.remarks:
+        filled += 1
+
+    percentage = int((filled / total_fields) * 100)
+    return percentage
 
 async def validate_file(file: UploadFile):
     if not file:
@@ -317,8 +361,8 @@ async def register_participant(
     except Exception as e:
         await db.rollback()
         raise HTTPException(500, str(e))
-    
 
+from sqlalchemy.orm import selectinload
 
 @router.get("/dashboard")
 async def participant_dashboard(
@@ -337,38 +381,67 @@ async def participant_dashboard(
     user_id = int(user_data.get("sub"))
 
     # =========================
-    # 🔍 FETCH PARTICIPANT
+    # 🔍 FETCH PARTICIPANT + VISA
     # =========================
     result = await db.execute(
-        select(models.Participant)
-        .where(models.Participant.user_id == user_id)
+        select(models.User)
+        .options(
+            selectinload(models.User.participant)
+            .selectinload(models.Participant.visa)
+        )
+        .where(models.User.id == user_id)
     )
 
-    participant = result.scalars().first()
+    user = result.scalars().first()
+    participant = user.participant
 
     if not participant:
         raise HTTPException(status_code=404, detail="Participant not found")
 
     # =========================
-    # ✅ RESPONSE
+    # 🛂 VISA LOGIC
+    # =========================
+    if not participant.visa_required:
+        visa_status = "---"
+        visa_file = None
+
+    else:
+        if not participant.visa:
+            visa_status = "Pending"
+            visa_file = None
+        else:
+            visa_status = "Approved"
+            visa_file = participant.visa.file_path
+
+    # =========================
+    # 📊 PROFILE COMPLETION
+    # =========================
+    completion = calculate_profile_completion(user, participant)
+
+    # =========================
+    # 📤 RESPONSE
     # =========================
     return {
-        "badge_id": participant.badge_id
+        "badge_id": participant.badge_id,
+
+        "profile_completion": completion,  # 🔥 dynamic
+
+        "visa_status": visa_status,
+        "visa_file": visa_file,
+
+        "travel": {},
+        "accommodation": {},
+        "transport": {}
     }
-
-
 
 @router.get("/profile")
 async def get_profile(
     user_data: dict = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ):
-    user_id = int(user_data.get("sub"))
-
-    # =========================
-    # 🔍 FETCH USER + PARTICIPANT + PASSPORT
-    # =========================
     from sqlalchemy.orm import selectinload
+
+    user_id = int(user_data.get("sub"))
 
     result = await db.execute(
         select(models.User)
@@ -387,50 +460,41 @@ async def get_profile(
         )
         .where(models.User.id == user_id)
     )
+
     user = result.scalars().first()
 
     if not user or not user.participant:
         raise HTTPException(404, "Participant not found")
 
-    participant = user.participant
-    passport = participant.passport
+    p = user.participant
 
     return {
+        # --- NON EDITABLE ---
         "fullName": user.full_name,
         "email": decrypt_data(user.email),
 
+        "dob": p.dob,
+        "gender": p.gender,
+        "country": p.country.name if p.country else None,
+        "pranth": p.pranth.name if p.pranth else None,
+        "category": p.category.name if p.category else None,
+
+        "profilePhoto": p.photo_path,
+
+        # --- EDITABLE ---
         "mobileNumber": decrypt_data(user.mobile_number),
         "whatsappNumber": decrypt_data(user.whatsapp_number),
 
-        "dob": participant.dob,
-        "gender": participant.gender,
-        "category": participant.category.name if participant.category else None,
-        "country": participant.country.name if participant.country else None,
-        "pranth": participant.pranth.name if participant.pranth else None,
+        "currentResponsibility": p.current_responsibility,
 
-        "passportNumber": decrypt_data(passport.passport_number) if passport else None,
+        "emergencyContactName": p.emergency_contact_name,
+        "emergencyRelation": p.emergency_relation,
+        "emergencyMobileNumber": p.emergency_contact_number,
 
-        "currentResponsibility": participant.current_responsibility,
-
-        "emergencyContactName": participant.emergency_contact_name,
-        "emergencyContactPhone": participant.emergency_contact_number,
-        "emergencyRelation": participant.emergency_relation,
-
-        "foodPreference": participant.food_preferences or "None",
-        "medicalNotes": participant.medical_notes,
-
-        "profilePhotoUrl": participant.photo_path
+        "foodPreference": p.food_preferences,
+        "remarks": p.remarks,
+        "medicalNotes": p.medical_notes
     }
-
-
-
-
-
-
-
-
-from fastapi import Form, UploadFile, File
-from routers.participant import save_file, validate_file  # your existing function
 
 @router.post("/profile/update")
 async def update_profile(
@@ -442,10 +506,11 @@ async def update_profile(
     currentResponsibility: str = Form(...),
 
     emergencyContactName: str = Form(...),
-    emergencyContactPhone: str = Form(...),
     emergencyRelation: str = Form(...),
+    emergencyMobileNumber: str = Form(...),
 
     foodPreference: str = Form(...),
+    remarks: str = Form(None),
     medicalNotes: str = Form(None),
 
     profilePhoto: UploadFile = File(None)
@@ -457,8 +522,11 @@ async def update_profile(
         # 🔍 FETCH USER
         # =========================
         result = await db.execute(
-            select(models.User).where(models.User.id == user_id)
+            select(models.User)
+            .options(selectinload(models.User.participant))
+            .where(models.User.id == user_id)
         )
+
         user = result.scalars().first()
 
         if not user or not user.participant:
@@ -467,14 +535,25 @@ async def update_profile(
         participant = user.participant
 
         # =========================
-        # 🔐 HASH NEW VALUES
+        # 🔐 VALIDATIONS
+        # =========================
+
+        if not re.match(r"^\d{7,15}$", mobileNumber):
+            raise HTTPException(400, "Invalid mobile number")
+
+        if not re.match(r"^\d{7,15}$", whatsappNumber):
+            raise HTTPException(400, "Invalid whatsapp number")
+
+        if not re.match(r"^[A-Za-z\s]+$", currentResponsibility):
+            raise HTTPException(400, "Invalid responsibility")
+
+        # =========================
+        # 🔐 HASH FOR DUPLICATE CHECK
         # =========================
         new_mobile_hash = hash_for_search(mobileNumber)
         new_whatsapp_hash = hash_for_search(whatsappNumber)
 
-        # =========================
-        # 🚫 DUPLICATE CHECKS
-        # =========================
+        # Mobile duplicate
         existing_mobile = await db.execute(
             select(models.User).where(models.User.mobile_hash == new_mobile_hash)
         )
@@ -483,6 +562,7 @@ async def update_profile(
         if mobile_user and mobile_user.id != user.id:
             raise HTTPException(400, "Mobile number already exists")
 
+        # Whatsapp duplicate
         existing_whatsapp = await db.execute(
             select(models.User).where(models.User.whatsapp_hash == new_whatsapp_hash)
         )
@@ -492,7 +572,7 @@ async def update_profile(
             raise HTTPException(400, "WhatsApp number already exists")
 
         # =========================
-        # 🔐 ENCRYPT + UPDATE USER
+        # 🔐 UPDATE USER
         # =========================
         user.mobile_number = encrypt_data(mobileNumber)
         user.mobile_hash = new_mobile_hash
@@ -506,18 +586,12 @@ async def update_profile(
         participant.current_responsibility = currentResponsibility
 
         participant.emergency_contact_name = emergencyContactName
-        participant.emergency_contact_number = emergencyContactPhone
         participant.emergency_relation = emergencyRelation
+        participant.emergency_contact_number = emergencyMobileNumber
 
         participant.food_preferences = foodPreference
+        participant.remarks = remarks
         participant.medical_notes = medicalNotes
-
-        # =========================
-        # 📸 PHOTO VALIDATION + SAVE
-        # =========================
-        if profilePhoto:
-            await validate_file(profilePhoto)  # 🔥 malware + type check
-            participant.photo_path = await save_file(profilePhoto, "uploads/photos")
 
         # =========================
         # 💾 COMMIT
@@ -533,5 +607,3 @@ async def update_profile(
     except Exception as e:
         await db.rollback()
         raise HTTPException(500, str(e))
-
-

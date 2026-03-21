@@ -118,7 +118,7 @@ const ArpsLoginPage = () => {
         });
         navigate("/dashboard", { replace: true });
         setUser({
-          userId: result.user_id,
+          userId: result.userId,
           name: result.name,
           role: result.role,
           team: result.team,

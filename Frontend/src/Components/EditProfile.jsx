@@ -1,6 +1,11 @@
 import React, { useState, useEffect } from "react";
 import {
   User,
+  Mail,
+  MapPin,
+  Calendar,
+  HeartPulse,
+  ShieldAlert,
   Phone,
   Lock,
   Save,
@@ -8,47 +13,16 @@ import {
   Utensils,
   Camera,
   FileText,
-  ShieldAlert,
-  HeartPulse,
-  RefreshCw,
-  AlertCircle,
+  Loader2,
 } from "lucide-react";
 import { Link } from "react-router-dom";
 
-// --- Skeleton Component (Matches UI Layout) ---
-const SkeletonLoader = () => (
-  <div className="max-w-5xl mx-auto animate-pulse">
-    <div className="flex items-center gap-4 mb-8">
-      <div className="w-10 h-10 bg-slate-200 rounded-xl" />
-      <div className="space-y-2">
-        <div className="h-6 w-32 bg-slate-200 rounded" />
-        <div className="h-4 w-48 bg-slate-200 rounded" />
-      </div>
-    </div>
-    <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-      <div className="lg:col-span-1 bg-white rounded-2xl p-6 border border-slate-100 space-y-4">
-        {[...Array(6)].map((_, i) => (
-          <div key={i} className="space-y-2">
-            <div className="h-3 w-16 bg-slate-100 rounded" />
-            <div className="h-9 w-full bg-slate-50 rounded-lg" />
-          </div>
-        ))}
-      </div>
-      <div className="lg:col-span-2 space-y-6">
-        <div className="bg-white rounded-2xl p-6 border border-slate-100 h-32 flex gap-6 items-center">
-          <div className="w-24 h-24 rounded-full bg-slate-200" />
-          <div className="flex-1 space-y-3">
-            <div className="h-5 w-32 bg-slate-200 rounded" />
-            <div className="h-4 w-full bg-slate-100 rounded" />
-          </div>
-        </div>
-        <div className="bg-white rounded-2xl p-8 border border-slate-100 h-64" />
-      </div>
-    </div>
-  </div>
-);
-
-const EditProfile = ({ onBack }) => {
+const EditProfile = () => {
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const [photoPreview, setPhotoPreview] = useState(null);
+  const [photoFile, setPhotoFile] = useState(null);
+  const [isSaving, setIsSaving] = useState(false);
   const [formData, setFormData] = useState({
     fullName: "",
     email: "",
@@ -57,169 +31,193 @@ const EditProfile = ({ onBack }) => {
     category: "",
     country: "",
     pranth: "",
-    passportNumber: "",
     currentResponsibility: "",
     mobileNumber: "",
     whatsappNumber: "",
     emergencyContactName: "",
-    emergencyContactPhone: "",
+    emergencyMobileNumber: "",
     emergencyRelation: "",
     hasFoodPreference: "No",
     foodPreference: "",
     medicalNotes: "",
   });
 
-  const [photoFile, setPhotoFile] = useState(null);
-  const [photoPreview, setPhotoPreview] = useState(null);
-  const [isSaving, setIsSaving] = useState(false);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState(null);
-
   const fetchUserData = async () => {
-    setIsLoading(true);
-    setError(null);
     try {
+      setIsLoading(true);
       const response = await fetch(
         `${import.meta.env.VITE_BACKEND_URL}/participant/profile`,
         {
           method: "GET",
-          credentials: "include", // Include cookies if your backend uses them for sessions
+          credentials: "include",
         },
       );
-      if (!response.ok) throw new Error("Failed to fetch data");
-      const result = await response.json();
+
+      if (!response.ok) {
+        throw new Error("Failed to fetch profile data");
+      }
+
+      const data = await response.json();
 
       setFormData({
-        ...result,
+        fullName: data.fullName || "",
+        email: data.email || "",
+        dob: data.dob || "",
+        gender: data.gender || "",
+        category: data.category || "",
+        country: data.country || "",
+        pranth: data.pranth || "",
+        currentResponsibility: data.currentResponsibility || "",
+        mobileNumber: data.mobileNumber || "",
+        whatsappNumber: data.whatsappNumber || "",
+        emergencyContactName: data.emergencyContactName || "",
+        emergencyMobileNumber: data.emergencyMobileNumber || "",
+        emergencyRelation: data.emergencyRelation || "",
         hasFoodPreference:
-          result.foodPreference && result.foodPreference !== "None"
-            ? "Yes"
-            : "No",
+          data.foodPreference && data.foodPreference !== "None" ? "Yes" : "No",
         foodPreference:
-          result.foodPreference === "None" ? "" : result.foodPreference,
+          data.foodPreference === "None" ? "" : data.foodPreference,
+        medicalNotes: data.medicalNotes || "",
       });
-      if (result.profilePhotoUrl) setPhotoPreview(result.profilePhotoUrl);
+
+      if (data.profilePhotoUrl) {
+        setPhotoPreview(data.profilePhotoUrl);
+      }
     } catch (err) {
-      setError("Network error: Unable to retrieve profile information.");
+      setError(err.message);
     } finally {
       setIsLoading(false);
     }
   };
-
   useEffect(() => {
     fetchUserData();
   }, []);
 
   const handleChange = (e) => {
     const { name, value } = e.target;
+    let sanitizedValue = value;
 
-    setFormData((prev) => ({
-      ...prev,
-      [name]: value,
-    }));
-  };
-
-  const handlePhotoChange = (e) => {
-    const file = e.target.files[0];
-
-    if (!file) return;
-
-    if (file.size > 2 * 1024 * 1024) {
-      alert("File size must be less than 2MB");
-      return;
+    if (name === "mobileNumber" || name === "whatsappNumber") {
+      sanitizedValue = value.replace(/[^0-9]/g, "").slice(0, 15);
+    } else if (name === "emergencyMobileNumber") {
+      let temp = value.replace(/[^0-9+]/g, "");
+      if (temp.includes("+")) {
+        const hasLeadingPlus = temp.startsWith("+");
+        const digitsOnly = temp.replace(/\+/g, "");
+        temp = hasLeadingPlus ? "+" + digitsOnly : digitsOnly;
+      }
+      sanitizedValue = temp.slice(0, 16);
+    } else if (
+      [
+        "currentResponsibility",
+        "emergencyContactName",
+        "emergencyRelation",
+        "foodPreference",
+      ].includes(name)
+    ) {
+      sanitizedValue = value.replace(/[^a-zA-Z\s]/g, "");
     }
 
-    setPhotoFile(file);
-    setPhotoPreview(URL.createObjectURL(file));
+    setFormData((prev) => ({ ...prev, [name]: sanitizedValue }));
   };
 
   const handleSave = async (e) => {
     e.preventDefault();
-    setIsSaving(true);
 
-    const payload = new FormData();
-
-    // =========================
-    // 📦 BUILD FORM DATA
-    // =========================
-    payload.append("mobileNumber", formData.mobileNumber);
-    payload.append("whatsappNumber", formData.whatsappNumber);
-    payload.append("currentResponsibility", formData.currentResponsibility);
-
-    payload.append("emergencyContactName", formData.emergencyContactName);
-    payload.append("emergencyContactPhone", formData.emergencyContactPhone);
-    payload.append("emergencyRelation", formData.emergencyRelation);
-
-    payload.append(
-      "foodPreference",
-      formData.hasFoodPreference === "No" ? "None" : formData.foodPreference,
-    );
-
-    payload.append("medicalNotes", formData.medicalNotes || "");
-
-    if (photoFile) {
-      payload.append("profilePhoto", photoFile);
+    if (
+      formData.mobileNumber.length < 7 ||
+      formData.whatsappNumber.length < 7
+    ) {
+      alert("Mobile and WhatsApp numbers must be at least 7 digits long.");
+      return;
     }
 
+    setIsSaving(true);
+
     try {
+      const payload = new FormData();
+      console.log("payload:", payload);
+
+      payload.append("mobileNumber", formData.mobileNumber);
+      payload.append("whatsappNumber", formData.whatsappNumber);
+      payload.append("currentResponsibility", formData.currentResponsibility);
+      payload.append("emergencyMobileNumber", formData.emergencyMobileNumber);
+      payload.append("emergencyContactName", formData.emergencyContactName);
+      payload.append("emergencyRelation", formData.emergencyRelation);
+      payload.append("hasFoodPreference", formData.hasFoodPreference);
+      payload.append("remarks", ""); // or connect later to UI
+
+      const foodVal =
+        formData.hasFoodPreference === "No" ? "None" : formData.foodPreference;
+      payload.append("foodPreference", foodVal);
+
+      payload.append("medicalNotes", formData.medicalNotes);
+
+      if (photoFile) {
+        payload.append("profilePhoto", photoFile);
+      }
+
       const response = await fetch(
         `${import.meta.env.VITE_BACKEND_URL}/participant/profile/update`,
         {
           method: "POST",
+          credentials: "include", // 🔥 REQUIRED
           body: payload,
-          credentials: "include", // ✅ USE COOKIE AUTH ONLY
         },
       );
 
-      const result = await response.json();
-
       if (!response.ok) {
-        throw new Error(result.detail || "Update failed");
+        const errorData = await response.json();
+        throw new Error(errorData.message || "Failed to update profile");
       }
 
-      alert(result.message || "Profile updated successfully!");
-
-      if (onBack) onBack();
-    } catch (error) {
-      alert(error.message || "Something went wrong");
+      alert("Profile updated successfully!");
+      navigate("/dashboard");
+    } catch (err) {
+      console.error("Submission Error:", err);
+      alert(`Error: ${err.message}`);
     } finally {
       setIsSaving(false);
     }
   };
+  const handlePhotoChange = (e) => {
+    const file = e.target.files[0];
 
-  // --- RENDERING LOGIC ---
+    if (file) {
+      if (file.size > 2 * 1024 * 1024) {
+        alert("File size must be less than 2MB");
+
+        return;
+      }
+
+      setPhotoFile(file);
+
+      setPhotoPreview(URL.createObjectURL(file));
+    }
+  };
 
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-slate-50 p-4 md:p-8">
-        <SkeletonLoader />
+      <div className="min-h-screen flex flex-col items-center justify-center bg-slate-50">
+        <Loader2 className="w-10 h-10 text-blue-600 animate-spin mb-4" />
+        <p className="text-slate-500 font-medium">Loading your profile...</p>
       </div>
     );
   }
 
   if (error) {
     return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6">
-        <div className="max-w-md w-full bg-white rounded-3xl shadow-sm border border-slate-100 p-8 text-center">
-          <div className="w-16 h-16 bg-rose-50 text-rose-500 rounded-full flex items-center justify-center mx-auto mb-6">
-            <AlertCircle size={32} />
-          </div>
-          <h2 className="text-xl font-bold text-slate-800 mb-2">
-            Connection Error
-          </h2>
-          <p className="text-slate-500 text-sm mb-8 leading-relaxed">{error}</p>
+      <div className="min-h-screen flex flex-col items-center justify-center bg-slate-50 p-4">
+        <div className="bg-white p-8 rounded-2xl shadow-sm border border-red-100 text-center max-w-md">
+          <ShieldAlert className="w-12 h-12 text-red-500 mx-auto mb-4" />
+          <h2 className="text-xl font-bold text-slate-800 mb-2">Fetch Error</h2>
+          <p className="text-slate-500 mb-6">{error}</p>
           <button
-            onClick={fetchUserData}
-            className="w-full bg-blue-600 text-white py-3 rounded-xl font-semibold flex items-center justify-center gap-2 hover:bg-blue-700 transition-all"
+            onClick={() => fetchUserData()}
+            className="bg-blue-600 text-white px-6 py-2 rounded-lg font-semibold"
           >
-            <RefreshCw size={18} /> Try Again
+            Try Again
           </button>
-          <Link
-            to="/dashboard"
-            className="block mt-4 text-sm text-slate-400 hover:text-slate-600 font-medium"
-          >
-            Return to Dashboard
-          </Link>
         </div>
       </div>
     );
@@ -228,11 +226,9 @@ const EditProfile = ({ onBack }) => {
   return (
     <div className="min-h-screen bg-slate-50 font-sans p-4 md:p-8">
       <div className="max-w-5xl mx-auto">
+        {/* 🔙 HEADER */}
         <div className="flex items-center gap-4 mb-8">
-          <button
-            onClick={onBack}
-            className="p-2.5 bg-white rounded-xl shadow-sm border border-slate-200 text-slate-600 hover:text-blue-600 hover:border-blue-200 transition-all"
-          >
+          <button className="p-2.5 bg-white rounded-xl shadow-sm border border-slate-200 text-slate-600 hover:text-blue-600 hover:border-blue-200 transition-all">
             <Link to="/dashboard">
               <ArrowLeft size={20} />
             </Link>
@@ -249,14 +245,24 @@ const EditProfile = ({ onBack }) => {
           onSubmit={handleSave}
           className="grid grid-cols-1 lg:grid-cols-3 gap-6"
         >
+          {/* ========================================== */}
+          {/* 🔒 LEFT COLUMN: LOCKED BASIC DETAILS */}
+          {/* ========================================== */}
           <div className="lg:col-span-1 space-y-6">
             <div className="bg-white rounded-2xl shadow-sm border border-slate-100 p-6">
-              <SectionHeader
-                icon={<User size={20} />}
-                title="Identity Details"
-                subtitle="Verified & Locked"
-                locked
-              />
+              <div className="flex items-center gap-3 mb-6 pb-4 border-b border-slate-50">
+                <div className="p-2 bg-blue-50 rounded-lg text-blue-600">
+                  <User size={20} />
+                </div>
+                <div>
+                  <h2 className="text-base font-bold text-slate-800">
+                    Identity Details
+                  </h2>
+                  <p className="text-xs text-slate-400">Verified & Locked</p>
+                </div>
+                <Lock size={14} className="ml-auto text-slate-300" />
+              </div>
+
               <div className="space-y-4">
                 <LockedField label="Full Name" value={formData.fullName} />
                 <LockedField label="Email Address" value={formData.email} />
@@ -267,13 +273,26 @@ const EditProfile = ({ onBack }) => {
                 <LockedField label="Category" value={formData.category} />
                 <LockedField label="Passport No." value="••••••••" />
               </div>
+
+              <div className="mt-6 bg-blue-50 p-3 rounded-lg flex gap-3">
+                <ShieldAlert className="text-blue-600 shrink-0" size={18} />
+                <p className="text-xs text-blue-700 leading-relaxed">
+                  To change these details, please contact the{" "}
+                  <strong>Helpdesk</strong> or your{" "}
+                  <strong>Pranth Coordinator</strong>.
+                </p>
+              </div>
             </div>
           </div>
 
+          {/* ========================================== */}
+          {/* ✍️ RIGHT COLUMN: EDITABLE FIELDS */}
+          {/* ========================================== */}
           <div className="lg:col-span-2 space-y-6">
-            {/* PHOTO SECTION */}
+            {/* 📸 Profile Photo Upload Card */}
             <div className="bg-white rounded-2xl shadow-sm border border-slate-100 p-6 flex flex-col sm:flex-row items-center gap-6">
-              <div className="relative group shrink-0">
+              {/* 📸 Profile Photo Container (Non-Interactive) */}
+              <div className="shrink-0">
                 <div className="w-24 h-24 rounded-full overflow-hidden border-4 border-white shadow-md bg-slate-100 flex items-center justify-center">
                   {photoPreview ? (
                     <img
@@ -285,33 +304,29 @@ const EditProfile = ({ onBack }) => {
                     <User size={40} className="text-slate-300" />
                   )}
                 </div>
-                <label className="absolute inset-0 bg-black/50 rounded-full flex flex-col items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer">
-                  <Camera size={24} className="text-white" />
-                  <input
-                    type="file"
-                    accept="image/*"
-                    className="hidden"
-                    onChange={handlePhotoChange}
-                  />
-                </label>
               </div>
+
+              {/* ℹ️ Info Section (No Buttons/Inputs) */}
               <div className="text-center sm:text-left">
-                <h3 className="text-lg font-bold text-slate-800">
-                  Profile Photo
-                </h3>
-                <label className="mt-4 text-sm font-semibold text-blue-600 bg-blue-50 px-5 py-2.5 rounded-xl cursor-pointer hover:bg-blue-100 inline-flex items-center gap-2">
-                  <Camera size={16} /> Select New Image
-                  <input
-                    type="file"
-                    accept="image/*"
-                    className="hidden"
-                    onChange={handlePhotoChange}
-                  />
-                </label>
+                <div className="flex items-center justify-center sm:justify-start gap-2 mb-1">
+                  <h3 className="text-lg font-bold text-slate-800">
+                    Profile Photo
+                  </h3>
+                  <Lock size={14} className="text-slate-300" />{" "}
+                  {/* Visual cue for locked status */}
+                </div>
+                <p className="text-sm text-slate-500">
+                  Your profile photo is verified. To update your photo, please
+                  contact the
+                  <span className="font-semibold text-slate-700 ml-1">
+                    Helpdesk
+                  </span>
+                  .
+                </p>
               </div>
             </div>
 
-            {/* CONTACT & RESPONSIBILITY */}
+            {/* 📞 Contact Info & Responsibility Card */}
             <div className="bg-white rounded-2xl shadow-sm border border-slate-100 p-6 md:p-8">
               <SectionHeader
                 icon={<Phone size={20} />}
@@ -319,10 +334,12 @@ const EditProfile = ({ onBack }) => {
                 color="text-indigo-600"
                 bg="bg-indigo-50"
               />
+
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <InputField
                   label="Mobile Number"
                   name="mobileNumber"
+                  type="tel"
                   value={formData.mobileNumber}
                   onChange={handleChange}
                   icon={<Phone size={16} />}
@@ -330,23 +347,26 @@ const EditProfile = ({ onBack }) => {
                 <InputField
                   label="WhatsApp Number"
                   name="whatsappNumber"
+                  type="tel"
                   value={formData.whatsappNumber}
                   onChange={handleChange}
                   icon={<Phone size={16} />}
                 />
+
                 <div className="md:col-span-2">
                   <InputField
                     label="Current Responsibility"
                     name="currentResponsibility"
                     value={formData.currentResponsibility}
                     onChange={handleChange}
+                    placeholder="Letters and spaces only"
                     icon={<FileText size={16} />}
                   />
                 </div>
               </div>
             </div>
 
-            {/* EMERGENCY CONTACT */}
+            {/* 🚨 Emergency Contact Card */}
             <div className="bg-white rounded-2xl shadow-sm border border-slate-100 p-6 md:p-8">
               <SectionHeader
                 icon={<ShieldAlert size={20} />}
@@ -360,29 +380,29 @@ const EditProfile = ({ onBack }) => {
                   name="emergencyContactName"
                   value={formData.emergencyContactName}
                   onChange={handleChange}
-                  required
+                  placeholder="Name of relative/friend"
                 />
                 <InputField
                   label="Relationship"
                   name="emergencyRelation"
                   value={formData.emergencyRelation}
                   onChange={handleChange}
-                  required
+                  placeholder="e.g. Spouse, Father"
                 />
                 <div className="md:col-span-2">
                   <InputField
                     label="Emergency Phone"
-                    name="emergencyContactPhone"
-                    value={formData.emergencyContactPhone}
+                    name="emergencyMobileNumber"
+                    value={formData.emergencyMobileNumber}
                     onChange={handleChange}
+                    placeholder="e.g. +919876543210"
                     icon={<Phone size={16} />}
-                    required
                   />
                 </div>
               </div>
             </div>
 
-            {/* HEALTH & PREFERENCES */}
+            {/* ❤️ Preferences Card */}
             <div className="bg-white rounded-2xl shadow-sm border border-slate-100 p-6 md:p-8">
               <SectionHeader
                 icon={<HeartPulse size={20} />}
@@ -390,53 +410,89 @@ const EditProfile = ({ onBack }) => {
                 color="text-rose-600"
                 bg="bg-rose-50"
               />
+
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                {/* 🥦 Left: Yes/No Dropdown */}
                 <div className="space-y-1.5">
                   <label className="text-sm font-medium text-slate-700">
-                    Food Preference?
+                    Specific Food Preference?
                   </label>
-                  <select
-                    name="hasFoodPreference"
-                    value={formData.hasFoodPreference}
-                    onChange={handleChange}
-                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl outline-none"
-                  >
-                    <option value="No">No</option>
-                    <option value="Yes">Yes</option>
-                  </select>
+                  <div className="relative">
+                    <Utensils
+                      className="absolute left-3 top-3 text-slate-400"
+                      size={16}
+                    />
+                    <select
+                      name="hasFoodPreference"
+                      value={formData.hasFoodPreference}
+                      onChange={handleChange}
+                      className="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all appearance-none"
+                    >
+                      <option value="No">No</option>
+                      <option value="Yes">Yes</option>
+                    </select>
+                  </div>
                 </div>
-                {formData.hasFoodPreference === "Yes" && (
+
+                {/* 🥦 Right: Text Input (Only shows if 'Yes' is selected) */}
+                {formData.hasFoodPreference === "Yes" ? (
                   <InputField
                     label="Please Specify"
                     name="foodPreference"
                     value={formData.foodPreference}
                     onChange={handleChange}
                     icon={<Utensils size={16} />}
+                    placeholder="e.g. Jain, Vegan, Gluten-Free"
                     required
                   />
+                ) : (
+                  // Invisible placeholder to keep the grid perfectly aligned if "No"
+                  <div className="hidden md:block"></div>
                 )}
-                <div className="md:col-span-2">
+
+                {/* 📝 Full Width: Medical Notes */}
+                <div className="md:col-span-2 space-y-1.5 mt-1">
                   <label className="text-sm font-medium text-slate-700">
-                    Medical Notes
+                    Medical Notes / Allergies
                   </label>
                   <textarea
                     name="medicalNotes"
                     value={formData.medicalNotes}
                     onChange={handleChange}
-                    className="w-full p-4 bg-slate-50 border border-slate-200 rounded-xl min-h-[100px]"
+                    placeholder="Please list any specific food allergies, daily medications, or medical conditions..."
+                    className="w-full p-4 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none transition-all min-h-[100px] resize-y text-sm placeholder:text-slate-400"
                   />
+                </div>
+
+                {/* ℹ️ Full Width Bottom: Info Banner */}
+                <div className="md:col-span-2 bg-rose-50 border border-rose-100 rounded-xl p-4 flex items-start gap-3 mt-2">
+                  <HeartPulse
+                    className="text-rose-500 shrink-0 mt-0.5"
+                    size={18}
+                  />
+                  <div>
+                    <h4 className="text-xs font-bold text-rose-800 uppercase tracking-wider mb-1">
+                      Your Wellbeing
+                    </h4>
+                    <p className="text-xs text-rose-700 leading-relaxed">
+                      Your dietary and health needs are important to us. Please
+                      be accurate so our event catering and medical teams can
+                      prepare accordingly in case of an emergency.
+                    </p>
+                  </div>
                 </div>
               </div>
             </div>
 
-            <div className="flex justify-end pb-10">
+            {/* SAVE BUTTON */}
+            <div className="flex justify-end pt-2 pb-10">
               <button
                 type="submit"
                 disabled={isSaving}
-                className="bg-blue-600 text-white px-8 py-3 rounded-xl font-semibold shadow-lg hover:scale-[1.02] flex items-center gap-2 disabled:opacity-70 transition-all"
+                className="bg-blue-600 hover:bg-blue-700 text-white px-8 py-3 rounded-xl font-semibold shadow-lg shadow-blue-200 transition-all hover:scale-[1.02] flex items-center gap-2 disabled:opacity-70 disabled:hover:scale-100"
               >
                 {isSaving ? (
-                  "Saving..."
+                  <>Saving...</>
                 ) : (
                   <>
                     <Save size={18} /> Save Changes
@@ -452,25 +508,10 @@ const EditProfile = ({ onBack }) => {
 };
 
 // --- Sub-Components ---
-const SectionHeader = ({
-  icon,
-  title,
-  subtitle,
-  color = "text-blue-600",
-  bg = "bg-blue-50",
-  locked,
-}) => (
+const SectionHeader = ({ icon, title, color, bg }) => (
   <div className="flex items-center gap-3 mb-6 pb-4 border-b border-slate-50">
     <div className={`p-2 ${bg} ${color} rounded-lg`}>{icon}</div>
-    <div>
-      <h2 className="text-base font-bold text-slate-800">{title}</h2>
-      {subtitle && (
-        <p className="text-[10px] text-slate-400 uppercase tracking-wider">
-          {subtitle}
-        </p>
-      )}
-    </div>
-    {locked && <Lock size={14} className="ml-auto text-slate-300" />}
+    <h2 className="text-lg font-bold text-slate-800">{title}</h2>
   </div>
 );
 
@@ -495,12 +536,14 @@ const InputField = ({
   required,
 }) => (
   <div className="space-y-1.5">
-    <label className="text-sm font-medium text-slate-700">
-      {label} {required && "*"}
+    <label className="text-sm font-medium text-slate-700 flex items-center gap-1">
+      {label} {required && <span className="text-red-500">*</span>}
     </label>
-    <div className="relative">
+    <div className="relative group">
       {icon && (
-        <div className="absolute left-3 top-3 text-slate-400">{icon}</div>
+        <div className="absolute left-3 top-3 text-slate-400 group-focus-within:text-blue-500 transition-colors">
+          {icon}
+        </div>
       )}
       <input
         type="text"
@@ -509,7 +552,7 @@ const InputField = ({
         onChange={onChange}
         placeholder={placeholder}
         required={required}
-        className={`w-full ${icon ? "pl-10" : "pl-4"} pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none transition-all`}
+        className={`w-full ${icon ? "pl-10" : "pl-4"} pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all placeholder:text-slate-400`}
       />
     </div>
   </div>

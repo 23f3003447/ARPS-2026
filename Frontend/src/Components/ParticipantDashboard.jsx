@@ -169,8 +169,15 @@ const ParticipantDashboard = () => {
               icon={<CheckCircle size={22} className="text-green-600" />}
               title="Visa Status"
               value={dashboardData.visa_status}
-              subValue="Documentation verified"
+              subValue={
+                dashboardData.visa_file
+                  ? "Download Available"
+                  : dashboardData.visa_status === "---"
+                  ? "Not Required"
+                  : "Documentation Pending"
+              }
               bgColor="bg-green-50"
+              file={dashboardData.visa_file}
             />
 
             <ModuleCard
@@ -213,13 +220,12 @@ const ParticipantDashboard = () => {
 
 // ... ModuleCard remains the same
 // --- Reusable Compact Module Component ---
-const ModuleCard = ({ icon, title, value, subValue, bgColor }) => (
+const ModuleCard = ({ icon, title, value, subValue, bgColor, file }) => (
   <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm hover:shadow-md transition-shadow cursor-pointer group flex flex-col justify-between h-40">
-    {/* Top Row: Icon & Title */}
+
+    {/* Top Row */}
     <div className="flex items-center gap-3">
-      <div
-        className={`w-10 h-10 rounded-lg ${bgColor} flex items-center justify-center shrink-0`}
-      >
+      <div className={`w-10 h-10 rounded-lg ${bgColor} flex items-center justify-center shrink-0`}>
         {icon}
       </div>
       <h3 className="text-sm font-bold text-slate-600 uppercase tracking-wider">
@@ -227,18 +233,31 @@ const ModuleCard = ({ icon, title, value, subValue, bgColor }) => (
       </h3>
     </div>
 
-    {/* Bottom Row: Values */}
+    {/* Bottom */}
     <div className="mt-auto">
       <div className="text-xl font-bold text-slate-800">{value}</div>
+
       <div className="flex items-center justify-between mt-1">
         <p className="text-xs text-slate-500 font-medium truncate pr-2">
           {subValue}
         </p>
+
         <ChevronRight
           size={16}
           className="text-slate-300 group-hover:text-blue-500 group-hover:translate-x-0.5 transition-all shrink-0"
         />
       </div>
+
+      {/* 🔥 NEW: DOWNLOAD BUTTON */}
+      {file && (
+        <a
+          href={`${import.meta.env.VITE_BACKEND_URL}/${file}`}
+          target="_blank"
+          className="mt-2 inline-block text-xs text-blue-600 underline"
+        >
+          Download Visa
+        </a>
+      )}
     </div>
   </div>
 );
