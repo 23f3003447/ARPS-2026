@@ -7,7 +7,6 @@ export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
   const navigate = useNavigate();
-  console.log("user", user);
 
   useEffect(() => {
     const checkUserLoggedIn = async () => {
@@ -16,16 +15,13 @@ export const AuthProvider = ({ children }) => {
           `${import.meta.env.VITE_BACKEND_URL}/auth/me`,
           {
             method: "GET",
-            credentials: "include", // Essential for cookie-based sessions
+            credentials: "include",
           },
         );
 
         if (response.ok) {
           const userData = await response.json();
           setUser(userData);
-          console.log(userData);
-          // NOTE: We removed navigate("/dashboard") from here.
-          // App.jsx now handles the redirect if the user is logged in.
         } else {
           setUser(null);
         }
@@ -33,18 +29,12 @@ export const AuthProvider = ({ children }) => {
         console.error("Auth check failed:", error);
         setUser(null);
       } finally {
-        // This ensures the "loading" screen is removed regardless of success or failure
         setLoading(false);
       }
     };
 
     checkUserLoggedIn();
   }, []);
-
-  const login = (userData) => {
-    setUser(userData);
-    navigate("/dashboard");
-  };
 
   const logout = async () => {
     try {
@@ -61,7 +51,7 @@ export const AuthProvider = ({ children }) => {
   };
 
   return (
-    <AuthContext.Provider value={{ user, login, logout, loading, setUser }}>
+    <AuthContext.Provider value={{ user, logout, loading, setUser }}>
       {children}
     </AuthContext.Provider>
   );

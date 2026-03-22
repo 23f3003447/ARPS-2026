@@ -45,13 +45,19 @@ async def login_user(
 
         if not user:
             raise HTTPException(401, "Invalid email or password")
-
+        if not verify_password(payload.password, user.password):
+            raise HTTPException(401, "Invalid email or password")
+        if user.volunteer and user.volunteer.approval_status != "Approved":
+                    raise HTTPException(
+                        status_code=403, 
+                        detail={"message": "Your account is pending admin approval"}
+            )
         # =========================
         # 🔐 VERIFY PASSWORD
         # =========================
-        if not verify_password(payload.password, user.password):
-            raise HTTPException(401, "Invalid email or password")
-
+        
+        # Optional: Add this after password verification
+       
         # =========================
         # 🎭 ROLE + TEAM
         # =========================

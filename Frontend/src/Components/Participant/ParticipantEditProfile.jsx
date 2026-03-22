@@ -14,14 +14,17 @@ import {
   Camera,
   FileText,
   Loader2,
+  AlertCircle,
 } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
+import ParticipantEditProfileSkeleton from "./ParticipantEditProfileSkeleton";
 
-const EditProfile = () => {
+const ParticipantEditProfile = () => {
+  const navigate = useNavigate();
+  const [message, setMessage] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
   const [photoPreview, setPhotoPreview] = useState(null);
-  const [photoFile, setPhotoFile] = useState(null);
   const [isSaving, setIsSaving] = useState(false);
   const [formData, setFormData] = useState({
     fullName: "",
@@ -80,8 +83,8 @@ const EditProfile = () => {
         medicalNotes: data.medicalNotes || "",
       });
 
-      if (data.profilePhotoUrl) {
-        setPhotoPreview(data.profilePhotoUrl);
+      if (data.profilePhoto) {
+        setPhotoPreview(data.profilePhoto);
       }
     } catch (err) {
       setError(err.message);
@@ -123,12 +126,14 @@ const EditProfile = () => {
 
   const handleSave = async (e) => {
     e.preventDefault();
+    setError(null);
 
     if (
       formData.mobileNumber.length < 7 ||
       formData.whatsappNumber.length < 7
     ) {
-      alert("Mobile and WhatsApp numbers must be at least 7 digits long.");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      setError("Mobile and WhatsApp numbers must be at least 7 digits long.");
       return;
     }
 
@@ -136,7 +141,6 @@ const EditProfile = () => {
 
     try {
       const payload = new FormData();
-      console.log("payload:", payload);
 
       payload.append("mobileNumber", formData.mobileNumber);
       payload.append("whatsappNumber", formData.whatsappNumber);
@@ -145,7 +149,6 @@ const EditProfile = () => {
       payload.append("emergencyContactName", formData.emergencyContactName);
       payload.append("emergencyRelation", formData.emergencyRelation);
       payload.append("hasFoodPreference", formData.hasFoodPreference);
-      payload.append("remarks", ""); // or connect later to UI
 
       const foodVal =
         formData.hasFoodPreference === "No" ? "None" : formData.foodPreference;
@@ -153,15 +156,11 @@ const EditProfile = () => {
 
       payload.append("medicalNotes", formData.medicalNotes);
 
-      if (photoFile) {
-        payload.append("profilePhoto", photoFile);
-      }
-
       const response = await fetch(
         `${import.meta.env.VITE_BACKEND_URL}/participant/profile/update`,
         {
           method: "POST",
-          credentials: "include", // 🔥 REQUIRED
+          credentials: "include",
           body: payload,
         },
       );
@@ -171,56 +170,22 @@ const EditProfile = () => {
         throw new Error(errorData.message || "Failed to update profile");
       }
 
-      alert("Profile updated successfully!");
-      navigate("/dashboard");
+      setMessage("Profile updated successfully!");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      setTimeout(() => {
+        setMessage(null);
+        navigate("/dashboard");
+      }, 1000);
     } catch (err) {
-      console.error("Submission Error:", err);
-      alert(`Error: ${err.message}`);
+      setError("Failed to update profile. Please try again.");
+      window.scrollTo({ top: 0, behavior: "smooth" });
     } finally {
       setIsSaving(false);
     }
   };
-  const handlePhotoChange = (e) => {
-    const file = e.target.files[0];
-
-    if (file) {
-      if (file.size > 2 * 1024 * 1024) {
-        alert("File size must be less than 2MB");
-
-        return;
-      }
-
-      setPhotoFile(file);
-
-      setPhotoPreview(URL.createObjectURL(file));
-    }
-  };
 
   if (isLoading) {
-    return (
-      <div className="min-h-screen flex flex-col items-center justify-center bg-slate-50">
-        <Loader2 className="w-10 h-10 text-blue-600 animate-spin mb-4" />
-        <p className="text-slate-500 font-medium">Loading your profile...</p>
-      </div>
-    );
-  }
-
-  if (error) {
-    return (
-      <div className="min-h-screen flex flex-col items-center justify-center bg-slate-50 p-4">
-        <div className="bg-white p-8 rounded-2xl shadow-sm border border-red-100 text-center max-w-md">
-          <ShieldAlert className="w-12 h-12 text-red-500 mx-auto mb-4" />
-          <h2 className="text-xl font-bold text-slate-800 mb-2">Fetch Error</h2>
-          <p className="text-slate-500 mb-6">{error}</p>
-          <button
-            onClick={() => fetchUserData()}
-            className="bg-blue-600 text-white px-6 py-2 rounded-lg font-semibold"
-          >
-            Try Again
-          </button>
-        </div>
-      </div>
-    );
+    return <ParticipantEditProfileSkeleton />;
   }
 
   return (
@@ -241,13 +206,60 @@ const EditProfile = () => {
           </div>
         </div>
 
+        <div>
+          {message && (
+            <div className="mb-6 flex items-start gap-3 bg-green-50 border border-green-200 text-green-800 px-5 py-4 rounded-xl shadow-sm animate-fade-in">
+              {/* Icon */}
+              <div className="mt-0.5">
+                <svg
+                  className="w-5 h-5 text-green-600"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  viewBox="0 0 24 24"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    d="M5 13l4 4L19 7"
+                  />
+                </svg>
+              </div>
+
+              {/* Text */}
+              <div className="flex-1 text-sm font-medium">{message}</div>
+
+              {/* Optional Close Button */}
+              <button
+                onClick={() => setMessage(null)}
+                className="text-green-500 hover:text-green-700"
+              >
+                ✕
+              </button>
+            </div>
+          )}
+          {error && (
+            <div className="mb-6 flex items-start gap-3 bg-red-50 border border-red-200 text-red-800 px-5 py-4 rounded-xl shadow-sm">
+              <div className="mt-0.5">
+                <AlertCircle className="w-5 h-5 text-red-600" />
+              </div>
+
+              <div className="flex-1 text-sm font-medium">{error}</div>
+
+              <button
+                onClick={() => setError(null)}
+                className="text-red-500 hover:text-red-700"
+              >
+                ✕
+              </button>
+            </div>
+          )}
+        </div>
+
         <form
           onSubmit={handleSave}
           className="grid grid-cols-1 lg:grid-cols-3 gap-6"
         >
-          {/* ========================================== */}
-          {/* 🔒 LEFT COLUMN: LOCKED BASIC DETAILS */}
-          {/* ========================================== */}
           <div className="lg:col-span-1 space-y-6">
             <div className="bg-white rounded-2xl shadow-sm border border-slate-100 p-6">
               <div className="flex items-center gap-3 mb-6 pb-4 border-b border-slate-50">
@@ -285,18 +297,13 @@ const EditProfile = () => {
             </div>
           </div>
 
-          {/* ========================================== */}
-          {/* ✍️ RIGHT COLUMN: EDITABLE FIELDS */}
-          {/* ========================================== */}
           <div className="lg:col-span-2 space-y-6">
-            {/* 📸 Profile Photo Upload Card */}
             <div className="bg-white rounded-2xl shadow-sm border border-slate-100 p-6 flex flex-col sm:flex-row items-center gap-6">
-              {/* 📸 Profile Photo Container (Non-Interactive) */}
               <div className="shrink-0">
                 <div className="w-24 h-24 rounded-full overflow-hidden border-4 border-white shadow-md bg-slate-100 flex items-center justify-center">
                   {photoPreview ? (
                     <img
-                      src={photoPreview}
+                      src={`${import.meta.env.VITE_BACKEND_URL}/${photoPreview}`}
                       alt="Profile"
                       className="w-full h-full object-cover"
                     />
@@ -305,15 +312,12 @@ const EditProfile = () => {
                   )}
                 </div>
               </div>
-
-              {/* ℹ️ Info Section (No Buttons/Inputs) */}
               <div className="text-center sm:text-left">
                 <div className="flex items-center justify-center sm:justify-start gap-2 mb-1">
                   <h3 className="text-lg font-bold text-slate-800">
                     Profile Photo
                   </h3>
                   <Lock size={14} className="text-slate-300" />{" "}
-                  {/* Visual cue for locked status */}
                 </div>
                 <p className="text-sm text-slate-500">
                   Your profile photo is verified. To update your photo, please
@@ -326,7 +330,6 @@ const EditProfile = () => {
               </div>
             </div>
 
-            {/* 📞 Contact Info & Responsibility Card */}
             <div className="bg-white rounded-2xl shadow-sm border border-slate-100 p-6 md:p-8">
               <SectionHeader
                 icon={<Phone size={20} />}
@@ -366,7 +369,6 @@ const EditProfile = () => {
               </div>
             </div>
 
-            {/* 🚨 Emergency Contact Card */}
             <div className="bg-white rounded-2xl shadow-sm border border-slate-100 p-6 md:p-8">
               <SectionHeader
                 icon={<ShieldAlert size={20} />}
@@ -402,7 +404,6 @@ const EditProfile = () => {
               </div>
             </div>
 
-            {/* ❤️ Preferences Card */}
             <div className="bg-white rounded-2xl shadow-sm border border-slate-100 p-6 md:p-8">
               <SectionHeader
                 icon={<HeartPulse size={20} />}
@@ -412,7 +413,6 @@ const EditProfile = () => {
               />
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                {/* 🥦 Left: Yes/No Dropdown */}
                 <div className="space-y-1.5">
                   <label className="text-sm font-medium text-slate-700">
                     Specific Food Preference?
@@ -434,7 +434,6 @@ const EditProfile = () => {
                   </div>
                 </div>
 
-                {/* 🥦 Right: Text Input (Only shows if 'Yes' is selected) */}
                 {formData.hasFoodPreference === "Yes" ? (
                   <InputField
                     label="Please Specify"
@@ -446,11 +445,9 @@ const EditProfile = () => {
                     required
                   />
                 ) : (
-                  // Invisible placeholder to keep the grid perfectly aligned if "No"
                   <div className="hidden md:block"></div>
                 )}
 
-                {/* 📝 Full Width: Medical Notes */}
                 <div className="md:col-span-2 space-y-1.5 mt-1">
                   <label className="text-sm font-medium text-slate-700">
                     Medical Notes / Allergies
@@ -464,7 +461,6 @@ const EditProfile = () => {
                   />
                 </div>
 
-                {/* ℹ️ Full Width Bottom: Info Banner */}
                 <div className="md:col-span-2 bg-rose-50 border border-rose-100 rounded-xl p-4 flex items-start gap-3 mt-2">
                   <HeartPulse
                     className="text-rose-500 shrink-0 mt-0.5"
@@ -484,7 +480,6 @@ const EditProfile = () => {
               </div>
             </div>
 
-            {/* SAVE BUTTON */}
             <div className="flex justify-end pt-2 pb-10">
               <button
                 type="submit"
@@ -507,7 +502,6 @@ const EditProfile = () => {
   );
 };
 
-// --- Sub-Components ---
 const SectionHeader = ({ icon, title, color, bg }) => (
   <div className="flex items-center gap-3 mb-6 pb-4 border-b border-slate-50">
     <div className={`p-2 ${bg} ${color} rounded-lg`}>{icon}</div>
@@ -558,4 +552,4 @@ const InputField = ({
   </div>
 );
 
-export default EditProfile;
+export default ParticipantEditProfile;

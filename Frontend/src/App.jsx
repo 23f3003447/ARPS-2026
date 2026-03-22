@@ -13,11 +13,10 @@ import { AuthProvider, useAuth } from "./context/AuthContext";
 // Components
 import ArpsLoginPage from "./Components/ArpsLoginPage";
 import ArpsForgotPassword from "./Components/ArpsForgotPassword";
-import RegisterPage from "./Components/RegisterPage";
+import RegisterPage from "./Components/Registration/RegisterPage";
 import ArpsHomePage from "./Components/ArpsHomePage";
 import ArpsNotFound from "./Components/ArpsNotFound";
 import ProtectedRoute from "./Components/ProtectedRoute";
-import EditProfile from "./Components/EditProfile";
 import Header from "./Components/Header";
 import Footer from "./Components/Footer";
 import TravelDetails from "./Components/TravelDetails";
@@ -27,6 +26,7 @@ import AdminDashboard from "./Components/AdminDashboard";
 import VisaTeamPage from "./Components/VisaTeamPage";
 import TeamMemberUsers from "./Components/TeamMemberUser";
 import ResetPassword from "./Components/ResetPassword";
+import ParticipantEditProfile from "./Components/Participant/ParticipantEditProfile";
 
 // Layout Component
 const MainLayout = () => (
@@ -42,9 +42,6 @@ const MainLayout = () => (
 // Inner component to handle Auth-aware routing
 const AppContent = () => {
   const { user, loading } = useAuth();
-
-  // 1. Handle Initial Loading State
-  // This prevents flickering or unauthorized redirects while checking session
   if (loading) {
     return (
       <div className="flex h-screen items-center justify-center bg-gray-50">
@@ -76,7 +73,7 @@ const AppContent = () => {
         {/* --- PROTECTED ROUTES --- */}
         <Route element={<ProtectedRoute />}>
           <Route path="/dashboard" element={<Dashboard />} />
-          <Route path="/edit-profile" element={<EditProfile />} />
+          <Route path="/edit-profile" element={<ParticipantEditProfile />} />
           <Route path="/travel-details" element={<TravelDetails />} />
           <Route path="/visa/team/:id" element={<VisaDepartmentDashboard />} />
           <Route path="/admin" element={<AdminDashboard />} />

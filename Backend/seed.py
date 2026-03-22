@@ -102,7 +102,7 @@ async def seed_master_data():
             # =========================
             # 5. TEAMS
             # =========================
-            teams = ["travel", "accomodation", "visa"]
+            teams = ["Travel", "Accommodation", "Visa"]
 
             team_map = {}
 

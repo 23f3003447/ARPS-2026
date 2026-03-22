@@ -55,7 +55,6 @@ const ArpsLoginPage = () => {
   const [errors, setErrors] = useState({});
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [statusMessage, setStatusMessage] = useState(null);
-  console.log(user);
 
   const handleChange = (e) => {
     const { name, value } = e.target;
@@ -109,9 +108,15 @@ const ArpsLoginPage = () => {
       );
 
       const result = await response.json();
-      console.log("result", result);
-
-      if (response.ok) {
+      if (response.status === 403) {
+        setStatusMessage({
+          type: "error",
+          text:
+            result.detail?.message || // Safe check for the object
+            result.detail || // Fallback if detail is just a string
+            "Your account is pending admin approval.", // Final fallback
+        });
+      } else if (response.ok) {
         setStatusMessage({
           type: "success",
           text: "Login successful! Redirecting...",

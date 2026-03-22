@@ -17,6 +17,8 @@ from sqlalchemy.future import select
 from datetime import date
 from utils.dependencies import get_current_user
 import re
+from fastapi.responses import FileResponse
+from pathlib import Path
 router = APIRouter(prefix="/participant", tags=["Participant"])
 ALLOWED_MIME_TYPES = ["image/jpeg", "image/png", "application/pdf"]
 MAX_FILE_SIZE = 5 * 1024 * 1024  # 5MB
@@ -131,10 +133,8 @@ async def generate_badge(db, category_name: str):
         raise Exception("Invalid category")
 
     while True:
-        number = random.randint(1000, 9999)
-        badge = f"ARPS2026{code}{number}"
-
-        # check uniqueness
+        number = random.randint(1, 9999)
+        badge = f"ARPS2026{code}{number:04d}"
         result = await db.execute(
             select(models.Participant).where(models.Participant.badge_id == badge)
         )
@@ -423,6 +423,7 @@ async def participant_dashboard(
     # =========================
     return {
         "badge_id": participant.badge_id,
+        "photo_path": participant.photo_path,
 
         "profile_completion": completion,  # 🔥 dynamic
 
@@ -491,8 +492,8 @@ async def get_profile(
         "emergencyRelation": p.emergency_relation,
         "emergencyMobileNumber": p.emergency_contact_number,
 
-        "foodPreference": p.food_preferences,
-        "remarks": p.remarks,
+        "hasFoodPreference": p.food_preferences,
+        "foodPreference": p.remarks,
         "medicalNotes": p.medical_notes
     }
 
@@ -509,8 +510,8 @@ async def update_profile(
     emergencyRelation: str = Form(...),
     emergencyMobileNumber: str = Form(...),
 
-    foodPreference: str = Form(...),
-    remarks: str = Form(None),
+    hasFoodPreference: str = Form(...),
+    foodPreference: str = Form(None),
     medicalNotes: str = Form(None),
 
     profilePhoto: UploadFile = File(None)
@@ -589,8 +590,8 @@ async def update_profile(
         participant.emergency_relation = emergencyRelation
         participant.emergency_contact_number = emergencyMobileNumber
 
-        participant.food_preferences = foodPreference
-        participant.remarks = remarks
+        participant.food_preferences = hasFoodPreference
+        participant.remarks = foodPreference
         participant.medical_notes = medicalNotes
 
         # =========================
@@ -607,3 +608,24 @@ async def update_profile(
     except Exception as e:
         await db.rollback()
         raise HTTPException(500, str(e))
+
+
+# Assuming your files are stored in a specific directory
+UPLOAD_DIR1 = Path("uploads/visas")
+
+@router.get("/download-visa/{filename}")
+async def download_visa(filename: str):
+    # 1. Construct the full path
+    # Securely join paths to prevent "directory traversal" attacks
+    file_path = UPLOAD_DIR1 / filename
+
+    # 2. Check if the file exists on the server
+    if not file_path.is_file():
+        raise HTTPException(status_code=404, detail="File not found")
+
+    # 3. Return the FileResponse
+    return FileResponse(
+        path=file_path,
+        filename=f"Visa_{filename}", # The name the user sees in their browser
+        media_type="application/pdf" # Tells the browser it's a PDF
+    )

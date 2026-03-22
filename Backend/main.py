@@ -1,3 +1,4 @@
+from routers import admin
 from database import engine, Base, get_db
 from fastapi.middleware.cors import CORSMiddleware
 # from fastapi import FastAPI, Depends, HTTPException
@@ -652,7 +653,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 
 
-
+import asyncio
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -677,6 +678,7 @@ app.add_middleware(
 app.include_router(auth.router)
 app.include_router(participant.router)
 app.include_router(volunteer.router)
+app.include_router(admin.router)
 
 
 @app.on_event("startup")
@@ -688,11 +690,16 @@ async def startup():
 
     print("✅ TABLES CREATED")
 
-    await seed_master_data()
+    # run seed in background
+    asyncio.create_task(seed_master_data())
 
-    print("✅ SEED DONE")
+    print("🚀 Server started (seeding in background)")
 
 
 @app.get("/")
 async def root():
     return {"message": "Server running 🚀"}
+
+
+from fastapi.staticfiles import StaticFiles
+app.mount("/uploads", StaticFiles(directory="uploads"), name="uploads")

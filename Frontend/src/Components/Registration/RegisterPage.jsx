@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import RoleSelectionModal from "./RoleSelectionModal"; // Adjust path as needed
+import RoleSelectionModal from "../RoleSelectionModal"; // Adjust path as needed
 import VyasthaRegistrationForm from "./VyasthaRegistrationForm";
 import ParticipantRegistrationForm from "./ParticipantRegistrationForm";
 

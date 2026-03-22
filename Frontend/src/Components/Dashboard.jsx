@@ -2,7 +2,7 @@ import React from "react";
 import { useAuth } from "../context/AuthContext";
 
 // Import all specific dashboards
-import ParticipantDashboard from "./ParticipantDashboard";
+import ParticipantDashboard from "./Participant/ParticipantDashboard";
 
 const Dashboard = () => {
   const { user } = useAuth();
@@ -48,9 +48,6 @@ const Dashboard = () => {
     // if (role === "Team Member" && team === "accomodation") {
     //   return <AccommodationDashboard />;
     // }
-
-    
-    
   };
 
   return (
