@@ -3,10 +3,13 @@ import { useAuth } from "../context/AuthContext";
 
 // Import all specific dashboards
 import ParticipantDashboard from "./Participant/ParticipantDashboard";
+import AdminDashboard from "./AdminDashboard"
+import TeamLeadDashboard from "./TeamLeadDashboard";
+import TeamMemberDashboard from "./TeamMemberDashboard";
 
 const Dashboard = () => {
   const { user } = useAuth();
-
+console.log(user)
   if (!user) return <p>Loading...</p>;
 
   const renderDashboard = () => {
@@ -15,18 +18,18 @@ const Dashboard = () => {
     const team = user.team?.toLowerCase();
 
     // 1. High-Level Admin Check
-    // if (role === "Admin") {
-    //   return <AdminDashboard />;
-    // }
+    if (role === "admin") {
+      return <AdminDashboard />;
+    }
 
     if (role === "participant") {
       return <ParticipantDashboard />;
     }
 
     // ✅ TEAM LEADS
-    // if (role === "Team Lead" && team === "visa") {
-    //   return <VisaLeadDashboard />;
-    // }
+    if (role === "team lead" && team === "visa") {
+      return <TeamLeadDashboard />;
+    }
 
     // if (role === "Team Lead" && team === "travel") {
     //   return <TravelLeadDashboard />;
@@ -37,9 +40,9 @@ const Dashboard = () => {
     // }
 
     // // ✅ TEAM MEMBERS
-    // if (role === "Team Member" && team === "visa") {
-    //   return <VisaDashboard />;
-    // }
+    if (role === "team member" && team === "visa") {
+      return <TeamMemberDashboard />;
+    }
 
     // if (role === "Team Member" && team === "travel") {
     //   return <TravelDashboard />;

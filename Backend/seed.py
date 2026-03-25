@@ -160,32 +160,25 @@ async def seed_master_data():
             # =========================
             users = [
                 {
-                    "name": "ADMIN USER",
-                    "email": "admin@arps.com",
-                    "mobile": "9999999999",
+                    "name": "ADMIN 1",
+                    "email": "admin1@arps.com",
+                    "mobile": "7558699249",
                     "role": "Admin",
                     "team": None
                 },
                 {
-                    "name": "TRAVEL LEAD",
-                    "email": "travel@arps.com",
-                    "mobile": "8888888881",
-                    "role": "Team Lead",
-                    "team": "travel"
-                },
-                {
-                    "name": "ACCOMODATION LEAD",
-                    "email": "accomodation@arps.com",
-                    "mobile": "8888888882",
-                    "role": "Team Lead",
-                    "team": "accomodation"
+                    "name": "ADMIN 2",
+                    "email": "admin2@arps.com",
+                    "mobile": "7219355839",
+                    "role": "Admin",
+                    "team": None
                 },
                 {
                     "name": "VISA LEAD",
                     "email": "visa@arps.com",
-                    "mobile": "8888888883",
+                    "mobile": "9876543210",
                     "role": "Team Lead",
-                    "team": "visa"
+                    "team": "Visa"
                 }
             ]
 

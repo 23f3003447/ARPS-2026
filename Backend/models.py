@@ -197,10 +197,18 @@ class Accompanying(Base):
 class VisaRequiredParticipants(Base):
     __tablename__ = "visa_required_participants"
 
-    id = Column(Integer, primary_key=True, index=True)
-
-    volunteer_id = Column(Integer, ForeignKey("volunteer.id"))
+    id = Column(Integer, primary_key=True)
     participant_id = Column(Integer, ForeignKey("participant.id"))
+    assigned_to = Column(Integer, ForeignKey("volunteer.id"), nullable=True)
+
+    visa_status = Column(String)
+    visa_file = Column(String)
+
+    agency = Column(String)
+    locality = Column(String)
+
+    participant = relationship("Participant")
+    volunteer = relationship("Volunteer")
 
 
 # =========================

@@ -321,6 +321,21 @@ async def register_participant(
 
         db.add(participant)
         await db.flush()
+        print(participant.visa_required)
+
+        # =========================
+        # 🔥 ADD THIS BLOCK HERE
+        # =========================
+        if participant.visa_required:
+            visa_entry = models.VisaRequiredParticipants(
+                participant_id=participant.id,
+                visa_status="Pending",
+                assigned_to=None,
+                agency=None,
+                locality=None
+            )
+
+            db.add(visa_entry)
 
         # =========================
         # PASSPORT

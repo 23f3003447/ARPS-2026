@@ -27,6 +27,12 @@ import VisaTeamPage from "./Components/VisaTeamPage";
 import TeamMemberUsers from "./Components/TeamMemberUser";
 import ResetPassword from "./Components/ResetPassword";
 import ParticipantEditProfile from "./Components/Participant/ParticipantEditProfile";
+import VisaTeam from "./Components/VisaTeam";
+import TeamsList from "./Components/TeamsList";
+import MemberParticipants from "./Components/MemberParticipants";
+import VolunteersApproval from "./Components/VolunteersApproval";
+import TeamLeadDashboard from "./Components/TeamLeadDashboard";
+import TeamMemberDashboard from "./Components/TeamMemberDashboard";
 
 // Layout Component
 const MainLayout = () => (
@@ -79,6 +85,15 @@ const AppContent = () => {
           <Route path="/admin" element={<AdminDashboard />} />
           <Route path="/admin/visa" element={<VisaTeamPage />} />
           <Route path="/admin/visa/:memberId" element={<TeamMemberUsers />} />
+          <Route path="/admin/teams" element={<TeamsList />} />
+          <Route path="/admin/team/visa" element={<VisaTeam />} />
+          <Route path="/admin/volunteers" element={<VolunteersApproval />} />
+          <Route path="/lead/dashboard" element={<TeamLeadDashboard />} />
+          <Route path="/member/dashboard" element={<TeamMemberDashboard />} />
+          <Route 
+            path="/admin/visa/member/:id"
+            element={<MemberParticipants />}
+          />
         </Route>
 
         {/* Catch-all for 404s */}
