@@ -3,22 +3,22 @@ import { useAuth } from "../context/AuthContext";
 
 // Import all specific dashboards
 import ParticipantDashboard from "./Participant/ParticipantDashboard";
-import AdminDashboard from "./AdminDashboard"
-import TeamLeadDashboard from "./TeamLeadDashboard";
+import AdminDashboard from "./Admin/AdminDashboard";
 import TeamMemberDashboard from "./TeamMemberDashboard";
+import VisaTeamLeadDashboard from "./VisaTeamLead/VisaTeamLeadDashboard";
 
 const Dashboard = () => {
   const { user } = useAuth();
-console.log(user)
   if (!user) return <p>Loading...</p>;
+  console.log(user);
 
   const renderDashboard = () => {
     // Normalize properties for safe comparison
-    const role = user.role?.toLowerCase();
-    const team = user.team?.toLowerCase();
+    const role = user.role ? user.role : null;
+    const team = user.team ? user.team : null;
 
     // 1. High-Level Admin Check
-    if (role === "admin") {
+    if (role === "Admin") {
       return <AdminDashboard />;
     }
 
@@ -27,8 +27,8 @@ console.log(user)
     }
 
     // ✅ TEAM LEADS
-    if (role === "team lead" && team === "visa") {
-      return <TeamLeadDashboard />;
+    if (role === "Team Lead" && team === "Visa") {
+      return <VisaTeamLeadDashboard />;
     }
 
     // if (role === "Team Lead" && team === "travel") {
@@ -40,7 +40,7 @@ console.log(user)
     // }
 
     // // ✅ TEAM MEMBERS
-    if (role === "team member" && team === "visa") {
+    if (role === "Team Member" && team === "Visa") {
       return <TeamMemberDashboard />;
     }
 
@@ -53,11 +53,7 @@ console.log(user)
     // }
   };
 
-  return (
-    <div className="min-h-screen bg-gray-50 flex">
-      <main className="flex-1 p-8">{renderDashboard()}</main>
-    </div>
-  );
+  return <main className="">{renderDashboard()}</main>;
 };
 
 export default Dashboard;

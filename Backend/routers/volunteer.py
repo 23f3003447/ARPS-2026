@@ -5,6 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 from typing import Optional
 import os, shutil, uuid
+from email_utils import send_v_registration_email
 from routers.participant import validate_file
 import models
 from database import get_db
@@ -160,6 +161,9 @@ async def register_volunteer(
 
         # Optional: Add background task for email
         # background_tasks.add_task(send_volunteer_welcome_email, email, fullName)
+        background_tasks.add_task(send_v_registration_email, email, fullName)
+
+
 
         return {"message": "Volunteer registration successful. Pending admin approval."}
 

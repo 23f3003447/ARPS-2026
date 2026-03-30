@@ -1,7 +1,11 @@
-from fastapi import APIRouter, Depends, HTTPException
+from ast import Dict
+
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
-from sqlalchemy.orm import selectinload
+from sqlalchemy.orm import Session, selectinload
+from email_utils import send_approval_email, send_rejection_email
+from schemas import VolunteerApproveRequest
 import models
 from database import get_db
 from utils.security import decrypt_data 
@@ -376,23 +380,506 @@ async def download_visa(filename: str):
         media_type="application/pdf"
     )
 
-@router.get("/profile")
-async def admin_profile(
-    user_data: dict = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db)
-):
-    user_id = int(user_data.get("sub"))
 
-    result = await db.execute(
-        select(models.User)
-        .options(selectinload(models.User.volunteer))
-        .where(models.User.id == user_id)
+
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import select, func
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from database import get_db
+from models import User, Participant, Volunteer
+from utils.dependencies import get_current_user
+
+
+
+def is_admin(user: User):
+    v = user.volunteer
+    return (
+        v and
+        v.team_id is None and
+        v.role.role_name == "Admin"
     )
 
-    user = result.scalars().first()
+
+@router.get("/dashboard")
+async def get_admin_dashboard(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    # =========================
+    # 🔒 ADMIN CHECK
+    # =========================
+    if not is_admin(current_user):
+        raise HTTPException(status_code=403, detail="Admin access required")
+
+    volunteer = current_user.volunteer
+
+    # =========================
+    # 📊 TOTAL APPROVED PARTICIPANTS
+    # =========================
+    total_participants = await db.scalar(
+        select(func.count(Participant.id))
+        .where(Participant.approval_status == "Approved")
+    )
+
+    # =========================
+    # 📊 TOTAL APPROVED VOLUNTEERS
+    # =========================
+    total_volunteers = await db.scalar(
+        select(func.count(Volunteer.id))
+        .where(Volunteer.approval_status == "Approved")
+    )
+
+    # =========================
+    # ⏳ PENDING PARTICIPANTS (UNCHANGED)
+    # =========================
+    pending_participants = await db.scalar(
+        select(func.count(Participant.id))
+        .where(Participant.approval_status == "Pending")
+    )
+
+    # =========================
+    # ⏳ PENDING VOLUNTEERS (UNCHANGED)
+    # =========================
+    pending_volunteers = await db.scalar(
+        select(func.count(Volunteer.id))
+        .where(Volunteer.approval_status == "Pending")
+    )
+
+    # =========================
+    # 🪪 ADMIN INFO
+    # =========================
+    badge_id = volunteer.badge_id
+    photo_path = volunteer.photo_path
+
+    # =========================
+    # ✅ RESPONSE
+    # =========================
+    return {
+        "badge_id": badge_id,
+        "photo_path": photo_path,
+        "total_participants": total_participants,   # now APPROVED only
+        "total_volunteers": total_volunteers,       # now APPROVED only
+        "pending_participants": pending_participants,
+        "pending_volunteers": pending_volunteers,
+    }
+
+
+
+from fastapi import APIRouter, Depends
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import select
+from sqlalchemy.orm import selectinload
+
+from database import get_db
+import models
+
+
+
+@router.get("/pending-approvals")
+async def get_pending_approvals(db: AsyncSession = Depends(get_db)):
+
+    # =========================
+    # PARTICIPANTS
+    # =========================
+    participant_query = await db.execute(
+        select(models.Participant)
+        .where(models.Participant.approval_status == "Pending")
+        .options(
+            selectinload(models.Participant.user),
+            selectinload(models.Participant.pranth),
+        )
+    )
+
+    participants = participant_query.scalars().all()
+
+    participant_data = [
+        {
+            "user_id": p.user_id,
+            "name": p.user.full_name,
+            "email": decrypt_data(p.user.email) if p.user.email else None,  # ✅ FIX
+            "photo_path": p.photo_path,
+            "pranth": p.pranth.name if p.pranth else None,
+        }
+        for p in participants
+    ]
+
+
+    # =========================
+    # VOLUNTEERS
+    # =========================
+    volunteer_query = await db.execute(
+        select(models.Volunteer)
+        .where(models.Volunteer.approval_status == "Pending")
+        .options(
+            selectinload(models.Volunteer.user),
+            selectinload(models.Volunteer.bhag),
+            selectinload(models.Volunteer.vibhag),
+        )
+    )
+
+    volunteers = volunteer_query.scalars().all()
+
+    volunteer_data = [
+        {
+            "user_id": v.user_id,
+            "name": v.user.full_name,
+            "email": decrypt_data(v.user.email) if v.user.email else None,  # ✅ FIX
+            "photo_path": v.photo_path,
+            "bhag": v.bhag.name if v.bhag else None,
+            "vibhag": v.vibhag.name if v.vibhag else None,
+        }
+        for v in volunteers
+    ]
 
     return {
-        "full_name": user.full_name,
-        "badge_id": user.volunteer.badge_id if user.volunteer else None,
-        "photo": user.volunteer.photo_path if user.volunteer else None
+        "participants": participant_data,
+        "volunteers": volunteer_data,
+    }
+
+
+@router.post("/approve/participant/{user_id}")
+async def approve_participant(
+    user_id: int,
+    background_tasks: BackgroundTasks,
+    db: AsyncSession = Depends(get_db),
+):
+
+    result = await db.execute(
+        select(models.Participant)
+        .where(models.Participant.user_id == user_id)
+        .options(selectinload(models.Participant.user))
+    )
+    participant = result.scalars().first()
+
+    if not participant:
+        raise HTTPException(status_code=404, detail="Participant not found")
+
+    if participant.approval_status != "Pending":
+        raise HTTPException(status_code=400, detail="Already processed")
+
+    participant.approval_status = "Approved"
+
+    await db.commit()
+
+    # =========================
+    # EMAIL ✅
+    # =========================
+    user = participant.user
+    email = decrypt_data(user.email)
+    background_tasks.add_task(
+        send_approval_email,
+        email,
+        user.full_name,
+        "Participant"
+    )
+
+
+    return {"message": "Participant approved + email sent"}
+
+
+
+@router.post("/approve/volunteer/{user_id}")
+async def approve_volunteer(
+    user_id: int,
+    background_tasks: BackgroundTasks,
+    payload: VolunteerApproveRequest,
+    db: AsyncSession = Depends(get_db),
+):
+
+    # =========================
+    # GET VOLUNTEER + USER
+    # =========================
+    result = await db.execute(
+        select(models.Volunteer)
+        .where(models.Volunteer.user_id == user_id)
+        .options(selectinload(models.Volunteer.user))
+    )
+    volunteer = result.scalars().first()
+
+    if not volunteer:
+        raise HTTPException(status_code=404, detail="Volunteer not found")
+
+    if volunteer.approval_status != "Pending":
+        raise HTTPException(status_code=400, detail="Already processed")
+
+    # =========================
+    # GET TEAM
+    # =========================
+    team_result = await db.execute(
+        select(models.Team).where(models.Team.name == payload.team_name)
+    )
+    team = team_result.scalars().first()
+
+    if not team:
+        raise HTTPException(status_code=400, detail="Invalid team")
+
+    # =========================
+    # UPDATE
+    # =========================
+    volunteer.team_id = team.id
+    volunteer.approval_status = "Approved"
+
+    await db.commit()
+
+    # =========================
+    # SEND EMAIL ✅
+    # =========================
+    user = volunteer.user
+    email = decrypt_data(user.email)
+    background_tasks.add_task(
+            send_approval_email,
+            email,
+            user.full_name,
+            "Volunteer"
+        )
+    
+
+    return {"message": "Volunteer approved + email sent"}
+
+@router.post("/reject/participant/{user_id}")
+async def reject_participant(
+    user_id: int,
+    background_tasks: BackgroundTasks,
+    db: AsyncSession = Depends(get_db),
+):
+
+    result = await db.execute(
+        select(models.Participant)
+        .where(models.Participant.user_id == user_id)
+        .options(selectinload(models.Participant.user))
+    )
+    participant = result.scalars().first()
+
+    if not participant:
+        raise HTTPException(status_code=404, detail="Participant not found")
+
+    participant.approval_status = "Rejected"
+
+    await db.commit()
+
+    # =========================
+    # EMAIL ❌
+    # =========================
+    user = participant.user
+    email = decrypt_data(user.email)
+    background_tasks.add_task(
+        send_rejection_email,
+        email,
+        user.full_name,
+        "Participant",
+        reason="Application incomplete or invalid details"
+    )
+
+
+
+    return {"message": "Participant rejected + email sent"}
+
+
+@router.post("/reject/volunteer/{user_id}")
+async def reject_volunteer(
+    user_id: int,
+    background_tasks: BackgroundTasks,
+    db: AsyncSession = Depends(get_db),
+):
+
+    result = await db.execute(
+        select(models.Volunteer)
+        .where(models.Volunteer.user_id == user_id)
+        .options(selectinload(models.Volunteer.user))
+    )
+    volunteer = result.scalars().first()
+
+    if not volunteer:
+        raise HTTPException(status_code=404, detail="Volunteer not found")
+
+    volunteer.approval_status = "Rejected"
+
+    await db.commit()
+
+    # =========================
+    # SEND EMAIL ❌
+    # =========================
+    user = volunteer.user
+    email = decrypt_data(user.email)
+
+    background_tasks.add_task(
+        send_rejection_email,
+        email,
+        user.full_name,
+        "Volunteer",
+        reason="Application did not meet current requirements"
+    )
+
+
+    return {"message": "Volunteer rejected + email sent"}
+
+
+from sqlalchemy.orm import joinedload
+
+@router.get("/participants")
+async def get_participants(db: AsyncSession = Depends(get_db)):
+
+    result = await db.execute(
+        select(models.Participant)
+        .where(models.Participant.approval_status == "Approved")
+        .options(
+            joinedload(models.Participant.user),
+            joinedload(models.Participant.pranth),
+        )
+    )
+
+    participants = result.scalars().all()
+
+    # preload visa data
+    visa_map = {}
+
+    visa_result = await db.execute(
+        select(models.VisaRequiredParticipants)
+    )
+    visas = visa_result.scalars().all()
+
+    for v in visas:
+        visa_map[v.participant_id] = v.visa_status
+
+    data = []
+
+    for p in participants:
+        data.append({
+            "name": p.user.full_name if p.user else None,
+            "badge_id": p.badge_id,
+            "profile_photo": p.photo_path,
+            "pranth": p.pranth.name if p.pranth else None,
+            "visa_status": visa_map.get(p.id),
+            "created_at": p.created_at.date() if p.created_at else None
+        })
+
+    return data
+
+
+
+
+from fastapi import Query
+from sqlalchemy import func
+
+@router.get("/team")
+async def get_team_view(
+    name: str = Query(..., description="Team name"),
+    db: AsyncSession = Depends(get_db)
+):
+
+    # =========================
+    # 🔍 GET TEAM BY NAME
+    # =========================
+    team_result = await db.execute(
+        select(models.Team).where(
+            func.lower(models.Team.name) == name.lower()
+        )
+    )
+    team = team_result.scalars().first()
+
+    if not team:
+        raise HTTPException(status_code=404, detail="Team not found")
+
+    # =========================
+    # 🧠 LOAD VOLUNTEERS
+    # =========================
+    result = await db.execute(
+        select(models.Volunteer)
+        .where(
+            models.Volunteer.team_id == team.id,
+            models.Volunteer.approval_status == "Approved"
+        )
+        .options(
+            joinedload(models.Volunteer.user),
+            joinedload(models.Volunteer.role),
+        )
+    )
+
+    volunteers = result.scalars().all()
+
+    # =========================
+    # 🧑‍💼 LEAD + MEMBERS
+    # =========================
+    lead = None
+    members = []
+
+    for v in volunteers:
+        if v.role and v.role.role_name == "Team Lead":
+            lead = {
+                "name": v.user.full_name,
+                "role": v.role.role_name,
+                "email": decrypt_data(v.user.email)
+            }
+        else:
+            members.append(v)
+
+    # =========================
+    # 📦 LOAD ASSIGNMENTS
+    # =========================
+    visa_result = await db.execute(
+        select(models.VisaRequiredParticipants)
+        .options(
+            joinedload(models.VisaRequiredParticipants.participant)
+            .joinedload(models.Participant.user),
+            joinedload(models.VisaRequiredParticipants.participant)
+            .joinedload(models.Participant.pranth),
+            joinedload(models.VisaRequiredParticipants.participant)
+            .joinedload(models.Participant.passport),
+        )
+    )
+
+    assignments = visa_result.scalars().all()
+
+    # =========================
+    # 🗂 MAP volunteer → participants
+    # =========================
+    volunteer_map = {}
+
+    for a in assignments:
+        if not a.assigned_to:
+            continue
+        volunteer_map.setdefault(a.assigned_to, []).append(a)
+
+    # =========================
+    # 🧩 BUILD MEMBERS DATA
+    # =========================
+    members_data = []
+
+    for v in members:
+        assigned_participants = volunteer_map.get(v.id, [])
+
+        participant_list = []
+
+        for a in assigned_participants:
+            p = a.participant
+
+            if p.approval_status != "Approved":
+                continue
+
+            participant_list.append({
+                "participant_id": p.id,
+                "badge_id": p.badge_id,
+                "name": p.user.full_name if p.user else None,
+                "profile_photo": p.photo_path,
+                "pranth": p.pranth.name if p.pranth else None,
+                "agency": a.agency,
+                "locality": a.locality,
+                "passport_file": p.passport.file_path if p.passport else None,
+                "visa_file": a.visa_file
+            })
+
+        members_data.append({
+            "volunteer_id": v.id,
+            "name": v.user.full_name if v.user else None,
+            "role": v.role.role_name if v.role else None,
+            "participants": participant_list
+        })
+
+    # =========================
+    # ✅ FINAL RESPONSE
+    # =========================
+    return {
+        "lead": lead,
+        "members": members_data
     }

@@ -2,7 +2,7 @@ from fastapi import APIRouter, Form, UploadFile
 from pydantic import EmailStr, TypeAdapter
 
 import models
-from email_utils import send_registration_email
+from email_utils import send_p_registration_email
 from utils.security import decrypt_data, encrypt_data, hash_for_search, hash_password
 import re
 import uuid
@@ -316,7 +316,8 @@ async def register_participant(
             visa_required=True if visaRequired == "Yes" else False,
             pranth_id=pranth.id if pranth else None,
             country_id=country.id if country else None,
-            badge_id=badge_id 
+            badge_id=badge_id,
+            approval_status="Pending"
         )
 
         db.add(participant)
@@ -361,7 +362,7 @@ async def register_participant(
         # EMAIL
         # =========================
         background_tasks.add_task(
-            send_registration_email,
+            send_p_registration_email,
             email_to=email,  # RAW email here
             full_name=fullName,
             password=raw_password
@@ -377,27 +378,23 @@ async def register_participant(
         await db.rollback()
         raise HTTPException(500, str(e))
 
+
 from sqlalchemy.orm import selectinload
 
 @router.get("/dashboard")
 async def participant_dashboard(
-    user_data: dict = Depends(get_current_user),
+    user_data: models.User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ):
-    # =========================
-    # 🔐 AUTH CHECK
-    # =========================
     if not user_data:
         raise HTTPException(status_code=401, detail="Not authenticated")
 
-    if user_data.get("role") != "participant":
+    # ✅ ROLE CHECK FIX
+    if not user_data.participant:
         raise HTTPException(status_code=403, detail="Access denied")
 
-    user_id = int(user_data.get("sub"))
+    user_id = user_data.id
 
-    # =========================
-    # 🔍 FETCH PARTICIPANT + VISA
-    # =========================
     result = await db.execute(
         select(models.User)
         .options(
@@ -408,43 +405,30 @@ async def participant_dashboard(
     )
 
     user = result.scalars().first()
-    participant = user.participant
 
-    if not participant:
+    if not user or not user.participant:
         raise HTTPException(status_code=404, detail="Participant not found")
 
-    # =========================
-    # 🛂 VISA LOGIC
-    # =========================
+    participant = user.participant
+
     if not participant.visa_required:
         visa_status = "---"
         visa_file = None
-
+    elif not participant.visa:
+        visa_status = "Pending"
+        visa_file = None
     else:
-        if not participant.visa:
-            visa_status = "Pending"
-            visa_file = None
-        else:
-            visa_status = "Approved"
-            visa_file = participant.visa.file_path
+        visa_status = "Approved"
+        visa_file = participant.visa.file_path
 
-    # =========================
-    # 📊 PROFILE COMPLETION
-    # =========================
     completion = calculate_profile_completion(user, participant)
 
-    # =========================
-    # 📤 RESPONSE
-    # =========================
     return {
         "badge_id": participant.badge_id,
         "photo_path": participant.photo_path,
-
-        "profile_completion": completion,  # 🔥 dynamic
-
+        "profile_completion": completion,
         "visa_status": visa_status,
         "visa_file": visa_file,
-
         "travel": {},
         "accommodation": {},
         "transport": {}
@@ -452,13 +436,26 @@ async def participant_dashboard(
 
 @router.get("/profile")
 async def get_profile(
-    user_data: dict = Depends(get_current_user),
+    user_data: models.User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ):
     from sqlalchemy.orm import selectinload
 
-    user_id = int(user_data.get("sub"))
+    # =========================
+    # 🔐 AUTH CHECK
+    # =========================
+    if not user_data:
+        raise HTTPException(status_code=401, detail="Not authenticated")
 
+    # ✅ ROLE CHECK (based on your schema)
+    if not user_data.participant:
+        raise HTTPException(status_code=403, detail="Access denied")
+
+    user_id = user_data.id  # ✅ FIXED
+
+    # =========================
+    # 🔍 FETCH USER + RELATIONS
+    # =========================
     result = await db.execute(
         select(models.User)
         .options(
@@ -480,10 +477,13 @@ async def get_profile(
     user = result.scalars().first()
 
     if not user or not user.participant:
-        raise HTTPException(404, "Participant not found")
+        raise HTTPException(status_code=404, detail="Participant not found")
 
     p = user.participant
 
+    # =========================
+    # 📤 RESPONSE
+    # =========================
     return {
         # --- NON EDITABLE ---
         "fullName": user.full_name,
@@ -514,7 +514,7 @@ async def get_profile(
 
 @router.post("/profile/update")
 async def update_profile(
-    user_data: dict = Depends(get_current_user),
+    user_data: models.User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 
     mobileNumber: str = Form(...),
@@ -528,11 +528,18 @@ async def update_profile(
     hasFoodPreference: str = Form(...),
     foodPreference: str = Form(None),
     medicalNotes: str = Form(None),
-
-    profilePhoto: UploadFile = File(None)
 ):
     try:
-        user_id = int(user_data.get("sub"))
+        # =========================
+        # 🔐 AUTH CHECK
+        # =========================
+        if not user_data:
+            raise HTTPException(status_code=401, detail="Not authenticated")
+
+        if not user_data.participant:
+            raise HTTPException(status_code=403, detail="Access denied")
+
+        user_id = user_data.id  # ✅ FIXED
 
         # =========================
         # 🔍 FETCH USER
@@ -546,7 +553,7 @@ async def update_profile(
         user = result.scalars().first()
 
         if not user or not user.participant:
-            raise HTTPException(404, "Participant not found")
+            raise HTTPException(status_code=404, detail="Participant not found")
 
         participant = user.participant
 
@@ -555,13 +562,13 @@ async def update_profile(
         # =========================
 
         if not re.match(r"^\d{7,15}$", mobileNumber):
-            raise HTTPException(400, "Invalid mobile number")
+            raise HTTPException(status_code=400, detail="Invalid mobile number")
 
         if not re.match(r"^\d{7,15}$", whatsappNumber):
-            raise HTTPException(400, "Invalid whatsapp number")
+            raise HTTPException(status_code=400, detail="Invalid whatsapp number")
 
         if not re.match(r"^[A-Za-z\s]+$", currentResponsibility):
-            raise HTTPException(400, "Invalid responsibility")
+            raise HTTPException(status_code=400, detail="Invalid responsibility")
 
         # =========================
         # 🔐 HASH FOR DUPLICATE CHECK
@@ -576,16 +583,16 @@ async def update_profile(
         mobile_user = existing_mobile.scalars().first()
 
         if mobile_user and mobile_user.id != user.id:
-            raise HTTPException(400, "Mobile number already exists")
+            raise HTTPException(status_code=400, detail="Mobile number already exists")
 
-        # Whatsapp duplicate
+        # WhatsApp duplicate
         existing_whatsapp = await db.execute(
             select(models.User).where(models.User.whatsapp_hash == new_whatsapp_hash)
         )
         whatsapp_user = existing_whatsapp.scalars().first()
 
         if whatsapp_user and whatsapp_user.id != user.id:
-            raise HTTPException(400, "WhatsApp number already exists")
+            raise HTTPException(status_code=400, detail="WhatsApp number already exists")
 
         # =========================
         # 🔐 UPDATE USER
@@ -622,8 +629,7 @@ async def update_profile(
 
     except Exception as e:
         await db.rollback()
-        raise HTTPException(500, str(e))
-
+        raise HTTPException(status_code=500, detail=str(e))
 
 # Assuming your files are stored in a specific directory
 UPLOAD_DIR1 = Path("uploads/visas")

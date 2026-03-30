@@ -1,6 +1,10 @@
 from sqlalchemy import Column, Integer, String, Text, Boolean, Date, ForeignKey
 from sqlalchemy.orm import relationship
 from database import Base
+from sqlalchemy import Enum
+from sqlalchemy import Column, DateTime
+from datetime import datetime
+
 
 
 # =========================
@@ -30,6 +34,9 @@ class User(Base):
 
     whatsapp_number = Column(Text)
     whatsapp_hash = Column(String, unique=True)
+    is_blacklisted = Column(Boolean, default=False)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
     # relationships
     participant = relationship("Participant", back_populates="user", uselist=False)
@@ -71,6 +78,9 @@ class Participant(Base):
     country_id = Column(Integer, ForeignKey("country.id"))
 
     badge_id = Column(String, unique=True)
+    approval_status = Column(Enum("Pending", "Approved", "Rejected", name="participant_status"), default="Pending")
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
     # relationships
     user = relationship("User", back_populates="participant")
@@ -97,7 +107,7 @@ class Volunteer(Base):
     team_id = Column(Integer, ForeignKey("team.id"))
 
     photo_path = Column(Text)
-    approval_status = Column(String(50))
+    approval_status = Column(Enum("Pending", "Approved", "Rejected", name="volunteer_status"), default="Pending")
 
     vibhag_id = Column(Integer, ForeignKey("vibhag.id"))
     bhag_id = Column(Integer, ForeignKey("bhag.id"))
@@ -107,6 +117,8 @@ class Volunteer(Base):
     badge_id = Column(String, unique=True)
 
     role_id = Column(Integer, ForeignKey("role.id"))
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
     # relationships
     user = relationship("User", back_populates="volunteer")
@@ -135,6 +147,8 @@ class PassportDetails(Base):
     place_of_issue = Column(String(100))
 
     file_path = Column(Text)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
     # relationships
     participant = relationship("Participant", back_populates="passport")
@@ -157,6 +171,8 @@ class VisaDetails(Base):
 
     file_path = Column(Text)
     remarks = Column(Text)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
     # relationships
     participant = relationship("Participant", back_populates="visa")
@@ -184,11 +200,34 @@ class Accompanying(Base):
     remarks = Column(Text)
 
     badge_id = Column(String, unique=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
     # relationships
     participant = relationship("Participant", back_populates="accompanying")
     passport = relationship("PassportDetails")
+    visa = relationship("AccompanyingVisaDetails", back_populates="accompanying", uselist=False)  # ✅ NEW
 
+
+class AccompanyingVisaDetails(Base):
+    __tablename__ = "accompanying_visa_details"
+
+    id = Column(Integer, primary_key=True, index=True)
+
+    accompanying_id = Column(Integer, ForeignKey("accompanying.id"))
+
+    visa_number = Column(String)
+    issue_date = Column(Date)
+    expiry_date = Column(Date)
+
+    file_path = Column(Text)
+    remarks = Column(Text)
+
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+    # relationship
+    accompanying = relationship("Accompanying", back_populates="visa")
 
 # =========================
 # VISA REQUIRED PARTICIPANTS
@@ -209,6 +248,8 @@ class VisaRequiredParticipants(Base):
 
     participant = relationship("Participant")
     volunteer = relationship("Volunteer")
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
 
 # =========================

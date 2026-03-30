@@ -31,8 +31,9 @@ import VisaTeam from "./Components/VisaTeam";
 import TeamsList from "./Components/TeamsList";
 import MemberParticipants from "./Components/MemberParticipants";
 import VolunteersApproval from "./Components/VolunteersApproval";
-import TeamLeadDashboard from "./Components/TeamLeadDashboard";
+// import TeamLeadDashboard from "./Components/TeamLeadDashboard";
 import TeamMemberDashboard from "./Components/TeamMemberDashboard";
+import AccompanyView from "./Components/Accompany/AccompanyView";
 
 // Layout Component
 const MainLayout = () => (
@@ -88,9 +89,10 @@ const AppContent = () => {
           <Route path="/admin/teams" element={<TeamsList />} />
           <Route path="/admin/team/visa" element={<VisaTeam />} />
           <Route path="/admin/volunteers" element={<VolunteersApproval />} />
-          <Route path="/lead/dashboard" element={<TeamLeadDashboard />} />
+          <Route path="/accompany" element={<AccompanyView />} />
+          {/* <Route path="/lead/dashboard" element={<TeamLeadDashboard />} /> */}
           <Route path="/member/dashboard" element={<TeamMemberDashboard />} />
-          <Route 
+          <Route
             path="/admin/visa/member/:id"
             element={<MemberParticipants />}
           />

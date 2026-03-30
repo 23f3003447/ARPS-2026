@@ -9,6 +9,7 @@ import {
   Download,
   ChevronRight,
   Edit3,
+  Users,
 } from "lucide-react";
 import { jsPDF } from "jspdf";
 import QRCode from "qrcode";
@@ -22,7 +23,42 @@ const ParticipantDashboard = () => {
   const [dashboardData, setDashboardData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const handleDownloadFile = async (
+    fileEndpoint,
+    fileName = "ARPS VISA.pdf",
+  ) => {
+    try {
+      const response = await fetch(
+        `${import.meta.env.VITE_BACKEND_URL}/download-visa/${fileEndpoint}`,
+        {
+          method: "GET",
+          credentials: "include",
+        },
+      );
 
+      if (!response.ok) throw new Error("File download failed");
+
+      const blob = await response.blob();
+
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+
+      // 4. Set the download attribute (filename the user sees)
+      link.setAttribute("download", fileName);
+
+      // 5. Append, click, and cleanup
+      document.body.appendChild(link);
+      link.click();
+
+      // Cleanup: remove element and revoke URL to save memory
+      link.parentNode.removeChild(link);
+      window.URL.revokeObjectURL(url);
+    } catch (err) {
+      console.error("Download Error:", err);
+      setError("Unable to download the file. Please try again later.");
+    }
+  };
   const handleDownloadBadge = async () => {
     try {
       // 1. Prepare the Data
@@ -59,7 +95,8 @@ const ParticipantDashboard = () => {
       doc.setTextColor(30, 41, 59); // Slate-800
       doc.text(participantName, pageWidth / 2, 85, { align: "center" });
 
-      doc.setFont("helvetica", "medium");
+      // Change "medium" to "normal" here 👇
+      doc.setFont("helvetica", "normal");
       doc.setFontSize(12);
       doc.setTextColor(100, 116, 139); // Slate-500
       doc.text(badgeIdText, pageWidth / 2, 95, { align: "center" });
@@ -203,135 +240,191 @@ const ParticipantDashboard = () => {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <ModuleCard
-              icon={<CheckCircle size={22} className="text-green-600" />}
-              title="Visa Status"
-              value={dashboardData.visa_status}
-              subValue={
-                dashboardData.visa_file
-                  ? "Download Available"
-                  : dashboardData.visa_status === "---"
-                    ? "Not Required"
-                    : "Documentation Pending"
-              }
-              bgColor="bg-green-50"
-              file={dashboardData.visa_file}
-            />
+            <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm hover:shadow-md transition-shadow cursor-pointer group flex flex-col justify-between h-40">
+              {/* Top Row */}
+              <div className="flex items-center gap-3">
+                <div
+                  className={`w-10 h-10 rounded-lg bg-green-50 flex items-center justify-center shrink-0`}
+                >
+                  <CheckCircle size={22} className="text-green-600" />
+                </div>
+                <h3 className="text-sm font-bold text-slate-600 uppercase tracking-wider">
+                  Visa Status
+                </h3>
+              </div>
 
-            <ModuleCard
-              icon={<Plane size={22} className="text-blue-600" />}
-              title="Travel Itinerary"
-              value={`Dep: ${dashboardData.travel?.departure || "TBD"}`}
-              subValue={`Arr: ${dashboardData.travel?.arrival || "TBD"}`}
-              bgColor="bg-blue-50"
-            />
+              {/* Bottom */}
+              <div className="mt-auto">
+                <div className="text-xl font-bold text-slate-800">
+                  {dashboardData.visa_status}
+                </div>
 
-            <ModuleCard
-              icon={<Bed size={22} className="text-indigo-600" />}
-              title="Accommodation"
-              value={
-                dashboardData.accommodation?.room
-                  ? `Room ${dashboardData.accommodation.room}`
-                  : "Not Assigned"
-              }
-              subValue={`Block ${dashboardData.accommodation?.block || "-"} Assigned`}
-              bgColor="bg-indigo-50"
-            />
+                <div className="flex items-center justify-between mt-1">
+                  <p className="text-xs text-slate-500 font-medium truncate pr-2">
+                    {dashboardData.visa_file
+                      ? "Download Available"
+                      : dashboardData.visa_status === "---"
+                        ? "Not Required"
+                        : "Documentation Pending"}
+                  </p>
 
-            <ModuleCard
-              icon={<Bus size={22} className="text-orange-600" />}
-              title="Local Transport"
-              value={
-                dashboardData.transport?.bus_no
-                  ? `Bus ${dashboardData.transport.bus_no}`
-                  : "TBD"
-              }
-              subValue={`Reporting: ${dashboardData.transport?.reporting_time || "TBD"}`}
-              bgColor="bg-orange-50"
-            />
+                  <ChevronRight
+                    size={16}
+                    className="text-slate-300 group-hover:text-blue-500 group-hover:translate-x-0.5 transition-all shrink-0"
+                  />
+                </div>
+
+                {/* 🔥 NEW: DOWNLOAD BUTTON */}
+                {dashboardData.visa_file && (
+                  <button
+                    onClick={() =>
+                      handleDownloadFile(
+                        dashboardData.visa_file,
+                        "My_Visa_Document.pdf",
+                      )
+                    }
+                    className="mt-2 text-xs text-blue-600 underline bg-transparent border-none cursor-pointer"
+                  >
+                    Download Visa
+                  </button>
+                )}
+              </div>
+            </div>
+            <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm hover:shadow-md transition-shadow cursor-pointer group flex flex-col justify-between h-40">
+              {/* Top Row */}
+              <div className="flex items-center gap-3">
+                <div
+                  className={`w-10 h-10 rounded-lg bg-blue-50 flex items-center justify-center shrink-0`}
+                >
+                  <Plane size={22} className="text-blue-600" />
+                </div>
+                <h3 className="text-sm font-bold text-slate-600 uppercase tracking-wider">
+                  Travel Itinerary
+                </h3>
+              </div>
+
+              {/* Bottom */}
+              <div className="mt-auto">
+                <div className="text-xl font-bold text-slate-800">
+                  {`Dep: ${dashboardData.travel?.departure || "TBD"}`}
+                </div>
+
+                <div className="flex items-center justify-between mt-1">
+                  <p className="text-xs text-slate-500 font-medium truncate pr-2">
+                    {`Arr: ${dashboardData.travel?.arrival || "TBD"}`}
+                  </p>
+
+                  <ChevronRight
+                    size={16}
+                    className="text-slate-300 group-hover:text-blue-500 group-hover:translate-x-0.5 transition-all shrink-0"
+                  />
+                </div>
+              </div>
+            </div>
+            <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm hover:shadow-md transition-shadow cursor-pointer group flex flex-col justify-between h-40">
+              {/* Top Row */}
+              <div className="flex items-center gap-3">
+                <div
+                  className={`w-10 h-10 rounded-lg bg-indigo-50 flex items-center justify-center shrink-0`}
+                >
+                  <Bed size={22} className="text-indigo-600" />
+                </div>
+                <h3 className="text-sm font-bold text-slate-600 uppercase tracking-wider">
+                  Accomodation
+                </h3>
+              </div>
+
+              {/* Bottom */}
+              <div className="mt-auto">
+                <div className="text-xl font-bold text-slate-800">
+                  {dashboardData.accommodation?.room
+                    ? `Room ${dashboardData.accommodation.room}`
+                    : "Not Assigned"}
+                </div>
+
+                <div className="flex items-center justify-between mt-1">
+                  <p className="text-xs text-slate-500 font-medium truncate pr-2">
+                    {`Block ${dashboardData.accommodation?.block || "-"} Assigned`}
+                  </p>
+
+                  <ChevronRight
+                    size={16}
+                    className="text-slate-300 group-hover:text-blue-500 group-hover:translate-x-0.5 transition-all shrink-0"
+                  />
+                </div>
+              </div>
+            </div>
+            <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm hover:shadow-md transition-shadow cursor-pointer group flex flex-col justify-between h-40">
+              {/* Top Row */}
+              <div className="flex items-center gap-3">
+                <div
+                  className={`w-10 h-10 rounded-lg bg-orange-50 flex items-center justify-center shrink-0`}
+                >
+                  <Bus size={22} className="text-orange-600" />
+                </div>
+                <h3 className="text-sm font-bold text-slate-600 uppercase tracking-wider">
+                  Local Transport
+                </h3>
+              </div>
+
+              {/* Bottom */}
+              <div className="mt-auto">
+                <div className="text-xl font-bold text-slate-800">
+                  {dashboardData.transport?.bus_no
+                    ? `Bus ${dashboardData.transport.bus_no}`
+                    : "TBD"}
+                </div>
+
+                <div className="flex items-center justify-between mt-1">
+                  <p className="text-xs text-slate-500 font-medium truncate pr-2">
+                    {`Reporting: ${dashboardData.transport?.reporting_time || "TBD"}`}
+                  </p>
+
+                  <ChevronRight
+                    size={16}
+                    className="text-slate-300 group-hover:text-blue-500 group-hover:translate-x-0.5 transition-all shrink-0"
+                  />
+                </div>
+              </div>
+            </div>
+            <Link
+              to="/accompany"
+              className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm hover:shadow-md transition-shadow cursor-pointer group flex flex-col justify-between h-40"
+            >
+              {/* Top Row */}
+              <div className="flex items-center gap-3">
+                <div
+                  className={`w-10 h-10 rounded-lg bg-indigo-50 flex items-center justify-center shrink-0`}
+                >
+                  <Users size={22} className="text-indigo-600" />
+                </div>
+                <h3 className="text-sm font-bold text-slate-600 uppercase tracking-wider">
+                  Accompany
+                </h3>
+              </div>
+
+              {/* Bottom */}
+              <div className="mt-auto">
+                <div className="text-xl font-bold text-slate-800">
+                  {dashboardData.accompany?.count
+                    ? `Accompanying: ${dashboardData.accompany.count}`
+                    : "0"}
+                </div>
+
+                <div className="flex items-center justify-between mt-1">
+                  <p className="text-xs text-slate-500 font-medium truncate pr-2">
+                    Accompanying Person Info
+                  </p>
+
+                  <ChevronRight
+                    size={16}
+                    className="text-slate-300 group-hover:text-blue-500 group-hover:translate-x-0.5 transition-all shrink-0"
+                  />
+                </div>
+              </div>
+            </Link>
           </div>
         </div>
-      </div>
-    </div>
-  );
-};
-
-const ModuleCard = ({ icon, title, value, subValue, bgColor, file }) => {
-  const handleDownloadFile = async (
-    fileEndpoint,
-    fileName = "ARPS VISA.pdf",
-  ) => {
-    try {
-      const response = await fetch(
-        `${import.meta.env.VITE_BACKEND_URL}/download-visa/${fileEndpoint}`,
-        {
-          method: "GET",
-          credentials: "include",
-        },
-      );
-
-      if (!response.ok) throw new Error("File download failed");
-
-      const blob = await response.blob();
-
-      const url = window.URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-
-      // 4. Set the download attribute (filename the user sees)
-      link.setAttribute("download", fileName);
-
-      // 5. Append, click, and cleanup
-      document.body.appendChild(link);
-      link.click();
-
-      // Cleanup: remove element and revoke URL to save memory
-      link.parentNode.removeChild(link);
-      window.URL.revokeObjectURL(url);
-    } catch (err) {
-      console.error("Download Error:", err);
-      setError("Unable to download the file. Please try again later.");
-    }
-  };
-
-  return (
-    <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm hover:shadow-md transition-shadow cursor-pointer group flex flex-col justify-between h-40">
-      {/* Top Row */}
-      <div className="flex items-center gap-3">
-        <div
-          className={`w-10 h-10 rounded-lg ${bgColor} flex items-center justify-center shrink-0`}
-        >
-          {icon}
-        </div>
-        <h3 className="text-sm font-bold text-slate-600 uppercase tracking-wider">
-          {title}
-        </h3>
-      </div>
-
-      {/* Bottom */}
-      <div className="mt-auto">
-        <div className="text-xl font-bold text-slate-800">{value}</div>
-
-        <div className="flex items-center justify-between mt-1">
-          <p className="text-xs text-slate-500 font-medium truncate pr-2">
-            {subValue}
-          </p>
-
-          <ChevronRight
-            size={16}
-            className="text-slate-300 group-hover:text-blue-500 group-hover:translate-x-0.5 transition-all shrink-0"
-          />
-        </div>
-
-        {/* 🔥 NEW: DOWNLOAD BUTTON */}
-        {file && (
-          <button
-            onClick={() => handleDownloadFile(file, "My_Visa_Document.pdf")}
-            className="mt-2 text-xs text-blue-600 underline bg-transparent border-none cursor-pointer"
-          >
-            Download Visa
-          </button>
-        )}
       </div>
     </div>
   );

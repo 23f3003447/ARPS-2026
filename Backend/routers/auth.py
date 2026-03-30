@@ -45,12 +45,28 @@ async def login_user(
 
         if not user:
             raise HTTPException(401, "Invalid email or password")
+
         if not verify_password(payload.password, user.password):
             raise HTTPException(401, "Invalid email or password")
+
+        # 🔴 FIRST: Block blacklisted users immediately
+        if user.is_blacklisted:
+            raise HTTPException(
+                status_code=403,
+                detail={"message": "Your account has been blocked"}
+            )
+
+        # 🟡 THEN: Check role approvals
         if user.volunteer and user.volunteer.approval_status != "Approved":
-                    raise HTTPException(
-                        status_code=403, 
-                        detail={"message": "Your account is pending admin approval"}
+            raise HTTPException(
+                status_code=403,
+                detail={"message": "Your volunteer account is pending admin approval"}
+            )
+
+        if user.participant and user.participant.approval_status != "Approved":
+            raise HTTPException(
+                status_code=403,
+                detail={"message": "Your participant account is pending admin approval"}
             )
         # =========================
         # 🔐 VERIFY PASSWORD
@@ -258,16 +274,44 @@ async def reset_password(
     
 
 @router.get("/me")
-async def get_me(user_data: dict = Depends(get_current_user)):
-    if not user_data:
-        raise HTTPException(status_code=401, detail="Not authenticated")
+async def get_me(user: models.User = Depends(get_current_user)):
 
+    # =========================
+    # 🎭 ROLE + TEAM
+    # =========================
+    if user.participant:
+        role = "participant"
+        team = None
+
+    elif user.volunteer:
+        role = user.volunteer.role.role_name
+        team = user.volunteer.team.name if user.volunteer.team else None
+
+    else:
+        role = "admin"
+        team = None
+
+    # =========================
+    # 🎨 DISPLAY ROLE
+    # =========================
+    if role == "Team Lead" and team:
+        display_role = f"{team.capitalize()} Lead"
+
+    elif role == "Team Member" and team:
+        display_role = f"{team.capitalize()} Volunteer"
+
+    else:
+        display_role = role
+
+    # =========================
+    # ✅ RESPONSE
+    # =========================
     return {
-        "userId": int(user_data.get("sub")) if user_data.get("sub") else None,
-        "name": user_data.get("name"),
-        "role": user_data.get("role"),               # raw role
-        "team": user_data.get("team"),               # raw team
-        "display_role": user_data.get("display_role")  # UI role
+        "userId": user.id,
+        "name": user.full_name,
+        "role": role,
+        "team": team,
+        "display_role": display_role,
     }
 
 from fastapi import APIRouter, Response

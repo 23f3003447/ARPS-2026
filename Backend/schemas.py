@@ -30,3 +30,9 @@ class ForgotPasswordRequest(BaseModel):
 class ResetPasswordRequest(BaseModel):
     token: str
     new_password: str
+
+    
+from pydantic import BaseModel
+
+class VolunteerApproveRequest(BaseModel):
+    team_name: str

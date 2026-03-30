@@ -32,7 +32,7 @@ conf = ConnectionConfig(
 # =========================
 # 📩 REGISTRATION EMAIL
 # =========================
-async def send_registration_email(
+async def send_p_registration_email(
     email_to: EmailStr,
     full_name: str,
     password: str
@@ -46,7 +46,12 @@ async def send_registration_email(
 
                 <p>Namaste <b>{full_name}</b>,</p>
 
-                <p>Your registration was successful.</p>
+                <p>Your registration has been <b>successfully submitted</b>.</p>
+
+                <div style="background:#fef9c3;padding:15px;border-radius:5px;margin:20px 0;">
+                    <p><b>Status:</b> ⏳ Approval Pending</p>
+                    <p>Your application is currently under review by the admin team.</p>
+                </div>
 
                 <div style="background:#f3f4f6;padding:15px;border-radius:5px;margin:20px 0;">
                     <p><b>Login Credentials:</b></p>
@@ -54,7 +59,9 @@ async def send_registration_email(
                     <p>Password: <b>{password}</b></p>
                 </div>
 
-                <p>Please keep this information safe.</p>
+                <p>You will receive another email once your application is approved or rejected.</p>
+
+                <p>Thank you for your patience 🙏</p>
 
                 <hr>
                 <p style="font-size:12px;color:gray;">ARPS System</p>
@@ -64,7 +71,7 @@ async def send_registration_email(
     """
 
     message = MessageSchema(
-        subject="ARPS Registration Successful",
+        subject="ARPS Registration Received ⏳",
         recipients=[email_to],
         body=html,
         subtype=MessageType.html
@@ -74,11 +81,9 @@ async def send_registration_email(
 
     try:
         await fm.send_message(message)
-        print(f"✅ Registration email sent to {email_to}")
+        print(f"✅ Registration (pending) email sent to {email_to}")
     except Exception as e:
         print(f"❌ Registration email failed: {e}")
-
-
 # =========================
 # 🔐 RECOVERY EMAIL
 # =========================
@@ -130,3 +135,148 @@ async def send_recovery_email(
         print(f"✅ Recovery email sent to {email_to}")
     except Exception as e:
         print(f"❌ Recovery email failed: {e}")
+
+
+async def send_v_registration_email(
+    email_to: EmailStr,
+    full_name: str
+):
+    html = f"""
+    <html>
+        <body style="font-family: Arial;">
+            <div style="max-width:600px;margin:auto;padding:20px;border:1px solid #ddd;border-radius:10px;">
+                
+                <h2 style="color:#1e3a8a;">ARPS Volunteer Registration 🎉</h2>
+
+                <p>Namaste <b>{full_name}</b>,</p>
+
+                <p>Your volunteer registration was successful.</p>
+
+                <div style="background:#fef3c7;padding:15px;border-radius:5px;margin:20px 0;">
+                    <p><b>Status:</b> ⏳ Pending Admin Approval</p>
+                </div>
+
+                <p>Our team will review your application shortly.</p>
+
+                <p>You will be notified once your account is approved.</p>
+
+                <hr>
+                <p style="font-size:12px;color:gray;">ARPS System</p>
+            </div>
+        </body>
+    </html>
+    """
+
+    message = MessageSchema(
+        subject="ARPS Volunteer Registration - Pending Approval",
+        recipients=[email_to],
+        body=html,
+        subtype=MessageType.html
+    )
+
+    fm = FastMail(conf)
+
+    try:
+        await fm.send_message(message)
+        print(f"✅ Pending approval email sent to {email_to}")
+    except Exception as e:
+        print(f"❌ Email failed: {e}")
+
+
+async def send_approval_email(
+    email_to: EmailStr,
+    full_name: str,
+    role: str = "Volunteer"
+):
+    html = f"""
+    <html>
+        <body style="font-family: Arial;">
+            <div style="max-width:600px;margin:auto;padding:20px;border:1px solid #ddd;border-radius:10px;">
+                
+                <h2 style="color:#16a34a;">🎉 Application Approved</h2>
+
+                <p>Namaste <b>{full_name}</b>,</p>
+
+                <p>Congratulations! Your {role.lower()} registration has been <b style="color:green;">approved</b>.</p>
+
+                <div style="background:#dcfce7;padding:15px;border-radius:5px;margin:20px 0;">
+                    <p><b>Status:</b> ✅ Approved</p>
+                </div>
+
+                <p>You can now log in and access the system.</p>
+
+                <p>We look forward to your contribution 🙏</p>
+
+                <hr>
+                <p style="font-size:12px;color:gray;">ARPS System</p>
+            </div>
+        </body>
+    </html>
+    """
+
+    message = MessageSchema(
+        subject="ARPS Registration Approved ✅",
+        recipients=[email_to],
+        body=html,
+        subtype=MessageType.html
+    )
+
+    fm = FastMail(conf)
+
+    try:
+        await fm.send_message(message)
+        print(f"✅ Approval email sent to {email_to}")
+    except Exception as e:
+        print(f"❌ Approval email failed: {e}")
+
+
+async def send_rejection_email(
+    email_to: EmailStr,
+    full_name: str,
+    role: str = "Volunteer",
+    reason: str = None
+):
+    reason_block = f"""
+        <div style="background:#fee2e2;padding:10px;border-radius:5px;margin-top:10px;">
+            <p><b>Reason:</b> {reason}</p>
+        </div>
+    """ if reason else ""
+
+    html = f"""
+    <html>
+        <body style="font-family: Arial;">
+            <div style="max-width:600px;margin:auto;padding:20px;border:1px solid #ddd;border-radius:10px;">
+                
+                <h2 style="color:#dc2626;">Application Update</h2>
+
+                <p>Namaste <b>{full_name}</b>,</p>
+
+                <p>Thank you for your interest in joining as a {role.lower()}.</p>
+
+                <p>We regret to inform you that your application has <b style="color:red;">not been approved</b> at this time.</p>
+
+                {reason_block}
+
+                <p>You may contact the admin for further clarification.</p>
+
+                <hr>
+                <p style="font-size:12px;color:gray;">ARPS System</p>
+            </div>
+        </body>
+    </html>
+    """
+
+    message = MessageSchema(
+        subject="ARPS Registration Update",
+        recipients=[email_to],
+        body=html,
+        subtype=MessageType.html
+    )
+
+    fm = FastMail(conf)
+
+    try:
+        await fm.send_message(message)
+        print(f"❌ Rejection email sent to {email_to}")
+    except Exception as e:
+        print(f"❌ Rejection email failed: {e}")
