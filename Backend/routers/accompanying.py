@@ -235,7 +235,9 @@ async def get_accompanying(
             "gender": p.gender,
             "badge_id": p.badge_id,
             "visa_status": visa_status,
-            "visa_file": visa_file
+            "visa_file": visa_file,
+            "photo": p.photo_path,  # stored path
+            "dob": p.dob.isoformat()
         })
 
     return response
