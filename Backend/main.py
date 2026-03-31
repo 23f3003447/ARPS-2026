@@ -6,7 +6,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from database import Base, engine
 from seed import seed_master_data
-from routers import auth, participant, volunteer, team_lead, team_member, accompanying
+from routers import auth, participant, volunteer, team_member, accompanying, visa_team_lead
 
 app = FastAPI()
 
@@ -29,7 +29,7 @@ app.include_router(auth.router)
 app.include_router(participant.router)
 app.include_router(volunteer.router)
 app.include_router(admin.router)
-app.include_router(team_lead.router)
+app.include_router(visa_team_lead.router)
 app.include_router(team_member.router)
 app.include_router(accompanying.router)
 
