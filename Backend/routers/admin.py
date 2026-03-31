@@ -172,18 +172,18 @@ async def visa_team_dashboard(db: AsyncSession = Depends(get_db)):
 async def get_member_participants(member_id: int, db: AsyncSession = Depends(get_db)):
 
     result = await db.execute(
-        select(models.VisaRequiredParticipants)
+        select(models.VisaDetails)
         .options(
-            selectinload(models.VisaRequiredParticipants.participant)
+            selectinload(models.VisaDetails.participant)
             .selectinload(models.Participant.user),
 
-            selectinload(models.VisaRequiredParticipants.participant)
+            selectinload(models.VisaDetails.participant)
             .selectinload(models.Participant.passport),
 
-            selectinload(models.VisaRequiredParticipants.participant)
+            selectinload(models.VisaDetails.participant)
             .selectinload(models.Participant.visa),
         )
-        .where(models.VisaRequiredParticipants.volunteer_id == member_id)
+        .where(models.VisaDetails.volunteer_id == member_id)
     )
 
     assignments = result.scalars().all()
@@ -735,7 +735,7 @@ async def get_participants(db: AsyncSession = Depends(get_db)):
     visa_map = {}
 
     visa_result = await db.execute(
-        select(models.VisaRequiredParticipants)
+        select(models.VisaDetails)
     )
     visas = visa_result.scalars().all()
 
@@ -818,13 +818,13 @@ async def get_team_view(
     # 📦 LOAD ASSIGNMENTS
     # =========================
     visa_result = await db.execute(
-        select(models.VisaRequiredParticipants)
+        select(models.VisaDetails)
         .options(
-            joinedload(models.VisaRequiredParticipants.participant)
+            joinedload(models.VisaDetails.participant)
             .joinedload(models.Participant.user),
-            joinedload(models.VisaRequiredParticipants.participant)
+            joinedload(models.VisaDetails.participant)
             .joinedload(models.Participant.pranth),
-            joinedload(models.VisaRequiredParticipants.participant)
+            joinedload(models.VisaDetails.participant)
             .joinedload(models.Participant.passport),
         )
     )

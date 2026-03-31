@@ -158,24 +158,24 @@ class PassportDetails(Base):
 # VISA DETAILS
 # =========================
 
-class VisaDetails(Base):
-    __tablename__ = "visa_details"
+# class VisaDetails(Base):
+#     __tablename__ = "visa_details"
 
-    id = Column(Integer, primary_key=True, index=True)
+#     id = Column(Integer, primary_key=True, index=True)
 
-    participant_id = Column(Integer, ForeignKey("participant.id"))
+#     participant_id = Column(Integer, ForeignKey("participant.id"))
 
-    visa_number = Column(String)
-    issue_date = Column(Date)
-    expiry_date = Column(Date)
+#     visa_number = Column(String)
+#     issue_date = Column(Date)
+#     expiry_date = Column(Date)
 
-    file_path = Column(Text)
-    remarks = Column(Text)
-    created_at = Column(DateTime, default=datetime.utcnow)
-    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
-    # relationships
-    participant = relationship("Participant", back_populates="visa")
+#     remarks = Column(Text)
+#     created_at = Column(DateTime, default=datetime.utcnow)
+#     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+#     # relationships
+#     participant = relationship("Participant", back_populates="visa")
 
 
 # =========================
@@ -193,7 +193,7 @@ class Accompanying(Base):
     dob = Column(Date)
     gender = Column(String(20))
 
-    passport_id = Column(Integer, ForeignKey("passport_details.id"))
+    photo_path = Column(Text)
 
     medical_notes = Column(Text)
     food_preference = Column(String(200))
@@ -205,8 +205,38 @@ class Accompanying(Base):
 
     # relationships
     participant = relationship("Participant", back_populates="accompanying")
-    passport = relationship("PassportDetails")
+    passport = relationship(
+    "AccompanyingPassportDetails",
+    back_populates="accompanying",
+    uselist=False,
+    foreign_keys="AccompanyingPassportDetails.accompanying_id"
+)
     visa = relationship("AccompanyingVisaDetails", back_populates="accompanying", uselist=False)  # ✅ NEW
+
+class AccompanyingPassportDetails(Base):
+    __tablename__ = "accompanying_passport_details"
+
+    id = Column(Integer, primary_key=True, index=True)
+
+    accompanying_id = Column(Integer, ForeignKey("accompanying.id"))
+
+    passport_number = Column(Text)
+    passport_hash = Column(String, unique=True)
+
+    date_of_issue = Column(Date)
+    date_of_expiry = Column(Date)
+    place_of_issue = Column(String(100))
+
+    file_path = Column(Text)
+
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+    accompanying = relationship(
+    "Accompanying",
+    back_populates="passport",
+    foreign_keys=[accompanying_id]
+)
 
 
 class AccompanyingVisaDetails(Base):
@@ -215,13 +245,7 @@ class AccompanyingVisaDetails(Base):
     id = Column(Integer, primary_key=True, index=True)
 
     accompanying_id = Column(Integer, ForeignKey("accompanying.id"))
-
-    visa_number = Column(String)
-    issue_date = Column(Date)
-    expiry_date = Column(Date)
-
     file_path = Column(Text)
-    remarks = Column(Text)
 
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
@@ -233,15 +257,15 @@ class AccompanyingVisaDetails(Base):
 # VISA REQUIRED PARTICIPANTS
 # =========================
 
-class VisaRequiredParticipants(Base):
-    __tablename__ = "visa_required_participants"
+class VisaDetails(Base):
+    __tablename__ = "visa_details"
 
     id = Column(Integer, primary_key=True)
     participant_id = Column(Integer, ForeignKey("participant.id"))
     assigned_to = Column(Integer, ForeignKey("volunteer.id"), nullable=True)
 
     visa_status = Column(String)
-    visa_file = Column(String)
+    file_path = Column(String)
 
     agency = Column(String)
     locality = Column(String)

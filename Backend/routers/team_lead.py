@@ -80,12 +80,12 @@ async def get_members(
 async def member_participants(member_id: int, db: AsyncSession = Depends(get_db)):
 
     result = await db.execute(
-        select(models.VisaRequiredParticipants)
+        select(models.VisaDetails)
         .options(
-            selectinload(models.VisaRequiredParticipants.participant)
+            selectinload(models.VisaDetails.participant)
             .selectinload(models.Participant.user)
         )
-        .where(models.VisaRequiredParticipants.assigned_to == member_id)
+        .where(models.VisaDetails.assigned_to == member_id)
     )
 
     records = result.scalars().all()
@@ -108,12 +108,12 @@ async def member_participants(member_id: int, db: AsyncSession = Depends(get_db)
 @router.get("/unassigned")
 async def unassigned_participants(db: AsyncSession = Depends(get_db)):
     result = await db.execute(
-        select(models.VisaRequiredParticipants)
+        select(models.VisaDetails)
         .options(
-            selectinload(models.VisaRequiredParticipants.participant)
+            selectinload(models.VisaDetails.participant)
             .selectinload(models.Participant.user)
         )
-        .where(models.VisaRequiredParticipants.assigned_to == None)
+        .where(models.VisaDetails.assigned_to == None)
     )
 
     records = result.scalars().all()
@@ -136,8 +136,8 @@ async def assign_participant(
     db: AsyncSession = Depends(get_db)
 ):
     result = await db.execute(
-        select(models.VisaRequiredParticipants)
-        .where(models.VisaRequiredParticipants.participant_id == participant_id)
+        select(models.VisaDetails)
+        .where(models.VisaDetails.participant_id == participant_id)
     )
 
     record = result.scalars().first()

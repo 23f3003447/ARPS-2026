@@ -61,15 +61,15 @@ async def my_participants(
         raise HTTPException(404, "Volunteer not found")
 
     result = await db.execute(
-        select(models.VisaRequiredParticipants)
+        select(models.VisaDetails)
         .options(
-            selectinload(models.VisaRequiredParticipants.participant)
+            selectinload(models.VisaDetails.participant)
             .selectinload(models.Participant.user),
 
-            selectinload(models.VisaRequiredParticipants.participant)
+            selectinload(models.VisaDetails.participant)
             .selectinload(models.Participant.passport)
         )
-        .where(models.VisaRequiredParticipants.assigned_to == volunteer.id)
+        .where(models.VisaDetails.assigned_to == volunteer.id)
     )
 
     records = result.scalars().all()
@@ -102,8 +102,8 @@ async def update_details(
 ):
     vrp = (
         await db.execute(
-            select(models.VisaRequiredParticipants)
-            .where(models.VisaRequiredParticipants.participant_id == participant_id)
+            select(models.VisaDetails)
+            .where(models.VisaDetails.participant_id == participant_id)
         )
     ).scalars().first()
 
@@ -137,8 +137,8 @@ async def upload_visa(
 
     vrp = (
         await db.execute(
-            select(models.VisaRequiredParticipants)
-            .where(models.VisaRequiredParticipants.participant_id == participant_id)
+            select(models.VisaDetails)
+            .where(models.VisaDetails.participant_id == participant_id)
         )
     ).scalars().first()
 

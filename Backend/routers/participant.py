@@ -328,7 +328,7 @@ async def register_participant(
         # 🔥 ADD THIS BLOCK HERE
         # =========================
         if participant.visa_required:
-            visa_entry = models.VisaRequiredParticipants(
+            visa_entry = models.VisaDetails(
                 participant_id=participant.id,
                 visa_status="Pending",
                 assigned_to=None,

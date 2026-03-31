@@ -5,14 +5,16 @@ Thumbs.db
 node_modules/
 
 # --- Backend (Python/FastAPI) ---
-backend/__pycache__/
-backend/*.py[cod]
 backend/.venv/
 backend/venv/
 backend/.env
 backend/*.db
 backend/*.sqlite3
 backend/uploads
+
+# Python cache
+__pycache__/
+*.py[cod]
 
 # --- Frontend (React/Vite/Node) ---
 frontend/node_modules/
