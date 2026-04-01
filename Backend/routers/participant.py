@@ -19,6 +19,7 @@ from utils.dependencies import get_current_user
 import re
 from fastapi.responses import FileResponse
 from pathlib import Path
+from utils.file_handler import save_file
 router = APIRouter(prefix="/participant", tags=["Participant"])
 ALLOWED_MIME_TYPES = ["image/jpeg", "image/png", "application/pdf"]
 MAX_FILE_SIZE = 5 * 1024 * 1024  # 5MB
@@ -87,36 +88,26 @@ async def validate_file(file: UploadFile):
     return content
 
 
-def generate_filename(file: UploadFile, folder: str):
-    ext = file.filename.split(".")[-1]
-    return f"{folder}/{uuid.uuid4()}.{ext}"
+import uuid
 
 
-import os, shutil, uuid
 
-UPLOAD_DIR = "uploads/passports"
-PHOTO_DIR = "uploads/photos"
+# async def save_file(file: UploadFile, folder: str):
+#     if not file:
+#         return None
 
-os.makedirs(UPLOAD_DIR, exist_ok=True)
-os.makedirs(PHOTO_DIR, exist_ok=True)
+#     ext = file.filename.split(".")[-1]
+#     filename = f"{uuid.uuid4()}.{ext}"
 
+#     file_path = os.path.join(folder, filename)
 
-async def save_file(file: UploadFile, folder: str):
-    if not file:
-        return None
+#     with open(file_path, "wb") as buffer:
+#         shutil.copyfileobj(file.file, buffer)
 
-    ext = file.filename.split(".")[-1]
-    filename = f"{uuid.uuid4()}.{ext}"
+#     # ✅ FIX PATH FOR WEB
+#     file_path = file_path.replace("\\", "/")
 
-    file_path = os.path.join(folder, filename)
-
-    with open(file_path, "wb") as buffer:
-        shutil.copyfileobj(file.file, buffer)
-
-    # ✅ FIX PATH FOR WEB
-    file_path = file_path.replace("\\", "/")
-
-    return file_path
+#     return file_path
 
 CATEGORY_CODE_MAP = {
     "Viswa Vibhag": "VV",
@@ -309,7 +300,7 @@ async def register_participant(
         participant = models.Participant(
             user_id=user.id,
             participant_category_id=category.id if category else None,
-            photo_path = await save_file(photoFile, PHOTO_DIR),
+            photo_path =await save_file(photoFile, "participant","photos"),
             dob=dob,
             gender=gender,
             current_responsibility=currentResponsibility,
@@ -348,7 +339,7 @@ async def register_participant(
                 date_of_issue=dateOfIssue,
                 date_of_expiry=dateOfExpiry,
                 place_of_issue=placeOfIssue,
-                file_path=await save_file(passportFile, UPLOAD_DIR),
+                file_path=await save_file(passportFile, "participant", "passports"),
             )
             db.add(passport)
 

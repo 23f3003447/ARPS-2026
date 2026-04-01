@@ -9,13 +9,11 @@ import models
 from sqlalchemy import select, func, or_
 from database import get_db
 from utils.dependencies import get_current_user
-from routers.participant import save_file, validate_file
+from routers.participant import  validate_file
+from utils.file_handler import save_file
 from typing import Optional
 
 router = APIRouter(prefix="/team-lead", tags=["Team Lead"])
-
-VISA_DIR = Path("uploads/visas")
-VISA_DIR.mkdir(parents=True, exist_ok=True)
 
 TEAM_MEMBER_ROLE_ID = 3   # 🔥 replace with actual
 
@@ -495,7 +493,12 @@ async def upload_visa(
         # =========================
         # SAVE FILE
         # =========================
-        file_path = await save_file(visaFile, "uploads/visas")
+        if type == "participant":
+            file_path = await save_file(visaFile, "participant", "visas")
+        elif type == "accompanying":
+            file_path = await save_file(visaFile, "accompanying", "visas")
+        else:
+            raise HTTPException(400, "Invalid type (participant/accompanying)")
 
         # =========================
         # PARTICIPANT FLOW

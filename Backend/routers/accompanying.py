@@ -9,8 +9,9 @@ import models
 from database import get_db
 from utils.dependencies import get_current_user
 from utils.security import encrypt_data, hash_for_search
-from routers.participant import validate_file, save_file
+from routers.participant import validate_file
 from fastapi.responses import FileResponse
+from utils.file_handler import save_file
 import random
 
 router = APIRouter(prefix="/accompanying", tags=["Accompanying"])
@@ -19,9 +20,9 @@ PASSPORT_DIR = "uploads/accompanying/passports"
 PHOTO_DIR = "uploads/accompanying/photos"
 VISA_DIR = "uploads/accompanying/visas"
 
-os.makedirs(PASSPORT_DIR, exist_ok=True)
-os.makedirs(PHOTO_DIR, exist_ok=True)
-os.makedirs(VISA_DIR, exist_ok=True)
+# os.makedirs(PASSPORT_DIR, exist_ok=True)
+# os.makedirs(PHOTO_DIR, exist_ok=True)
+# os.makedirs(VISA_DIR, exist_ok=True)
 
 async def generate_unique_badge_id(db: AsyncSession):
     prefix = "ARPS2026AC"
@@ -164,14 +165,14 @@ async def add_accompanying(
                 date_of_issue=dateOfIssue,
                 date_of_expiry=dateOfExpiry,
                 place_of_issue=placeOfIssue,
-                file_path=await save_file(passportFile, PASSPORT_DIR)
+                file_path=await save_file(passportFile, "accompanying", "passports"),
             )
             db.add(passport)
 
         # =========================
         # SAVE PHOTO
         # =========================
-        accompanying.photo_path = await save_file(photoFile, PHOTO_DIR)
+        accompanying.photo_path = await save_file(photoFile, "accompanying", "photos")
 
         # =========================
         # UPDATE PARTICIPANT FLAG

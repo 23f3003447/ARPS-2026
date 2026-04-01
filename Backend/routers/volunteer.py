@@ -1,16 +1,14 @@
 import re
-import os
 from fastapi import APIRouter, Depends, HTTPException, Form, File, UploadFile, BackgroundTasks
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
-from typing import Optional
-import os, shutil, uuid
+import os
 from email_utils import send_v_registration_email
 from routers.participant import validate_file
 import models
 from database import get_db
 from utils.security import encrypt_data, hash_for_search, hash_password
-# from utils.file_handler import save_file, validate_file # Assuming these utils exist
+from utils.file_handler import save_file# Assuming these utils exist
 
 router = APIRouter(prefix="/volunteer", tags=["Volunteer"])
 import random
@@ -35,24 +33,6 @@ async def generate_unique_badge_id(db: AsyncSession):
         if not exists:
             return potential_id
         
-PHOTO_DIR = "uploads/photos"
-async def save_file(file: UploadFile, folder: str):
-    if not file:
-        return None
-
-    ext = file.filename.split(".")[-1]
-    filename = f"{uuid.uuid4()}.{ext}"
-
-    file_path = os.path.join(folder, filename)
-
-    with open(file_path, "wb") as buffer:
-        shutil.copyfileobj(file.file, buffer)
-
-    # ✅ FIX PATH FOR WEB
-    file_path = file_path.replace("\\", "/")
-
-    return file_path
-
 
 @router.post("/register")
 async def register_volunteer(
@@ -144,7 +124,7 @@ async def register_volunteer(
         # =========================
         volunteer = models.Volunteer(
             user_id=new_user.id,
-            photo_path=await save_file(photo, PHOTO_DIR),
+            photo_path=await save_file(photo, "volunteer", "photos"),
             vibhag_id=vibhag_obj.id if vibhag_obj else None,
             bhag_id=bhag_obj.id if bhag_obj else None,
             yoga=yoga,

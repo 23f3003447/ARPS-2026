@@ -11,6 +11,7 @@ from database import get_db
 from utils.security import decrypt_data 
 from utils.dependencies import get_current_user
 from fastapi import UploadFile, File, Form, HTTPException, Depends
+from utils.file_handler import save_file
 
 router = APIRouter(prefix="/admin", tags=["Admin - Volunteers"])
 
@@ -278,7 +279,7 @@ async def upload_visa(
     visaFile: UploadFile = File(...),
     db: AsyncSession = Depends(get_db)
 ):
-    from routers.participant import save_file
+    
 
     # =========================
     # 🔐 VALIDATE PDF ONLY

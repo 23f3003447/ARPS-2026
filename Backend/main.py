@@ -1,3 +1,5 @@
+import os
+
 from routers import admin
 from database import engine, Base, get_db
 from fastapi.middleware.cors import CORSMiddleware
@@ -48,7 +50,15 @@ async def startup():
 
     print("🚀 Server started (seeding in background)")
 
-
+os.makedirs("uploads/participant/passports", exist_ok=True)
+os.makedirs("uploads/participant/photos", exist_ok=True)
+os.makedirs("uploads/participant/visas", exist_ok=True)
+os.makedirs("uploads/volunteer/passports", exist_ok=True)
+os.makedirs("uploads/volunteer/photos", exist_ok=True)
+os.makedirs("uploads/volunteer/visas", exist_ok=True)
+os.makedirs("uploads/accompanying/passports", exist_ok=True)
+os.makedirs("uploads/accompanying/photos", exist_ok=True)
+os.makedirs("uploads/accompanying/visas", exist_ok=True)
 @app.get("/")
 async def root():
     return {"message": "Server running 🚀"}
