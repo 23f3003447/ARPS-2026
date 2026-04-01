@@ -331,7 +331,6 @@ async def register_participant(
             visa_entry = models.VisaDetails(
                 participant_id=participant.id,
                 visa_status="Pending",
-                assigned_to=None,
                 agency=None,
                 locality=None
             )
@@ -389,7 +388,6 @@ async def participant_dashboard(
     if not user_data:
         raise HTTPException(status_code=401, detail="Not authenticated")
 
-    # ✅ ROLE CHECK FIX
     if not user_data.participant:
         raise HTTPException(status_code=403, detail="Access denied")
 
@@ -399,7 +397,11 @@ async def participant_dashboard(
         select(models.User)
         .options(
             selectinload(models.User.participant)
-            .selectinload(models.Participant.visa)
+            .selectinload(models.Participant.visa),
+
+            # ✅ ADD THIS
+            selectinload(models.User.participant)
+            .selectinload(models.Participant.accompanying)
         )
         .where(models.User.id == user_id)
     )
@@ -411,15 +413,20 @@ async def participant_dashboard(
 
     participant = user.participant
 
+    # =========================
+    # VISA LOGIC
+    # =========================
     if not participant.visa_required:
         visa_status = "---"
         visa_file = None
-    elif not participant.visa:
-        visa_status = "Pending"
-        visa_file = None
     else:
-        visa_status = "Approved"
-        visa_file = participant.visa.file_path
+        visa_status = participant.visa.visa_status if participant.visa else "Pending"
+        visa_file = participant.visa.file_path if participant.visa else None
+
+    # =========================
+    # ✅ ACCOMPANY COUNT
+    # =========================
+    accompany_count = len(participant.accompanying) if participant.accompanying else 0
 
     completion = calculate_profile_completion(user, participant)
 
@@ -431,7 +438,10 @@ async def participant_dashboard(
         "visa_file": visa_file,
         "travel": {},
         "accommodation": {},
-        "transport": {}
+        "transport": {},
+        "accompany": {
+            "count": accompany_count   # ✅ dynamic now
+        }
     }
 
 @router.get("/profile")

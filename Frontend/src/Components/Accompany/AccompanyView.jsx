@@ -44,7 +44,6 @@ const AccompanyView = () => {
 
   const [showAddForm, setShowAddForm] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [deletingId, setDeletingId] = useState(null);
 
   const [formData, setFormData] = useState(INITIAL_FORM_STATE);
   const [formErrors, setFormErrors] = useState({});
@@ -286,7 +285,7 @@ const AccompanyView = () => {
   const getDownloadUrl = (filePath) => {
     if (!filePath) return "#";
     const fileName = filePath.split("/").pop();
-    return `${import.meta.env.VITE_BACKEND_URL}/accompanying/download-visa/${fileName}`;
+    return `${import.meta.env.VITE_BACKEND_URL}/${fileName}`;
   };
 
   if (isLoading) return <AccompanySkeleton />;
@@ -351,7 +350,7 @@ const AccompanyView = () => {
           {accompanyingList.map((person) => (
             <div
               key={person.id}
-              className={`bg-white rounded-2xl border ${deletingId === person.id ? "border-red-200 opacity-50 scale-95" : "border-slate-200"} shadow-sm hover:shadow-md transition-all duration-200 flex flex-col relative group overflow-hidden`}
+              className={`bg-white rounded-2xl border border-slate-200 shadow-sm hover:shadow-md transition-all duration-200 flex flex-col relative group overflow-hidden`}
             >
               <div className="p-6 relative z-10 flex-1 flex flex-col">
                 {/* Profile Block */}
@@ -375,23 +374,6 @@ const AccompanyView = () => {
                       {person.badge_id}
                     </p>
                   </div>
-
-                  {/* Delete Button */}
-                  <button
-                    onClick={() => handleDelete(person.id)}
-                    disabled={deletingId === person.id}
-                    className="p-2 bg-slate-50 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-full transition-colors self-start"
-                    title="Remove person"
-                  >
-                    {deletingId === person.id ? (
-                      <Loader2
-                        size={16}
-                        className="animate-spin text-red-500"
-                      />
-                    ) : (
-                      <Trash2 size={16} />
-                    )}
-                  </button>
                 </div>
 
                 {/* Details Block */}

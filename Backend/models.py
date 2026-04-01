@@ -245,7 +245,10 @@ class AccompanyingVisaDetails(Base):
     id = Column(Integer, primary_key=True, index=True)
 
     accompanying_id = Column(Integer, ForeignKey("accompanying.id"))
+    visa_status = Column(String)
     file_path = Column(Text)
+    agency = Column(String)
+    locality = Column(String)
 
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
@@ -262,7 +265,7 @@ class VisaDetails(Base):
 
     id = Column(Integer, primary_key=True)
     participant_id = Column(Integer, ForeignKey("participant.id"))
-    assigned_to = Column(Integer, ForeignKey("volunteer.id"), nullable=True)
+    # assigned_to = Column(Integer, ForeignKey("volunteer.id"), nullable=True)
 
     visa_status = Column(String)
     file_path = Column(String)
@@ -271,7 +274,7 @@ class VisaDetails(Base):
     locality = Column(String)
 
     participant = relationship("Participant")
-    volunteer = relationship("Volunteer")
+    # volunteer = relationship("Volunteer")
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
@@ -288,6 +291,19 @@ class VisaParticipantAssignment(Base):
     participant = relationship("Participant")
     volunteer = relationship("Volunteer")
 
+
+class VisaAccompanyingAssignment(Base):
+    __tablename__ = "visa_accompanying_assignment"
+
+    id = Column(Integer, primary_key=True, index=True)
+
+    accompanying_id = Column(Integer, ForeignKey("accompanying.id"))
+    volunteer_id = Column(Integer, ForeignKey("volunteer.id"))
+
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+    accompanying = relationship("Accompanying")
+    volunteer = relationship("Volunteer")
 # =========================
 # MASTER TABLES
 # =========================

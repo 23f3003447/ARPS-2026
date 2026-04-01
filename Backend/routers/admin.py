@@ -14,47 +14,6 @@ from fastapi import UploadFile, File, Form, HTTPException, Depends
 
 router = APIRouter(prefix="/admin", tags=["Admin - Volunteers"])
 
-# @router.get("/pending-volunteers")
-# async def get_pending_volunteers(db: AsyncSession = Depends(get_db)):
-#     try:
-#         # 1. Query the Volunteer table for "Pending" status
-#         # We load the 'user' relationship to get their Name/Email
-#         # and 'vibhag'/'bhag' to see their organization details
-#         result = await db.execute(
-#             select(models.Volunteer)
-#             .options(
-#                 selectinload(models.Volunteer.user),
-#                 selectinload(models.Volunteer.vibhag),
-#                 selectinload(models.Volunteer.bhag)
-#             )
-#             .where(models.Volunteer.approval_status == "Pending")
-#         )
-        
-#         pending_list = result.scalars().all()
-
-#         # 2. Format the response for the Frontend
-#         # We decrypt sensitive data like Email/Mobile for the Admin to see
-#         # (Assuming you have imported your decrypt_data utility)
-        
-
-#         response_data = []
-#         for v in pending_list:
-#             response_data.append({
-#                 "volunteerId": v.id,
-#                 "fullName": v.user.full_name,
-#                 "email": decrypt_data(v.user.email),
-#                 "mobile": f"{v.user.mobile_code} {decrypt_data(v.user.mobile_number)}",
-#                 "vibhag": v.vibhag.name if v.vibhag else "N/A",
-#                 "bhag": v.bhag.name if v.bhag else "N/A",
-#                 "yoga": v.yoga,
-#                 "photoPath": v.photo_path,
-#                 "appliedAt": v.id # You can add a created_at column to your model for better sorting
-#             })
-
-#         return response_data
-
-#     except Exception as e:
-#         raise HTTPException(status_code=500, detail=f"Error fetching data: {str(e)}")
     
 @router.get("/dashboard/participants")
 async def get_participants(db: AsyncSession = Depends(get_db)):
@@ -762,14 +721,16 @@ async def get_participants(db: AsyncSession = Depends(get_db)):
 from fastapi import Query
 from sqlalchemy import func
 
+from sqlalchemy.orm import joinedload
+from sqlalchemy import select, func
+
 @router.get("/team")
 async def get_team_view(
-    name: str = Query(..., description="Team name"),
+    name: str = Query(...),
     db: AsyncSession = Depends(get_db)
 ):
-
     # =========================
-    # 🔍 GET TEAM BY NAME
+    # GET TEAM
     # =========================
     team_result = await db.execute(
         select(models.Team).where(
@@ -782,7 +743,7 @@ async def get_team_view(
         raise HTTPException(status_code=404, detail="Team not found")
 
     # =========================
-    # 🧠 LOAD VOLUNTEERS
+    # LOAD VOLUNTEERS
     # =========================
     result = await db.execute(
         select(models.Volunteer)
@@ -799,7 +760,7 @@ async def get_team_view(
     volunteers = result.scalars().all()
 
     # =========================
-    # 🧑‍💼 LEAD + MEMBERS
+    # LEAD + MEMBERS
     # =========================
     lead = None
     members = []
@@ -815,69 +776,117 @@ async def get_team_view(
             members.append(v)
 
     # =========================
-    # 📦 LOAD ASSIGNMENTS
+    # LOAD PARTICIPANT ASSIGNMENTS
     # =========================
-    visa_result = await db.execute(
-        select(models.VisaDetails)
+    p_result = await db.execute(
+        select(models.VisaParticipantAssignment)
         .options(
-            joinedload(models.VisaDetails.participant)
+            joinedload(models.VisaParticipantAssignment.participant)
             .joinedload(models.Participant.user),
-            joinedload(models.VisaDetails.participant)
+            joinedload(models.VisaParticipantAssignment.participant)
             .joinedload(models.Participant.pranth),
-            joinedload(models.VisaDetails.participant)
+            joinedload(models.VisaParticipantAssignment.participant)
             .joinedload(models.Participant.passport),
+            joinedload(models.VisaParticipantAssignment.participant)
+            .joinedload(models.Participant.visa),
         )
     )
 
-    assignments = visa_result.scalars().all()
+    p_assignments = p_result.scalars().all()
 
     # =========================
-    # 🗂 MAP volunteer → participants
+    # LOAD ACCOMPANYING ASSIGNMENTS
+    # =========================
+    a_result = await db.execute(
+        select(models.VisaAccompanyingAssignment)
+        .options(
+            joinedload(models.VisaAccompanyingAssignment.accompanying)
+            .joinedload(models.Accompanying.passport),
+            joinedload(models.VisaAccompanyingAssignment.accompanying)
+            .joinedload(models.Accompanying.visa),
+        )
+    )
+
+    a_assignments = a_result.scalars().all()
+
+    # =========================
+    # MAP volunteer → items
     # =========================
     volunteer_map = {}
 
-    for a in assignments:
-        if not a.assigned_to:
-            continue
-        volunteer_map.setdefault(a.assigned_to, []).append(a)
+    # PARTICIPANTS
+    for a in p_assignments:
+        volunteer_map.setdefault(a.volunteer_id, []).append({
+            "type": "participant",
+            "data": a
+        })
+
+    # ACCOMPANYING
+    for a in a_assignments:
+        volunteer_map.setdefault(a.volunteer_id, []).append({
+            "type": "accompanying",
+            "data": a
+        })
 
     # =========================
-    # 🧩 BUILD MEMBERS DATA
+    # BUILD RESPONSE
     # =========================
     members_data = []
 
     for v in members:
-        assigned_participants = volunteer_map.get(v.id, [])
+        assigned_items = volunteer_map.get(v.id, [])
+        items_list = []
 
-        participant_list = []
+        for item in assigned_items:
+            if item["type"] == "participant":
+                a = item["data"]
+                p = a.participant
 
-        for a in assigned_participants:
-            p = a.participant
+                if p.approval_status != "Approved":
+                    continue
 
-            if p.approval_status != "Approved":
-                continue
+                visa = p.visa
 
-            participant_list.append({
-                "participant_id": p.id,
-                "badge_id": p.badge_id,
-                "name": p.user.full_name if p.user else None,
-                "profile_photo": p.photo_path,
-                "pranth": p.pranth.name if p.pranth else None,
-                "agency": a.agency,
-                "locality": a.locality,
-                "passport_file": p.passport.file_path if p.passport else None,
-                "visa_file": a.visa_file
-            })
+                items_list.append({
+                    "type": "participant",
+                    "id": p.id,
+                    "badge_id": p.badge_id,
+                    "name": p.user.full_name if p.user else None,
+                    "profile_photo": p.photo_path,
+                    "pranth": p.pranth.name if p.pranth else None,
+                    "agency": visa.agency if visa else None,
+                    "locality": visa.locality if visa else None,
+                    "passport_file": p.passport.file_path if p.passport else None,
+                    "visa_file": visa.file_path if visa else None
+                })
+
+            else:
+                a = item["data"]
+                acc = a.accompanying
+                visa = acc.visa
+
+                items_list.append({
+                    "type": "accompanying",
+                    "id": acc.id,
+                    "badge_id": acc.badge_id,
+                    "name": acc.full_name,
+                    "profile_photo": acc.photo_path,
+                    "agency": visa.agency if visa else None,
+                    "locality": visa.locality if visa else None,
+                    "passport_file": acc.passport.file_path if acc.passport else None,
+                    "visa_file": visa.file_path if visa else None
+                })
 
         members_data.append({
             "volunteer_id": v.id,
             "name": v.user.full_name if v.user else None,
             "role": v.role.role_name if v.role else None,
-            "participants": participant_list
+            "assigned_count": len(items_list),
+            "applications": items_list
         })
 
     # =========================
-    # ✅ FINAL RESPONSE
+    # FINAL RESPONSE
     # =========================
     return {
         "lead": lead,
