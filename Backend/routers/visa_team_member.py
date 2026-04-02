@@ -3,7 +3,7 @@ from fastapi.responses import FileResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 from sqlalchemy.orm import selectinload
-from sqlalchemy import or_
+from sqlalchemy import or_, func
 from collections import defaultdict
 from pathlib import Path
 from typing import Optional
@@ -16,13 +16,15 @@ from utils.file_handler import save_file
 
 router = APIRouter(prefix="/visa-member", tags=["Visa Team Member"])
 
+from sqlalchemy import select, func
+
 @router.get("/profile")
 async def profile(
     user_data: models.User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ):
     if not user_data or not user_data.volunteer:
-        raise HTTPException(403, "Access denied")
+        raise HTTPException(status_code=403, detail="Access denied")
 
     v = user_data.volunteer
     my_id = v.id
@@ -31,15 +33,15 @@ async def profile(
     # TOTAL APPLICATIONS
     # =========================
     p_total = await db.scalar(
-        select(models.VisaParticipantAssignment.id)
+        select(func.count())
+        .select_from(models.VisaParticipantAssignment)
         .where(models.VisaParticipantAssignment.volunteer_id == my_id)
-        .count()
     ) or 0
 
     a_total = await db.scalar(
-        select(models.VisaAccompanyingAssignment.id)
+        select(func.count())
+        .select_from(models.VisaAccompanyingAssignment)
         .where(models.VisaAccompanyingAssignment.volunteer_id == my_id)
-        .count()
     ) or 0
 
     total = p_total + a_total
@@ -48,27 +50,31 @@ async def profile(
     # COMPLETED (APPROVED)
     # =========================
     completed_p = await db.scalar(
-        select(models.VisaParticipantAssignment.id)
-        .join(models.VisaDetails,
-              models.VisaDetails.participant_id ==
-              models.VisaParticipantAssignment.participant_id)
+        select(func.count())
+        .select_from(models.VisaParticipantAssignment)
+        .join(
+            models.VisaDetails,
+            models.VisaDetails.participant_id ==
+            models.VisaParticipantAssignment.participant_id
+        )
         .where(
             models.VisaParticipantAssignment.volunteer_id == my_id,
             models.VisaDetails.visa_status == "Approved"
         )
-        .count()
     ) or 0
 
     completed_a = await db.scalar(
-        select(models.VisaAccompanyingAssignment.id)
-        .join(models.AccompanyingVisaDetails,
-              models.AccompanyingVisaDetails.accompanying_id ==
-              models.VisaAccompanyingAssignment.accompanying_id)
+        select(func.count())
+        .select_from(models.VisaAccompanyingAssignment)
+        .join(
+            models.AccompanyingVisaDetails,
+            models.AccompanyingVisaDetails.accompanying_id ==
+            models.VisaAccompanyingAssignment.accompanying_id
+        )
         .where(
             models.VisaAccompanyingAssignment.volunteer_id == my_id,
             models.AccompanyingVisaDetails.visa_status == "Approved"
         )
-        .count()
     ) or 0
 
     completed = completed_p + completed_a
@@ -78,6 +84,9 @@ async def profile(
     # =========================
     pending = total - completed
 
+    # =========================
+    # RESPONSE
+    # =========================
     return {
         "full_name": user_data.full_name,
         "badge_id": v.badge_id,
@@ -92,25 +101,56 @@ async def team_overview(
     user_data: models.User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ):
+    # =========================
+    # AUTH CHECK
+    # =========================
     if not user_data or not user_data.volunteer:
-        raise HTTPException(403, "Access denied")
+        raise HTTPException(status_code=403, detail="Access denied")
 
     my_id = user_data.volunteer.id
     team_id = user_data.volunteer.team_id
 
     # =========================
-    # GET FULL TEAM (INCLUDING LEAD)
+    # GET TEAM LEAD
+    # =========================
+    lead_result = await db.execute(
+        select(models.Volunteer)
+        .join(models.Role)
+        .options(selectinload(models.Volunteer.user))
+        .where(
+            models.Volunteer.team_id == team_id,
+            models.Role.role_name == "Team Lead"
+        )
+    )
+
+    lead = lead_result.scalars().first()
+
+    lead_data = None
+    if lead:
+        lead_data = {
+            "member_id": lead.id,
+            "full_name": lead.user.full_name,
+            "badge_id": lead.badge_id,
+            "photo": lead.photo_path
+        }
+
+    # =========================
+    # GET TEAM MEMBERS ONLY
     # =========================
     members_result = await db.execute(
         select(models.Volunteer)
+        .join(models.Role)
         .options(selectinload(models.Volunteer.user))
-        .where(models.Volunteer.team_id == team_id)
+        .where(
+            models.Volunteer.team_id == team_id,
+            models.Role.role_name == "Team Member"
+        )
     )
 
     members = members_result.scalars().all()
 
     # =========================
-    # FETCH ALL ASSIGNMENTS (TEAM WIDE)
+    # FETCH PARTICIPANT ASSIGNMENTS
     # =========================
     p_assignments_result = await db.execute(
         select(models.VisaParticipantAssignment)
@@ -130,6 +170,9 @@ async def team_overview(
 
     p_assignments = p_assignments_result.scalars().all()
 
+    # =========================
+    # FETCH ACCOMPANYING ASSIGNMENTS
+    # =========================
     a_assignments_result = await db.execute(
         select(models.VisaAccompanyingAssignment)
         .join(models.Volunteer)
@@ -158,6 +201,7 @@ async def team_overview(
             "type": "participant",
             "id": p.id,
             "name": p.user.full_name,
+            "badge": p.badge_id,
             "photo": p.photo_path,
             "passport": p.passport.file_path if p.passport else None,
             "visa": p.visa.file_path if p.visa else None,
@@ -175,6 +219,7 @@ async def team_overview(
             "type": "accompanying",
             "id": acc.id,
             "name": acc.full_name,
+            "badge": acc.badge_id,
             "photo": acc.photo_path,
             "passport": acc.passport.file_path if acc.passport else None,
             "visa": acc.visa.file_path if acc.visa else None,
@@ -185,7 +230,7 @@ async def team_overview(
         })
 
     # =========================
-    # FINAL RESPONSE
+    # FINAL MEMBER RESPONSE
     # =========================
     response = []
 
@@ -202,10 +247,16 @@ async def team_overview(
             "applications": apps
         })
 
-    # 🔥 SELF AT TOP
+    # 🔥 SELF ON TOP
     response.sort(key=lambda x: not x["is_self"])
 
-    return response
+    # =========================
+    # FINAL RETURN
+    # =========================
+    return {
+        "lead": lead_data,
+        "members": response
+    }
 
 @router.post("/upload-visa")
 async def upload_visa(

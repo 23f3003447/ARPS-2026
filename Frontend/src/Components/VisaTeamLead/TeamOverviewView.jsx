@@ -339,7 +339,9 @@ const ApplicationOperationRow = ({ application, refreshData }) => {
                     : "bg-amber-50 text-amber-700 border-amber-200"
                 }`}
               >
-                {application.type === "participant" ? "Primary" : "Accomp"}
+                {application.type === "participant"
+                  ? "Participant"
+                  : "Accompanying"}
               </span>
               <div
                 className={`px-1.5 py-0.5 rounded-md border text-[10px] font-bold uppercase tracking-wider flex items-center gap-1 ${

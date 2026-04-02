@@ -4,8 +4,8 @@ import { useAuth } from "../context/AuthContext";
 // Import all specific dashboards
 import ParticipantDashboard from "./Participant/ParticipantDashboard";
 import AdminDashboard from "./Admin/AdminDashboard";
-import TeamMemberDashboard from "./TeamMemberDashboard";
 import VisaTeamLeadDashboard from "./VisaTeamLead/VisaTeamLeadDashboard";
+import VisaTeamMemberDashboard from "./VisaTeamMember/VisaTeamMemberDashboard";
 
 const Dashboard = () => {
   const { user } = useAuth();
@@ -41,7 +41,7 @@ const Dashboard = () => {
 
     // // ✅ TEAM MEMBERS
     if (role === "Team Member" && team === "Visa") {
-      return <TeamMemberDashboard />;
+      return <VisaTeamMemberDashboard />;
     }
 
     // if (role === "Team Member" && team === "travel") {

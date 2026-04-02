@@ -281,7 +281,7 @@ const ParticipantAllocation = () => {
                             }`}
                           >
                             {person.type === "participant"
-                              ? "Primary"
+                              ? "Participant"
                               : "Accompanying"}
                           </span>
                         </td>

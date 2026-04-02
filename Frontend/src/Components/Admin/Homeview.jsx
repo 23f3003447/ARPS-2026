@@ -108,7 +108,7 @@ const HomeView = () => {
 
   useEffect(() => {
     loadDashboard();
-  }, [loadDashboard]);
+  }, []);
 
   // =========================
   // SKELETON LOADER

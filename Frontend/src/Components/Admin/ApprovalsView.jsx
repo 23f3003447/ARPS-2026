@@ -343,8 +343,8 @@ const ApprovalView = () => {
                         {v.email || "No Email"}
                         {(v.bhag || v.vibhag) && (
                           <span className="ml-2 text-slate-400">
-                            | {v.vibhag ? `Vibhag: ${v.vibhag}` : ""}{" "}
-                            {v.bhag ? `Bhag: ${v.bhag}` : ""}
+                            | {v.vibhag ? `${v.vibhag}` : ""} |
+                            {v.bhag ? ` ${v.bhag}` : ""}
                           </span>
                         )}
                       </p>
