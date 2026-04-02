@@ -1,12 +1,91 @@
-from sqlalchemy.future import select
-from utils.security import encrypt_data, hash_for_search, hash_password
-from database import AsyncSessionLocal
 import models
 
+from sqlalchemy import select, func, Integer
+from sqlalchemy.future import select
+from sqlalchemy.sql import cast
+from utils.security import encrypt_data, hash_for_search, hash_password
+from database import AsyncSessionLocal
+
+async def seed_badge_counter(db):
+
+    # =========================
+    # 🔹 PARTICIPANT MAX
+    # =========================
+    result = await db.execute(
+        select(
+            func.max(
+                cast(func.right(models.Participant.badge_id, 4), Integer)
+            )
+        ).where(models.Participant.badge_id != None)
+    )
+    max_participant = result.scalar() or 0
+
+    # =========================
+    # 🔹 VOLUNTEER MAX
+    # =========================
+    result = await db.execute(
+        select(
+            func.max(
+                cast(func.right(models.Volunteer.badge_id, 4), Integer)
+            )
+        ).where(models.Volunteer.badge_id != None)
+    )
+    max_volunteer = result.scalar() or 0
+
+    # 🔥 COMBINED (IMPORTANT)
+    max_main = max(max_participant, max_volunteer)
+
+    # =========================
+    # 🔹 MAIN COUNTER
+    # =========================
+    result = await db.execute(
+        select(models.BadgeCounter)
+        .where(models.BadgeCounter.entity_type == "main")
+    )
+    counter = result.scalars().first()
+
+    if not counter:
+        counter = models.BadgeCounter(
+            entity_type="main",
+            last_number=max_main
+        )
+        db.add(counter)
+    else:
+        counter.last_number = max_main
+
+    # =========================
+    # 🔹 ACCOMPANYING MAX
+    # =========================
+    result = await db.execute(
+        select(
+            func.max(
+                cast(func.right(models.Accompanying.badge_id, 4), Integer)
+            )
+        ).where(models.Accompanying.badge_id != None)
+    )
+    max_acc = result.scalar() or 0
+
+    result = await db.execute(
+        select(models.BadgeCounter)
+        .where(models.BadgeCounter.entity_type == "accompanying")
+    )
+    acc_counter = result.scalars().first()
+
+    if not acc_counter:
+        acc_counter = models.BadgeCounter(
+            entity_type="accompanying",
+            last_number=max_acc
+        )
+        db.add(acc_counter)
+    else:
+        acc_counter.last_number = max_acc
+
+    await db.commit()
 
 async def seed_master_data():
     async with AsyncSessionLocal() as db:
         try:
+            
             # =========================
             # 1. ROLES
             # =========================
@@ -187,7 +266,7 @@ async def seed_master_data():
                     "role": "Team Lead",
                     "team": "Visa",
                     "photo_path": "uploads/volunteer/photos/visa_lead_photo.jpg",
-                    "badge_id": "ARPS2026VL0001"
+                    "badge_id": "ARPS2026VL0003"
                 }
             ]
 
@@ -234,6 +313,7 @@ async def seed_master_data():
             # COMMIT
             # =========================
             await db.commit()
+            await seed_badge_counter(db)
             print("✅ ALL master data seeded successfully")
 
         except Exception as e:

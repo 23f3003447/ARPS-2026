@@ -1,22 +1,33 @@
+import models
+
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form, Query
 from fastapi.responses import FileResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 from sqlalchemy.orm import selectinload
-from sqlalchemy import or_, func
+from sqlalchemy import  func ,select
+from utils.dependencies import get_current_user
+from utils.file_handler import save_file
 from collections import defaultdict
 from pathlib import Path
 from typing import Optional
-
-import models
 from database import get_db
-from utils.dependencies import get_current_user
 from routers.participant import validate_file
-from utils.file_handler import save_file
 
 router = APIRouter(prefix="/visa-member", tags=["Visa Team Member"])
 
-from sqlalchemy import select, func
+BASE_DIR = Path("uploads").resolve()
+
+def validate_path(path: str) -> Path:
+    file_path = Path(path).resolve()
+
+    if not str(file_path).startswith(str(BASE_DIR)):
+        raise HTTPException(403, "Access denied")
+
+    if not file_path.exists():
+        raise HTTPException(404, "Not found")
+
+    return file_path
 
 @router.get("/profile")
 async def profile(
@@ -387,20 +398,6 @@ async def update_meta(
 
     return {"message": "Updated"}
 
-BASE_DIR = Path("uploads").resolve()
-
-def validate_path(path: str) -> Path:
-    file_path = Path(path).resolve()
-
-    if not str(file_path).startswith(str(BASE_DIR)):
-        raise HTTPException(403, "Access denied")
-
-    if not file_path.exists():
-        raise HTTPException(404, "Not found")
-
-    return file_path
-
-# 🔍 PREVIEW (OPEN IN BROWSER)
 @router.get("/file/preview")
 async def preview_file(path: str = Query(...)):
     file_path = validate_path(path)
@@ -409,7 +406,6 @@ async def preview_file(path: str = Query(...)):
         file_path,
         content_disposition_type="inline"
     )
-
 
 @router.get("/file/download")
 async def download_file(path: str = Query(...)):

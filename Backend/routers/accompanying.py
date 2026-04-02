@@ -1,46 +1,24 @@
+import re
+import models
+
 from fastapi import APIRouter, Depends, Form, UploadFile, File, HTTPException
+from fastapi.responses import FileResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
-from datetime import date
-import re
-import os
-
-import models
-from database import get_db
+from sqlalchemy.orm import selectinload
 from utils.dependencies import get_current_user
 from utils.security import encrypt_data, hash_for_search
-from routers.participant import validate_file
-from fastapi.responses import FileResponse
 from utils.file_handler import save_file
-import random
+from datetime import date
+from routers.admin import generate_badge
+from database import get_db
+from routers.participant import  validate_file
 
 router = APIRouter(prefix="/accompanying", tags=["Accompanying"])
 
 PASSPORT_DIR = "uploads/accompanying/passports"
 PHOTO_DIR = "uploads/accompanying/photos"
 VISA_DIR = "uploads/accompanying/visas"
-
-# os.makedirs(PASSPORT_DIR, exist_ok=True)
-# os.makedirs(PHOTO_DIR, exist_ok=True)
-# os.makedirs(VISA_DIR, exist_ok=True)
-
-async def generate_unique_badge_id(db: AsyncSession):
-    prefix = "ARPS2026AC"
-    
-    while True:
-        # 1. Generate a random 4-digit number (0001 to 9999)
-        random_num = f"{random.randint(1, 9999):04d}"
-        potential_id = f"{prefix}{random_num}"
-        
-        # 2. Check if this Badge ID already exists in the Volunteer table
-        result = await db.execute(
-            select(models.Accompanying).where(models.Accompanying.badge_id == potential_id)
-        )
-        exists = result.scalars().first()
-        
-        # 3. If it doesn't exist, it's unique! Return it.
-        if not exists:
-            return potential_id
 
 @router.get("/meta")
 async def accompanying_meta(
@@ -136,7 +114,7 @@ async def add_accompanying(
 
             if existing_participant.scalars().first() or existing_accompanying.scalars().first():
                 raise HTTPException(status_code=400, detail="Passport already exists")
-
+        badge = await generate_badge(db,"accompanying","ARPS2026AC")
         # =========================
         # CREATE ACCOMPANYING
         # =========================
@@ -148,7 +126,7 @@ async def add_accompanying(
             medical_notes=medicalNotes,
             food_preference=foodPreference,
             remarks=remarks,
-            badge_id= await generate_unique_badge_id(db)
+            badge_id= badge
         )
 
         db.add(accompanying)
@@ -194,8 +172,6 @@ async def add_accompanying(
         await db.rollback()
         raise HTTPException(status_code=500, detail=str(e))
     
-from sqlalchemy.orm import selectinload
-
 @router.get("/list")
 async def get_accompanying(
     user_data: models.User = Depends(get_current_user),

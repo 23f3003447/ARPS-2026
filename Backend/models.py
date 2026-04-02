@@ -1,11 +1,7 @@
-from sqlalchemy import Column, Integer, String, Text, Boolean, Date, ForeignKey
+from sqlalchemy import Column, Integer, String, Text, Boolean, Date, ForeignKey, DateTime, Enum
 from sqlalchemy.orm import relationship
 from database import Base
-from sqlalchemy import Enum
-from sqlalchemy import Column, DateTime
 from datetime import datetime
-
-
 
 # =========================
 # USER
@@ -152,31 +148,6 @@ class PassportDetails(Base):
 
     # relationships
     participant = relationship("Participant", back_populates="passport")
-
-
-# =========================
-# VISA DETAILS
-# =========================
-
-# class VisaDetails(Base):
-#     __tablename__ = "visa_details"
-
-#     id = Column(Integer, primary_key=True, index=True)
-
-#     participant_id = Column(Integer, ForeignKey("participant.id"))
-
-#     visa_number = Column(String)
-#     issue_date = Column(Date)
-#     expiry_date = Column(Date)
-
-
-#     remarks = Column(Text)
-#     created_at = Column(DateTime, default=datetime.utcnow)
-#     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
-
-#     # relationships
-#     participant = relationship("Participant", back_populates="visa")
-
 
 # =========================
 # ACCOMPANYING
@@ -359,3 +330,16 @@ class Pranth(Base):
     name = Column(String(100))
 
     country_id = Column(Integer, ForeignKey("country.id"))
+
+
+class BadgeCounter(Base):
+    __tablename__ = "badge_counter"
+
+    id = Column(Integer, primary_key=True, index=True)
+
+    entity_type = Column(String(50), unique=True, nullable=False)
+    # values:
+    # "main" → participant + volunteer
+    # "accompanying" → separate
+
+    last_number = Column(Integer, default=0, nullable=False)

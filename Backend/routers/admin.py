@@ -1,357 +1,66 @@
-from ast import Dict
+import models
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
-from sqlalchemy.orm import Session, selectinload
-from email_utils import send_approval_email, send_rejection_email
-from schemas import VolunteerApproveRequest
-import models
-from database import get_db
+from sqlalchemy.orm import selectinload,joinedload
+from sqlalchemy import select, func
 from utils.security import decrypt_data 
 from utils.dependencies import get_current_user
-from fastapi import UploadFile, File, Form, HTTPException, Depends
-from utils.file_handler import save_file
+from models import User, Participant, Volunteer
+from schemas import VolunteerApproveRequest
+from database import get_db
+from email_utils import send_approval_email, send_rejection_email
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 from collections import defaultdict
 
 router = APIRouter(prefix="/admin", tags=["Admin - Volunteers"])
 
-    
-# @router.get("/dashboard/participants")
-# async def get_participants(db: AsyncSession = Depends(get_db)):
-#     result = await db.execute(
-#         select(models.Participant)
-#         .options(
-#             selectinload(models.Participant.user),
-#             selectinload(models.Participant.country),
-#             selectinload(models.Participant.pranth),
-#             selectinload(models.Participant.visa)
-#         )
-#     )
-
-#     participants = result.scalars().all()
-
-#     data = []
-
-#     for p in participants:
-#         # VISA LOGIC
-#         if not p.visa_required:
-#             visa_status = "---"
-#         elif not p.visa:
-#             visa_status = "Pending"
-#         else:
-#             visa_status = "Approved"
-
-#         data.append({
-#             "badge_id": p.badge_id,
-#             "photo": p.photo_path,
-#             "full_name": p.user.full_name,
-#             "pranth": p.pranth.name if p.pranth else None,
-#             "country": p.country.name if p.country else None,
-#             "visa_status": visa_status
-#         })
-
-#     return data
-
-# @router.get("/teams")
-# async def get_teams():
-#     return [
-#         {"name": "Visa"},
-#         {"name": "Travel"},
-#         {"name": "Accommodation"}
-#     ]
-
-# @router.get("/teams/visa")
-# async def visa_team_dashboard(db: AsyncSession = Depends(get_db)):
-#     # TEAM LEAD
-#     lead_result = await db.execute(
-#         select(models.Volunteer)
-#         .join(models.User, models.Volunteer.user_id == models.User.id)
-#         .join(models.Role, models.Volunteer.role_id == models.Role.id)
-#         .join(models.Team, models.Volunteer.team_id == models.Team.id)
-#         .options(
-#             selectinload(models.Volunteer.user),
-#             selectinload(models.Volunteer.vibhag),
-#             selectinload(models.Volunteer.bhag),
-#             selectinload(models.Volunteer.role),
-#             selectinload(models.Volunteer.team)
-#         )
-#         .where(
-#             models.Role.role_name == "Team Lead",
-#             models.Team.name == "Visa"
-#         )
-#     )
-
-#     lead = lead_result.scalars().first()
-
-#     # TEAM MEMBERS
-#     members_result = await db.execute(
-#         select(models.Volunteer)
-#         .join(models.User, models.Volunteer.user_id == models.User.id)
-#         .join(models.Role, models.Volunteer.role_id == models.Role.id)
-#         .join(models.Team, models.Volunteer.team_id == models.Team.id)
-#         .options(
-#             selectinload(models.Volunteer.user),
-#             selectinload(models.Volunteer.vibhag),
-#             selectinload(models.Volunteer.bhag),
-#             selectinload(models.Volunteer.role),
-#             selectinload(models.Volunteer.team)
-#         )
-#         .where(
-#             models.Role.role_name == "Team Member",
-#             models.Team.name == "Visa"
-#         )
-#     )
-
-#     members = members_result.scalars().all()
-
-#     return {
-#         "lead": {
-#             "badge_id": lead.badge_id,
-#             "name": lead.user.full_name,
-#             "photo": lead.photo_path,
-#             "vibhag": lead.vibhag.name if lead.vibhag else None,
-#             "bhag": lead.bhag.name if lead.bhag else None,
-#             "yoga": lead.yoga
-#         } if lead else None,
-
-#         "members": [
-#             {
-#                 "id": m.id,
-#                 "badge_id": m.badge_id,
-#                 "name": m.user.full_name,
-#                 "photo": m.photo_path,
-#                 "vibhag": m.vibhag.name if m.vibhag else None,
-#                 "bhag": m.bhag.name if m.bhag else None,
-#                 "yoga": m.yoga
-#             }
-#             for m in members
-#         ]
-#     }
-
-# @router.get("/teams/visa/member/{member_id}")
-# async def get_member_participants(member_id: int, db: AsyncSession = Depends(get_db)):
-
-#     result = await db.execute(
-#         select(models.VisaDetails)
-#         .options(
-#             selectinload(models.VisaDetails.participant)
-#             .selectinload(models.Participant.user),
-
-#             selectinload(models.VisaDetails.participant)
-#             .selectinload(models.Participant.passport),
-
-#             selectinload(models.VisaDetails.participant)
-#             .selectinload(models.Participant.visa),
-#         )
-#         .where(models.VisaDetails.volunteer_id == member_id)
-#     )
-
-#     assignments = result.scalars().all()
-
-#     data = []
-
-#     for a in assignments:
-#         p = a.participant
-
-#         data.append({
-#             "participant_id": p.id,
-#             "badge_id": p.badge_id,
-#             "name": p.user.full_name,
-#             "photo": p.photo_path,
-#             "passport_file": p.passport.file_path if p.passport else None,
-#             "visa_file": p.visa.file_path if p.visa else None
-#         })
-
-#     return data
-
-# @router.get("/pending-volunteers")
-# async def get_pending_volunteers(db: AsyncSession = Depends(get_db)):
-
-#     result = await db.execute(
-#         select(models.Volunteer)
-#         .options(
-#             selectinload(models.Volunteer.user),
-#             selectinload(models.Volunteer.vibhag),
-#             selectinload(models.Volunteer.bhag)
-#         )
-#         .where(models.Volunteer.approval_status == "Pending")
-#     )
-
-#     volunteers = result.scalars().all()
-
-#     response = []
-
-#     for v in volunteers:
-#         response.append({
-#             "volunteerId": v.id,
-#             "fullName": v.user.full_name,
-#             "email": decrypt_data(v.user.email),
-#             "mobile": f"{v.user.mobile_code or ''} {decrypt_data(v.user.mobile_number)}",
-#             "vibhag": v.vibhag.name if v.vibhag else None,
-#             "bhag": v.bhag.name if v.bhag else None,
-#             "yoga": v.yoga,
-#             "photo": v.photo_path
-#         })
-
-#     return response
-
-# @router.post("/approve-volunteer")
-# async def approve_volunteer(
-#     volunteer_id: int = Form(...),
-#     team_name: str = Form(...),
-#     db: AsyncSession = Depends(get_db)
-# ):
-
-#     # 🔹 GET VOLUNTEER
-#     result = await db.execute(
-#         select(models.Volunteer).where(models.Volunteer.id == volunteer_id)
-#     )
-#     volunteer = result.scalars().first()
-
-#     if not volunteer:
-#         raise HTTPException(404, "Volunteer not found")
-
-#     # 🔹 GET TEAM
-#     team_result = await db.execute(
-#         select(models.Team).where(models.Team.name == team_name)
-#     )
-#     team = team_result.scalars().first()
-
-#     if not team:
-#         raise HTTPException(404, "Team not found")
-
-#     # 🔹 GET TEAM MEMBER ROLE
-#     role_result = await db.execute(
-#         select(models.Role).where(models.Role.role_name == "Team Member")
-#     )
-#     role = role_result.scalars().first()
-
-#     if not role:
-#         raise HTTPException(404, "Role not found")
-
-#     # 🔥 UPDATE
-#     volunteer.approval_status = "Approved"
-#     volunteer.team_id = team.id
-#     volunteer.role_id = role.id   # ⭐ CRITICAL FIX
-
-#     await db.commit()
-
-#     return {"message": "Volunteer approved and assigned"}
-
-# import mimetypes
-
-# @router.get("/download-passport/{filename}")
-# async def download_passport(filename: str):
-#     file_path = Path("uploads/passports") / filename
-
-#     if not file_path.exists():
-#         raise HTTPException(404, "Passport file not found")
-
-#     media_type, _ = mimetypes.guess_type(file_path)
-
-#     return FileResponse(
-#         path=file_path,
-#         filename=f"Passport_{filename}",
-#         media_type=media_type or "application/octet-stream"
-#     )
-
-# from fastapi.responses import FileResponse
-# from pathlib import Path
-
-# @router.get("/download-photo/{filename}")
-# async def download_profile_photo(filename: str):
-#     file_path = Path("uploads/photos") / filename
-
-#     if not file_path.exists():
-#         raise HTTPException(404, "Photo not found")
-
-#     media_type, _ = mimetypes.guess_type(file_path)
-
-#     return FileResponse(
-#         path=file_path,
-#         filename=f"Profile_{filename}",
-#         media_type=media_type or "image/jpeg"
-#     )
-
-# @router.post("/upload-visa")
-# async def upload_visa(
-#     participant_id: int = Form(...),
-#     visaFile: UploadFile = File(...),
-#     db: AsyncSession = Depends(get_db)
-# ):
-    
-
-#     # =========================
-#     # 🔐 VALIDATE PDF ONLY
-#     # =========================
-#     if visaFile.content_type != "application/pdf":
-#         raise HTTPException(400, "Only PDF files are allowed for visa")
-
-#     # =========================
-#     # 💾 SAVE FILE
-#     # =========================
-#     file_path = await save_file(visaFile, "uploads/visas")
-
-#     # =========================
-#     # 🔍 GET PARTICIPANT
-#     # =========================
-#     result = await db.execute(
-#         select(models.Participant).where(models.Participant.id == participant_id)
-#     )
-
-#     participant = result.scalars().first()
-
-#     if not participant:
-#         raise HTTPException(404, "Participant not found")
-
-#     # =========================
-#     # 🔁 UPDATE / CREATE VISA
-#     # =========================
-#     existing = await db.execute(
-#         select(models.VisaDetails)
-#         .where(models.VisaDetails.participant_id == participant_id)
-#     )
-
-#     visa = existing.scalars().first()
-
-#     if visa:
-#         visa.file_path = file_path
-#     else:
-#         visa = models.VisaDetails(
-#             participant_id=participant_id,
-#             file_path=file_path
-#         )
-#         db.add(visa)
-
-#     await db.commit()
-
-#     return {"message": "Visa uploaded successfully"}
-
-# @router.get("/download-visa/{filename}")
-# async def download_visa(filename: str):
-#     file_path = Path("uploads/visas") / filename
-
-#     if not file_path.exists():
-#         raise HTTPException(404, "Visa file not found")
-
-#     return FileResponse(
-#         path=file_path,
-#         filename=f"Visa_{filename}",
-#         media_type="application/pdf"
-#     )
-
-
-
-from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import select, func
-from sqlalchemy.ext.asyncio import AsyncSession
-
-from database import get_db
-from models import User, Participant, Volunteer
-from utils.dependencies import get_current_user
-
-
+async def generate_badge(db, entity_type: str, prefix: str):
+    """
+    entity_type:
+        - "main" → participant + volunteer
+        - "accompanying" → separate
+
+    prefix:
+        - participant → ARPS2026VV / BH / PR / AR
+        - volunteer → ARPS2026VT
+        - accompanying → ARPS2026AC
+    """
+
+    # =========================
+    # 🔒 LOCK COUNTER ROW
+    # =========================
+    result = await db.execute(
+        select(models.BadgeCounter)
+        .where(models.BadgeCounter.entity_type == entity_type)
+        .with_for_update()
+    )
+
+    counter = result.scalars().first()
+
+    # =========================
+    # 🆕 FIRST TIME ENTRY
+    # =========================
+    if not counter:
+        counter = models.BadgeCounter(
+            entity_type=entity_type,
+            last_number=0
+        )
+        db.add(counter)
+        await db.flush()
+
+    # =========================
+    # 🔢 INCREMENT
+    # =========================
+    counter.last_number += 1
+    new_number = counter.last_number
+
+    # =========================
+    # 🪪 FORMAT BADGE
+    # =========================
+    badge_id = f"{prefix}{new_number:04d}"
+
+    return badge_id
 
 def is_admin(user: User):
     v = user.volunteer
@@ -360,7 +69,6 @@ def is_admin(user: User):
         v.team_id is None and
         v.role.role_name == "Admin"
     )
-
 
 @router.get("/dashboard")
 async def get_admin_dashboard(
@@ -425,18 +133,6 @@ async def get_admin_dashboard(
         "pending_volunteers": pending_volunteers,
     }
 
-
-
-from fastapi import APIRouter, Depends
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
-from sqlalchemy.orm import selectinload
-
-from database import get_db
-import models
-
-
-
 @router.get("/pending-approvals")
 async def get_pending_approvals(db: AsyncSession = Depends(get_db)):
 
@@ -498,7 +194,6 @@ async def get_pending_approvals(db: AsyncSession = Depends(get_db)):
         "volunteers": volunteer_data,
     }
 
-
 @router.post("/approve/participant/{user_id}")
 async def approve_participant(
     user_id: int,
@@ -509,23 +204,44 @@ async def approve_participant(
     result = await db.execute(
         select(models.Participant)
         .where(models.Participant.user_id == user_id)
-        .options(selectinload(models.Participant.user))
+        .options(selectinload(models.Participant.user),
+                 selectinload(models.Participant.category))
     )
     participant = result.scalars().first()
 
     if not participant:
-        raise HTTPException(status_code=404, detail="Participant not found")
+        raise HTTPException(404, "Participant not found")
 
     if participant.approval_status != "Pending":
-        raise HTTPException(status_code=400, detail="Already processed")
+        raise HTTPException(400, "Already processed")
 
+    # =========================
+    # 🔥 GENERATE BADGE HERE
+    # =========================
+    category_name = participant.category.name
+
+    CATEGORY_CODE_MAP = {
+        "Viswa Vibhag": "VV",
+        "Bharat": "BH",
+        "Pranth": "PR",
+        "Arab Region": "AR"
+    }
+
+    code = CATEGORY_CODE_MAP.get(category_name)
+
+    if not code:
+        raise HTTPException(400, "Invalid category")
+
+    prefix = f"ARPS2026{code}"
+
+    badge = await generate_badge(db,"main",prefix)
+
+    participant.badge_id = badge
     participant.approval_status = "Approved"
 
     await db.commit()
 
-    # =========================
-    # EMAIL ✅
-    # =========================
+    # EMAIL
     user = participant.user
     email = decrypt_data(user.email)
     background_tasks.add_task(
@@ -535,10 +251,7 @@ async def approve_participant(
         "Participant"
     )
 
-
-    return {"message": "Participant approved + email sent"}
-
-
+    return {"message": "Participant approved + badge generated"}
 
 @router.post("/approve/volunteer/{user_id}")
 async def approve_volunteer(
@@ -548,9 +261,6 @@ async def approve_volunteer(
     db: AsyncSession = Depends(get_db),
 ):
 
-    # =========================
-    # GET VOLUNTEER + USER
-    # =========================
     result = await db.execute(
         select(models.Volunteer)
         .where(models.Volunteer.user_id == user_id)
@@ -559,44 +269,45 @@ async def approve_volunteer(
     volunteer = result.scalars().first()
 
     if not volunteer:
-        raise HTTPException(status_code=404, detail="Volunteer not found")
+        raise HTTPException(404, "Volunteer not found")
 
     if volunteer.approval_status != "Pending":
-        raise HTTPException(status_code=400, detail="Already processed")
+        raise HTTPException(400, "Already processed")
 
-    # =========================
-    # GET TEAM
-    # =========================
+    # TEAM
     team_result = await db.execute(
         select(models.Team).where(models.Team.name == payload.team_name)
     )
     team = team_result.scalars().first()
 
     if not team:
-        raise HTTPException(status_code=400, detail="Invalid team")
+        raise HTTPException(400, "Invalid team")
 
     # =========================
-    # UPDATE
+    # 🔥 GENERATE BADGE HERE
     # =========================
+    prefix = "ARPS2026VT"
+
+    badge = await generate_badge(db,"main",prefix)
+
+    volunteer.badge_id = badge
     volunteer.team_id = team.id
     volunteer.approval_status = "Approved"
 
     await db.commit()
 
-    # =========================
-    # SEND EMAIL ✅
-    # =========================
+    # EMAIL
     user = volunteer.user
     email = decrypt_data(user.email)
-    background_tasks.add_task(
-            send_approval_email,
-            email,
-            user.full_name,
-            "Volunteer"
-        )
-    
 
-    return {"message": "Volunteer approved + email sent"}
+    background_tasks.add_task(
+        send_approval_email,
+        email,
+        user.full_name,
+        "Volunteer"
+    )
+
+    return {"message": "Volunteer approved + badge generated"}
 
 @router.post("/reject/participant/{user_id}")
 async def reject_participant(
@@ -636,7 +347,6 @@ async def reject_participant(
 
     return {"message": "Participant rejected + email sent"}
 
-
 @router.post("/reject/volunteer/{user_id}")
 async def reject_volunteer(
     user_id: int,
@@ -674,9 +384,6 @@ async def reject_volunteer(
 
 
     return {"message": "Volunteer rejected + email sent"}
-
-
-from sqlalchemy.orm import joinedload
 
 @router.get("/participants")
 async def get_participants(db: AsyncSession = Depends(get_db)):
@@ -716,15 +423,6 @@ async def get_participants(db: AsyncSession = Depends(get_db)):
         })
 
     return data
-
-
-
-
-from fastapi import Query
-from sqlalchemy import func
-
-from sqlalchemy.orm import joinedload
-from sqlalchemy import select, func
 
 @router.get("/team-overview")
 async def admin_team_overview(

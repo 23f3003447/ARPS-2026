@@ -1,12 +1,13 @@
-from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form
+import models
+
+from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form, Query
 from fastapi.responses import FileResponse
 from collections import defaultdict
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 from sqlalchemy.orm import selectinload
-from pathlib import Path
-import models
 from sqlalchemy import select, func, or_
+from pathlib import Path
 from database import get_db
 from utils.dependencies import get_current_user
 from routers.participant import  validate_file
@@ -15,8 +16,21 @@ from typing import Optional
 
 router = APIRouter(prefix="/team-lead", tags=["Team Lead"])
 
-TEAM_MEMBER_ROLE_ID = 3   # 🔥 replace with actual
+TEAM_MEMBER_ROLE_ID = 3 
+BASE_DIR = Path("uploads").resolve()
 
+def validate_path(path: str) -> Path:
+    """Ensure file is inside uploads directory"""
+    file_path = Path(path).resolve()
+
+    # 🔒 Prevent path traversal
+    if not str(file_path).startswith(str(BASE_DIR)):
+        raise HTTPException(status_code=403, detail="Access denied")
+
+    if not file_path.exists() or not file_path.is_file():
+        raise HTTPException(status_code=404, detail="File not found")
+
+    return file_path
 
 @router.get("/profile")
 async def team_lead_profile(
@@ -135,10 +149,6 @@ async def team_lead_profile(
     ) or 0
 
     pending_visas = pending_participants + pending_accompanying
-
-    # =========================
-    # RESPONSE
-    # =========================
     return {
         "badge_id": v.badge_id,
         "photo": v.photo_path,
@@ -590,7 +600,6 @@ async def upload_visa(
         await db.rollback()
         raise HTTPException(500, str(e))
 
-
 @router.post("/update-visa-meta")
 async def update_visa_meta(
     type: str = Form(...),  # "participant" OR "accompanying"
@@ -711,30 +720,6 @@ async def download_visa(filename: str):
 
     return FileResponse(file_path)
 
-
-from fastapi import APIRouter, HTTPException, Query
-from fastapi.responses import FileResponse
-from pathlib import Path
-
-
-BASE_DIR = Path("uploads").resolve()
-
-
-def validate_path(path: str) -> Path:
-    """Ensure file is inside uploads directory"""
-    file_path = Path(path).resolve()
-
-    # 🔒 Prevent path traversal
-    if not str(file_path).startswith(str(BASE_DIR)):
-        raise HTTPException(status_code=403, detail="Access denied")
-
-    if not file_path.exists() or not file_path.is_file():
-        raise HTTPException(status_code=404, detail="File not found")
-
-    return file_path
-
-
-# 🔍 PREVIEW (OPEN IN BROWSER)
 @router.get("/file/preview")
 async def preview_file(path: str = Query(...)):
     file_path = validate_path(path)
@@ -744,8 +729,6 @@ async def preview_file(path: str = Query(...)):
         content_disposition_type="inline"
     )
 
-
-# ⬇️ DOWNLOAD (FORCE DOWNLOAD)
 @router.get("/file/download")
 async def download_file(path: str = Query(...)):
     file_path = validate_path(path)

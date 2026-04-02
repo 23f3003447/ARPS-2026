@@ -1,18 +1,16 @@
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Response
+import models
+
 from utils.dependencies import get_current_user
-from utils.jwt import create_access_token
+from utils.jwt import create_reset_token, verify_token
+from utils.security import decrypt_data, hash_for_search, hash_password, verify_password
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 from email_utils import send_recovery_email
-from utils.jwt import create_reset_token, verify_token
-import models
-from utils.security import decrypt_data, encrypt_data, hash_for_search, hash_password, verify_password
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Response
 from schemas import ForgotPasswordRequest, LoginRequest, LoginResponse, ResetPasswordRequest
 from database import get_db
-from sqlalchemy.orm import selectinload
 from pydantic import EmailStr, TypeAdapter
-from fastapi import HTTPException
-from fastapi import APIRouter, Depends
 
 router = APIRouter(prefix="/auth", tags=["Auth"])
 
@@ -144,7 +142,6 @@ async def login_user(
     except Exception as e:
         raise HTTPException(500, str(e))
 
-
 @router.post("/forgot-password")
 async def forgot_password(
     payload: ForgotPasswordRequest,
@@ -204,8 +201,6 @@ async def forgot_password(
         print("Email queue error:", e)
 
     return {"message": "If the email exists, a reset link has been sent"}
-
-
 
 @router.post("/reset-password")
 async def reset_password(
@@ -272,7 +267,6 @@ async def reset_password(
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
     
-
 @router.get("/me")
 async def get_me(user: models.User = Depends(get_current_user)):
 
@@ -314,10 +308,6 @@ async def get_me(user: models.User = Depends(get_current_user)):
         "display_role": display_role,
     }
 
-from fastapi import APIRouter, Response
-
-
-
 @router.post("/logout")
 async def logout_user(response: Response):
     # remove cookie
@@ -328,5 +318,3 @@ async def logout_user(response: Response):
     return {
         "message": "Logged out successfully"
     }
-
-

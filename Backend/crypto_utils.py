@@ -1,5 +1,6 @@
 import os
 import hashlib
+
 from cryptography.fernet import Fernet
 from dotenv import load_dotenv
 

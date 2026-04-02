@@ -1,28 +1,27 @@
-from fastapi import APIRouter, Form, UploadFile
-from pydantic import EmailStr, TypeAdapter
-
 import models
-from email_utils import send_p_registration_email
-from utils.security import decrypt_data, encrypt_data, hash_for_search, hash_password
-import re
-import uuid
 import magic
-from datetime import datetime
-from fastapi import HTTPException,File, Depends
-from sqlalchemy.ext.asyncio import AsyncSession
-from database import get_db
 import random
-from fastapi import HTTPException, BackgroundTasks
-from sqlalchemy.future import select
-from datetime import date
-from utils.dependencies import get_current_user
 import re
+
+from fastapi import APIRouter, Form, UploadFile, HTTPException, File, Depends, BackgroundTasks
 from fastapi.responses import FileResponse
-from pathlib import Path
+from utils.security import decrypt_data, encrypt_data, hash_for_search, hash_password
+from utils.dependencies import get_current_user
 from utils.file_handler import save_file
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.future import select
+from sqlalchemy.orm import selectinload
+from pydantic import EmailStr, TypeAdapter
+from email_utils import send_p_registration_email
+from database import get_db
+from datetime import date
+from pathlib import Path
+
 router = APIRouter(prefix="/participant", tags=["Participant"])
+
+UPLOAD_DIR1 = Path("uploads/visas")
 ALLOWED_MIME_TYPES = ["image/jpeg", "image/png", "application/pdf"]
-MAX_FILE_SIZE = 5 * 1024 * 1024  # 5MB
+MAX_FILE_SIZE = 2 * 1024 * 1024
 
 def calculate_profile_completion(user, participant):
     total_fields = 17
@@ -87,35 +86,12 @@ async def validate_file(file: UploadFile):
     await file.seek(0)
     return content
 
-
-import uuid
-
-
-
-# async def save_file(file: UploadFile, folder: str):
-#     if not file:
-#         return None
-
-#     ext = file.filename.split(".")[-1]
-#     filename = f"{uuid.uuid4()}.{ext}"
-
-#     file_path = os.path.join(folder, filename)
-
-#     with open(file_path, "wb") as buffer:
-#         shutil.copyfileobj(file.file, buffer)
-
-#     # ✅ FIX PATH FOR WEB
-#     file_path = file_path.replace("\\", "/")
-
-#     return file_path
-
 CATEGORY_CODE_MAP = {
     "Viswa Vibhag": "VV",
     "Bharat": "BH",
     "Pranth": "PR",
     "Arab Region": "AR"
 }
-
 
 async def generate_badge(db, category_name: str):
     code = CATEGORY_CODE_MAP.get(category_name)
@@ -132,7 +108,6 @@ async def generate_badge(db, category_name: str):
 
         if not result.scalars().first():
             return badge
-
 
 @router.post("/register")
 async def register_participant(
@@ -292,7 +267,7 @@ async def register_participant(
         country = (await db.execute(
             select(models.Country).where(models.Country.name == selectedCountry)
         )).scalars().first()
-        badge_id = await generate_badge(db, participantCategory)
+        
 
         # =========================
         # PARTICIPANT
@@ -307,7 +282,6 @@ async def register_participant(
             visa_required=True if visaRequired == "Yes" else False,
             pranth_id=pranth.id if pranth else None,
             country_id=country.id if country else None,
-            badge_id=badge_id,
             approval_status="Pending"
         )
 
@@ -367,9 +341,6 @@ async def register_participant(
     except Exception as e:
         await db.rollback()
         raise HTTPException(500, str(e))
-
-
-from sqlalchemy.orm import selectinload
 
 @router.get("/dashboard")
 async def participant_dashboard(
@@ -631,9 +602,6 @@ async def update_profile(
     except Exception as e:
         await db.rollback()
         raise HTTPException(status_code=500, detail=str(e))
-
-# Assuming your files are stored in a specific directory
-UPLOAD_DIR1 = Path("uploads/visas")
 
 @router.get("/download-visa/{filename}")
 async def download_visa(filename: str):

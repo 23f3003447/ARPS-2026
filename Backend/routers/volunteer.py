@@ -1,19 +1,17 @@
 import re
-from fastapi import APIRouter, Depends, HTTPException, Form, File, UploadFile, BackgroundTasks
+import models
+import random
+
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
-import os
-from email_utils import send_v_registration_email
-from routers.participant import validate_file
-import models
-from database import get_db
 from utils.security import encrypt_data, hash_for_search, hash_password
-from utils.file_handler import save_file# Assuming these utils exist
+from utils.file_handler import save_file
+from email_utils import send_v_registration_email
+from fastapi import APIRouter, Depends, HTTPException, Form, File, UploadFile, BackgroundTasks
+from routers.participant import validate_file
+from database import get_db
 
 router = APIRouter(prefix="/volunteer", tags=["Volunteer"])
-import random
-from sqlalchemy.future import select
-import models
 
 async def generate_unique_badge_id(db: AsyncSession):
     prefix = "ARPS2026VT"
@@ -32,7 +30,6 @@ async def generate_unique_badge_id(db: AsyncSession):
         # 3. If it doesn't exist, it's unique! Return it.
         if not exists:
             return potential_id
-        
 
 @router.post("/register")
 async def register_volunteer(
@@ -118,7 +115,6 @@ async def register_volunteer(
         role_obj = (await db.execute(
             select(models.Role).where(models.Role.role_name == "Team Member")
         )).scalars().first()
-        unique_badge = await generate_unique_badge_id(db)
         # =========================
         # 🤝 5. CREATE VOLUNTEER
         # =========================
@@ -130,7 +126,6 @@ async def register_volunteer(
             yoga=yoga,
             approval_status="Pending", # Default status
             role_id=role_obj.id if role_obj else None,
-            badge_id=unique_badge
         )
         db.add(volunteer)
 
@@ -153,3 +148,4 @@ async def register_volunteer(
     except Exception as e:
         await db.rollback()
         raise HTTPException(500, f"Internal Server Error: {str(e)}")
+  

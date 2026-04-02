@@ -1,10 +1,9 @@
-import magic  # OR 'import filetype' if you chose that lib
+import magic  
+
 from fastapi import UploadFile, HTTPException
 
-# 2MB Limit in Bytes
 MAX_FILE_SIZE = 2 * 1024 * 1024 
 
-# Allowed MIME types
 ALLOWED_MIME_TYPES = [
     "application/pdf", 
     "image/jpeg", 

@@ -1,14 +1,12 @@
-import os
-from routers import admin
-from database import engine, Base, get_db
-from fastapi.middleware.cors import CORSMiddleware
 import asyncio
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from database import Base, engine
+from fastapi.staticfiles import StaticFiles
+from database import engine, Base
 from seed import seed_master_data
-from routers import auth, participant, volunteer, accompanying, visa_team_lead, visa_team_member
 from utils.setup_uploads import setup_uploads
+from routers import auth, participant, volunteer, accompanying, visa_team_lead, visa_team_member, admin
 
 app = FastAPI()
 
@@ -54,8 +52,6 @@ async def startup():
 async def root():
     return {"message": "Server running 🚀"}
 
-
-from fastapi.staticfiles import StaticFiles
 setup_uploads()
 
 app.mount("/uploads", StaticFiles(directory="uploads"), name="uploads")

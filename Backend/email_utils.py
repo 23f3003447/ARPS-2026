@@ -1,5 +1,3 @@
-# email_utils.py
-
 import os
 from fastapi_mail import FastMail, MessageSchema, ConnectionConfig, MessageType
 from dotenv import load_dotenv
@@ -7,10 +5,6 @@ from pydantic import EmailStr
 
 load_dotenv()
 
-# =========================
-# 📧 EMAIL CONFIG (PORT 465)
-# =========================
-# Configuration Wrapper
 def str_to_bool(value):
     return str(value).lower() in ["true", "1", "yes"]
 
@@ -28,10 +22,6 @@ conf = ConnectionConfig(
     VALIDATE_CERTS=False
 )
 
-
-# =========================
-# 📩 REGISTRATION EMAIL
-# =========================
 async def send_p_registration_email(
     email_to: EmailStr,
     full_name: str,
@@ -84,9 +74,7 @@ async def send_p_registration_email(
         print(f"✅ Registration (pending) email sent to {email_to}")
     except Exception as e:
         print(f"❌ Registration email failed: {e}")
-# =========================
-# 🔐 RECOVERY EMAIL
-# =========================
+
 async def send_recovery_email(
     email_to: EmailStr,
     full_name: str,
@@ -136,7 +124,6 @@ async def send_recovery_email(
     except Exception as e:
         print(f"❌ Recovery email failed: {e}")
 
-
 async def send_v_registration_email(
     email_to: EmailStr,
     full_name: str
@@ -181,7 +168,6 @@ async def send_v_registration_email(
         print(f"✅ Pending approval email sent to {email_to}")
     except Exception as e:
         print(f"❌ Email failed: {e}")
-
 
 async def send_approval_email(
     email_to: EmailStr,
@@ -228,7 +214,6 @@ async def send_approval_email(
         print(f"✅ Approval email sent to {email_to}")
     except Exception as e:
         print(f"❌ Approval email failed: {e}")
-
 
 async def send_rejection_email(
     email_to: EmailStr,
