@@ -1,156 +1,205 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import {
-  ArrowLeft,
   Users,
+  AlertCircle,
+  Loader2,
+  User as UserIcon,
   ChevronDown,
   ChevronUp,
   Download,
-  Upload,
-  User,
-  ShieldCheck,
-  MapPin,
   Building,
-  Loader2,
-  AlertCircle,
+  MapPin,
+  CheckCircle,
+  Clock,
+  Eye,
+  ShieldCheck,
 } from "lucide-react";
-import VisaSkeleton from "./VisaSkeleton";
 
-const VisaModule = ({ moduleInfo, goBack }) => {
-  const [teamData, setTeamData] = useState(null);
-  const [isLoading, setIsLoading] = useState(false);
+// =========================
+// MAIN COMPONENT
+// =========================
+const VisaModule = () => {
+  const [teamData, setTeamData] = useState({ lead: null, members: [] });
+  const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
 
+  const fetchData = useCallback(async () => {
+    setIsLoading(true);
+    setError(null);
+
+    try {
+      const params = new URLSearchParams({ name: "Visa" });
+
+      const res = await fetch(
+        `${import.meta.env.VITE_BACKEND_URL}/admin/team-overview?${params}`,
+        { credentials: "include" }
+      );
+
+      if (!res.ok) throw new Error("Failed to load team");
+
+      const data = await res.json();
+      setTeamData(data);
+    } catch (err) {
+      console.error(err);
+      setError("Failed to load team data");
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
-    const fetchTeamData = async () => {
-      setIsLoading(true);
-      setError(null);
-      try {
-        const params = new URLSearchParams({ name: moduleInfo.id });
-        const res = await fetch(
-          `${import.meta.env.VITE_BACKEND_URL}/admin/team?${params.toString()}`,
-          {
-            credentials: "include",
-          },
-        );
+    fetchData();
+  }, [fetchData]);
 
-        if (!res.ok) throw new Error(`Failed to load ${moduleInfo.name} data`);
-
-        const data = await res.json();
-        setTeamData(data);
-      } catch (err) {
-        setError(err.message);
-      } finally {
-        setIsLoading(false);
-      }
-    };
-
-    fetchTeamData();
-  }, [moduleInfo.id, moduleInfo.name]);
   if (isLoading) {
-    return <VisaSkeleton />;
+    return (
+      <div className="animate-fadeIn p-6 sm:p-10 flex flex-col items-center justify-center min-h-[50vh] text-slate-500">
+        <Loader2 size={40} className="animate-spin mb-4 text-blue-500" />
+        <p className="font-medium text-sm sm:text-base">Loading team data...</p>
+      </div>
+    );
   }
+
+  if (error) {
+    return (
+      <div className="bg-red-50 text-red-600 p-4 rounded-xl flex items-center gap-3 m-4 sm:m-10 border border-red-100 shadow-sm">
+        <AlertCircle size={20} className="shrink-0" />
+        <p className="font-medium text-sm sm:text-base">{error}</p>
+      </div>
+    );
+  }
+
   return (
-    <div className="animate-fadeIn font-sans">
-      <div className="mb-8 flex items-center gap-4">
-        <button
-          onClick={goBack}
-          className="p-2 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 text-slate-600 transition-colors"
-        >
-          <ArrowLeft size={20} />
-        </button>
-        <div>
-          <h2 className="text-2xl font-bold text-slate-900">
-            {moduleInfo.name}
-          </h2>
-          <p className="text-slate-500 mt-1">Hierarchy and assignments</p>
-        </div>
+    <div className="animate-fadeIn pb-12 font-sans max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 mt-6 sm:mt-10">
+      
+      <div className="mb-6 sm:mb-10 px-1 sm:px-0">
+        <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight flex items-center gap-2 sm:gap-3">
+          <Users className="text-blue-600 shrink-0" size={28} />
+          Team Visa Administration
+        </h2>
+        <p className="text-slate-500 mt-1 sm:mt-2 text-sm sm:text-lg">
+          Monitor team leads, volunteers, and participant visa application statuses.
+        </p>
       </div>
 
-      {error && (
-        <div className="bg-red-50 text-red-600 p-4 rounded-lg flex items-center gap-3">
-          <AlertCircle size={20} />
-          <p className="font-medium">{error}</p>
+      {/* =========================
+          TEAM LEAD BLOCK
+      ========================= */}
+      {teamData.lead && (
+        <div className="mb-8 bg-white rounded-xl sm:rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+          <div className="p-4 sm:p-6 flex items-center gap-4 sm:gap-5 bg-gradient-to-r from-blue-50/50 to-transparent border-l-4 border-blue-600">
+            <div className="w-14 h-14 sm:w-16 sm:h-16 bg-white border border-slate-200 text-blue-600 rounded-full flex items-center justify-center shrink-0 shadow-sm overflow-hidden">
+              {teamData.lead.photo ? (
+                <img
+                  src={`${import.meta.env.VITE_BACKEND_URL}/team-lead/file/preview?path=${encodeURIComponent(teamData.lead.photo)}`}
+                  alt={teamData.lead.name}
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                <ShieldCheck size={28} className="sm:w-8 sm:h-8" />
+              )}
+            </div>
+            
+            <div className="min-w-0 flex-1">
+              <p className="text-[10px] sm:text-xs text-blue-600 font-bold uppercase tracking-wider mb-0.5">
+                Team Lead
+              </p>
+              <h3 className="font-bold text-slate-900 text-lg sm:text-xl truncate">
+                {teamData.lead.name}
+              </h3>
+              <div className="flex items-center gap-2 mt-1">
+                <span className="text-xs font-mono bg-white border border-slate-200 px-2 py-0.5 rounded text-slate-500">
+                  {teamData.lead.badge_id || "No ID"}
+                </span>
+              </div>
+            </div>
+          </div>
         </div>
       )}
 
-      {teamData && !isLoading && !error && (
-        <>
-          {teamData.lead && (
-            <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6 mb-8 flex items-center gap-5 border-l-4 border-l-blue-600">
-              <div className="w-16 h-16 bg-blue-50 text-blue-600 rounded-full flex items-center justify-center shrink-0">
-                <ShieldCheck size={32} />
-              </div>
-              <div>
-                <p className="text-xs font-bold text-blue-600 uppercase tracking-wider mb-1">
-                  Team Lead
-                </p>
-                <h3 className="text-xl font-bold text-slate-900">
-                  {teamData.lead.name}
-                </h3>
-                <p className="text-sm text-slate-500">{teamData.lead.email}</p>
-              </div>
-            </div>
-          )}
+      {/* =========================
+          MEMBERS LIST
+      ========================= */}
+      <div>
+        <h3 className="text-lg sm:text-xl font-bold text-slate-800 flex items-center gap-2 mb-4 sm:mb-6 px-1 sm:px-0">
+          <Users size={20} className="text-slate-400" /> 
+          Team Members ({teamData.members.length})
+        </h3>
 
-          <h3 className="text-lg font-bold text-slate-900 mb-4 flex items-center gap-2">
-            <Users size={20} className="text-slate-500" />
-            Team Members ({teamData.members?.length || 0})
-          </h3>
-
-          <div className="space-y-4">
-            {teamData.members?.map((member) => (
-              <VisaMemberAccordion key={member.volunteer_id} member={member} />
+        {teamData.members.length > 0 ? (
+          <div className="space-y-4 sm:space-y-6">
+            {teamData.members.map((member) => (
+              <VolunteerAccordion key={member.volunteer_id || member.id} volunteer={member} />
             ))}
-            {teamData.members?.length === 0 && (
-              <p className="text-slate-500 bg-white p-6 rounded-xl border border-slate-200 text-center">
-                No volunteers assigned to this team yet.
-              </p>
-            )}
           </div>
-        </>
-      )}
+        ) : (
+          <div className="bg-slate-50 border-2 border-dashed border-slate-200 rounded-2xl p-8 sm:p-16 text-center">
+            <div className="w-16 h-16 sm:w-20 sm:h-20 bg-white rounded-full flex items-center justify-center mx-auto shadow-sm border border-slate-100 mb-4 sm:mb-5">
+              <Users size={32} className="text-slate-400" />
+            </div>
+            <h3 className="text-lg sm:text-xl font-bold text-slate-800">
+              No Team Members
+            </h3>
+            <p className="text-slate-500 mt-2 text-sm sm:text-base max-w-md mx-auto">
+              There are currently no volunteers assigned to this team.
+            </p>
+          </div>
+        )}
+      </div>
     </div>
   );
 };
 
-// --- SUB-COMPONENTS SCOPED ONLY TO VISA ---
-
-const VisaMemberAccordion = ({ member }) => {
+// =========================
+// VOLUNTEER ACCORDION
+// =========================
+const VolunteerAccordion = ({ volunteer }) => {
   const [isExpanded, setIsExpanded] = useState(false);
 
   return (
-    <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+    <div className="bg-white rounded-xl sm:rounded-2xl shadow-sm border border-slate-200 overflow-hidden transition-all duration-200">
       <button
         onClick={() => setIsExpanded(!isExpanded)}
-        className="w-full p-4 sm:p-5 flex items-center justify-between bg-slate-50/50 hover:bg-slate-50 transition-colors"
+        className="w-full p-4 sm:p-5 flex items-center justify-between bg-slate-50/50 hover:bg-slate-50 transition-colors text-left"
       >
-        <div className="flex items-center gap-4">
-          <div className="w-10 h-10 bg-slate-200 text-slate-600 rounded-full flex items-center justify-center shrink-0">
-            <User size={20} />
+        <div className="flex items-center gap-3 sm:gap-4 min-w-0 flex-1">
+          <div className="w-10 h-10 sm:w-12 sm:h-12 bg-white border border-slate-200 text-slate-400 rounded-full flex items-center justify-center shrink-0 shadow-sm overflow-hidden">
+            {volunteer.photo ? (
+              <img
+                src={`${import.meta.env.VITE_BACKEND_URL}/team-lead/file/preview?path=${encodeURIComponent(volunteer.photo)}`}
+                alt={volunteer.name}
+                className="w-full h-full object-cover"
+              />
+            ) : (
+              <UserIcon size={20} className="sm:w-6 sm:h-6" />
+            )}
           </div>
-          <div className="text-left">
-            <h4 className="font-bold text-slate-900">{member.name}</h4>
-            <p className="text-xs text-slate-500">
-              {member.role} • {member.participants?.length || 0} Participants
-              Assigned
-            </p>
+          <div className="min-w-0 flex-1 pr-2">
+            <h4 className="font-bold text-slate-900 text-base sm:text-lg truncate">
+              {volunteer.name}
+            </h4>
+            <div className="flex items-center flex-wrap gap-1.5 sm:gap-2 mt-0.5">
+              <span className="text-[10px] sm:text-xs font-semibold text-slate-500 whitespace-nowrap">
+                {volunteer.assigned_count} Applications
+              </span>
+            </div>
           </div>
         </div>
-        <div className="text-slate-400">
-          {isExpanded ? <ChevronUp size={20} /> : <ChevronDown size={20} />}
+        <div className="text-slate-400 bg-white p-1.5 sm:p-2 rounded-full shadow-sm border border-slate-100 shrink-0">
+          {isExpanded ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
         </div>
       </button>
 
       {isExpanded && (
-        <div className="p-4 sm:p-6 border-t border-slate-200 bg-white">
-          {!member.participants || member.participants.length === 0 ? (
-            <p className="text-sm text-slate-500 text-center py-4">
-              No participants assigned to this volunteer yet.
+        <div className="p-3 sm:p-6 border-t border-slate-200 bg-slate-50/30">
+          {!volunteer.applications || volunteer.applications.length === 0 ? (
+            <p className="text-sm text-slate-500 text-center py-6">
+              No applications allocated to this volunteer yet.
             </p>
           ) : (
-            <div className="space-y-6">
-              {member.participants.map((p) => (
-                <VisaParticipantCard key={p.participant_id} participant={p} />
+            <div className="flex flex-col gap-3 sm:gap-4">
+              {volunteer.applications.map((app) => (
+                <ApplicationRow key={`${app.type}-${app.id}`} app={app} />
               ))}
             </div>
           )}
@@ -160,190 +209,126 @@ const VisaMemberAccordion = ({ member }) => {
   );
 };
 
-const VisaParticipantCard = ({ participant }) => {
-  const [agency, setAgency] = useState(participant.agency || "");
-  const [locality, setLocality] = useState(participant.locality || "");
-  const [visaFileUrl, setVisaFileUrl] = useState(participant.visa_file);
-  const [isUploading, setIsUploading] = useState(false);
-  const [isSavingDetails, setIsSavingDetails] = useState(false);
-
-  const isAgencyLocked = Boolean(participant.agency);
-  const isLocalityLocked = Boolean(participant.locality);
-  const hasVisa = Boolean(visaFileUrl);
-
-  const handleBlurSave = async () => {
-    if (
-      (agency === (participant.agency || "") &&
-        locality === (participant.locality || "")) ||
-      (isAgencyLocked && isLocalityLocked)
-    )
-      return;
-
-    setIsSavingDetails(true);
-    try {
-      const res = await fetch(
-        `${import.meta.env.VITE_BACKEND_URL}/admin/participant/${participant.participant_id}/details`,
-        {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          credentials: "include",
-          body: JSON.stringify({ agency, locality }),
-        },
-      );
-      if (!res.ok) throw new Error("Failed to save details");
-    } catch (err) {
-      console.error(err);
-      alert("Failed to save Agency/Locality. Please try again.");
-    } finally {
-      setIsSavingDetails(false);
-    }
-  };
-
-  const handleVisaUpload = async (e) => {
-    const file = e.target.files[0];
-    if (!file) return;
-
-    const formData = new FormData();
-    formData.append("file", file);
-
-    setIsUploading(true);
-    try {
-      const res = await fetch(
-        `${import.meta.env.VITE_BACKEND_URL}/admin/participant/${participant.participant_id}/upload-visa`,
-        {
-          method: "POST",
-          body: formData,
-          credentials: "include",
-        },
-      );
-
-      if (!res.ok) throw new Error("Upload failed");
-
-      const data = await res.json();
-      setVisaFileUrl(data.file_path);
-    } catch (err) {
-      console.error(err);
-      alert("Failed to upload visa file. Please try again.");
-    } finally {
-      setIsUploading(false);
-    }
-  };
+// =========================
+// APPLICATION ROW (READ ONLY)
+// =========================
+const ApplicationRow = ({ app }) => {
+  const isApproved = app.visa_status === "Approved";
 
   return (
-    <div className="border border-slate-100 rounded-lg p-4 bg-slate-50/30 flex flex-col xl:flex-row gap-6">
-      <div className="flex items-center gap-4 xl:w-1/3 shrink-0">
-        <div className="w-14 h-14 bg-slate-200 rounded-full flex items-center justify-center shrink-0 overflow-hidden">
-          {participant.profile_photo ? (
-            <img
-              src={`${import.meta.env.VITE_BACKEND_URL}/${participant.profile_photo}`}
-              alt={participant.name}
-              className="w-full h-full object-cover"
-            />
-          ) : (
-            <User size={24} className="text-slate-400" />
+    <div className="bg-white border border-slate-200 rounded-xl shadow-sm flex flex-col relative overflow-hidden transition-all hover:shadow-md">
+      <div className="flex flex-col xl:flex-row items-start xl:items-center gap-3 sm:gap-4 p-3 sm:p-4">
+        
+        {/* 1. Identity Column */}
+        <div className="flex items-center gap-3 w-full xl:w-[25%] shrink-0 min-w-0">
+          <div className="w-10 h-10 sm:w-12 sm:h-12 bg-slate-100 rounded-full flex items-center justify-center shrink-0 overflow-hidden border border-slate-200">
+            {app.photo ? (
+              <img
+                src={`${import.meta.env.VITE_BACKEND_URL}/team-lead/file/preview?path=${encodeURIComponent(app.photo)}`}
+                alt={app.name}
+                className="w-full h-full object-cover"
+              />
+            ) : (
+              <UserIcon size={20} className="text-slate-400 sm:w-6 sm:h-6" />
+            )}
+          </div>
+          <div className="flex flex-col min-w-0 flex-1">
+            <h5 className="font-bold text-slate-900 text-sm truncate pr-2">
+              {app.name}
+            </h5>
+            <div className="flex items-center flex-wrap gap-1.5 sm:gap-2 mt-0.5">
+              <span className="text-[10px] font-mono bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded border border-slate-200">
+                {app.badge || "No Badge"}
+              </span>
+              <span
+                className={`px-1.5 py-0.5 rounded border text-[9px] font-bold uppercase tracking-wider ${
+                  app.type === "participant"
+                    ? "bg-indigo-50 text-indigo-700 border-indigo-200"
+                    : "bg-amber-50 text-amber-700 border-amber-200"
+                }`}
+              >
+                {app.type === "participant" ? "Participant" : "Accompany"}
+              </span>
+              <div
+                className={`px-1.5 py-0.5 rounded-md border text-[10px] font-bold uppercase tracking-wider flex items-center gap-1 ${
+                  isApproved
+                    ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                    : "bg-orange-50 text-orange-700 border-orange-200"
+                }`}
+              >
+                {isApproved ? <CheckCircle size={10} /> : <Clock size={10} />}
+                <span className="truncate max-w-[60px] sm:max-w-none">
+                  {app.visa_status || "Pending"}
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* 2. Metadata Column (Read-Only) */}
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 w-full xl:flex-1 bg-slate-50/50 p-2.5 sm:p-3 rounded-lg border border-slate-100 min-w-0">
+          <div className="flex items-center gap-2 w-full sm:flex-1 min-w-0 text-sm text-slate-600">
+            <Building size={14} className="text-slate-400 shrink-0" />
+            <span className="truncate font-medium">
+              {app.agency ? app.agency : <span className="text-slate-400 italic">No Agency Provided</span>}
+            </span>
+          </div>
+          
+          <div className="hidden sm:block w-px h-6 bg-slate-200"></div>
+
+          <div className="flex items-center gap-2 w-full sm:flex-1 min-w-0 text-sm text-slate-600">
+            <MapPin size={14} className="text-slate-400 shrink-0" />
+            <span className="truncate">
+              {app.locality ? app.locality : <span className="text-slate-400 italic">No Locality Provided</span>}
+            </span>
+          </div>
+        </div>
+
+        {/* 3. Action Buttons Column */}
+        <div className="grid grid-cols-2 sm:flex sm:flex-wrap xl:flex-nowrap items-center xl:justify-end gap-2 w-full xl:w-auto shrink-0 pt-3 mt-1 xl:pt-0 xl:mt-0 border-t border-slate-100 xl:border-none">
+          <FileActionSplitButton filePath={app.photo} label="Photo" />
+          <FileActionSplitButton filePath={app.passport} label="Passport" />
+          {app.visa && (
+            <FileActionSplitButton filePath={app.visa} label="Visa" />
           )}
         </div>
-        <div>
-          <h5 className="font-bold text-slate-900">{participant.name}</h5>
-          <div className="flex items-center gap-2 mt-1">
-            <span className="text-xs font-mono bg-slate-200 text-slate-700 px-2 py-0.5 rounded">
-              {participant.badge_id}
-            </span>
-            <span className="text-xs text-slate-500 flex items-center gap-1">
-              <MapPin size={12} /> {participant.pranth}
-            </span>
-          </div>
-        </div>
       </div>
+    </div>
+  );
+};
 
-      <div className="flex flex-col sm:flex-row gap-4 xl:w-1/3 relative">
-        {isSavingDetails && (
-          <div className="absolute -top-4 right-0 text-[10px] text-blue-500 flex items-center gap-1">
-            <Loader2 size={10} className="animate-spin" /> Saving...
-          </div>
-        )}
-        <div className="flex-1">
-          <label className="text-xs font-semibold text-slate-500 mb-1 flex items-center gap-1">
-            <Building size={12} /> Agency
-          </label>
-          <input
-            type="text"
-            value={agency}
-            onChange={(e) => setAgency(e.target.value)}
-            onBlur={handleBlurSave}
-            disabled={isAgencyLocked || isSavingDetails}
-            className={`w-full text-sm rounded-md border p-2 outline-none transition-colors ${isAgencyLocked ? "bg-slate-100 border-slate-200 text-slate-500 cursor-not-allowed" : "bg-white border-slate-300 focus:border-blue-500 focus:ring-1"}`}
-          />
-        </div>
-        <div className="flex-1">
-          <label className="text-xs font-semibold text-slate-500 mb-1 flex items-center gap-1">
-            <MapPin size={12} /> Locality
-          </label>
-          <input
-            type="text"
-            value={locality}
-            onChange={(e) => setLocality(e.target.value)}
-            onBlur={handleBlurSave}
-            disabled={isLocalityLocked || isSavingDetails}
-            className={`w-full text-sm rounded-md border p-2 outline-none transition-colors ${isLocalityLocked ? "bg-slate-100 border-slate-200 text-slate-500 cursor-not-allowed" : "bg-white border-slate-300 focus:border-blue-500 focus:ring-1"}`}
-          />
-        </div>
+// =========================
+// SPLIT BUTTON (Same styling as TeamOverviewView)
+// =========================
+const FileActionSplitButton = ({ filePath, label }) => {
+  if (!filePath) {
+    return (
+      <div className="flex items-center justify-center bg-slate-50 border border-slate-100 text-slate-400 rounded-md px-3 h-[36px] text-xs font-bold cursor-not-allowed w-full sm:w-auto shrink-0">
+        {label} Missing
       </div>
+    );
+  }
 
-      <div className="flex flex-wrap items-end gap-2 xl:w-1/3 xl:justify-end">
-        <a
-          href={
-            participant.profile_photo
-              ? `${import.meta.env.VITE_BACKEND_URL}/${participant.profile_photo}`
-              : "#"
-          }
-          target="_blank"
-          rel="noopener noreferrer"
-          className={`text-xs font-medium border py-2 px-3 rounded-md transition-colors flex items-center gap-1.5 shadow-sm ${participant.profile_photo ? "bg-white border-slate-200 hover:bg-slate-50 text-slate-700" : "bg-slate-50 border-slate-100 text-slate-400 cursor-not-allowed pointer-events-none"}`}
-        >
-          <Download size={14} /> Profile
-        </a>
-        <a
-          href={
-            participant.passport_file
-              ? `${import.meta.env.VITE_BACKEND_URL}/${participant.passport_file}`
-              : "#"
-          }
-          target="_blank"
-          rel="noopener noreferrer"
-          className={`text-xs font-medium border py-2 px-3 rounded-md transition-colors flex items-center gap-1.5 shadow-sm ${participant.passport_file ? "bg-white border-slate-200 hover:bg-slate-50 text-slate-700" : "bg-slate-50 border-slate-100 text-slate-400 cursor-not-allowed pointer-events-none"}`}
-        >
-          <Download size={14} /> Passport
-        </a>
+  const previewUrl = `${import.meta.env.VITE_BACKEND_URL}/team-lead/file/preview?path=${encodeURIComponent(filePath)}`;
+  const downloadUrl = `${import.meta.env.VITE_BACKEND_URL}/team-lead/file/download?path=${encodeURIComponent(filePath)}`;
 
-        {isUploading ? (
-          <button
-            disabled
-            className="text-xs font-medium bg-blue-50 text-blue-400 border border-blue-100 py-2 px-3 rounded-md flex items-center gap-1.5 cursor-wait shadow-sm"
-          >
-            <Loader2 size={14} className="animate-spin" /> Uploading...
-          </button>
-        ) : hasVisa ? (
-          <a
-            href={`${import.meta.env.VITE_BACKEND_URL}/${visaFileUrl}`}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-xs font-medium bg-emerald-50 border border-emerald-100 hover:bg-emerald-100 text-emerald-700 py-2 px-3 rounded-md transition-colors flex items-center gap-1.5 shadow-sm"
-          >
-            <Download size={14} /> Download Visa
-          </a>
-        ) : (
-          <label className="text-xs font-medium bg-blue-50 border border-blue-100 hover:bg-blue-100 text-blue-700 py-2 px-3 rounded-md transition-colors flex items-center gap-1.5 cursor-pointer shadow-sm">
-            <Upload size={14} /> Upload Visa
-            <input
-              type="file"
-              className="hidden"
-              accept=".pdf,.jpg,.jpeg,.png"
-              onChange={handleVisaUpload}
-            />
-          </label>
-        )}
-      </div>
+  return (
+    <div className="flex rounded-md shadow-sm border border-slate-200 h-[36px] w-full sm:w-auto shrink-0">
+      <a
+        href={previewUrl}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="flex-1 flex items-center justify-center gap-1.5 px-3 bg-white hover:bg-slate-50 text-slate-700 rounded-l-md border-r border-slate-200 transition-colors min-w-0"
+      >
+        <Eye size={14} className="shrink-0" />
+        <span className="text-xs font-bold truncate">{label}</span>
+      </a>
+      <a
+        href={downloadUrl}
+        className="flex items-center justify-center px-3 bg-slate-50 hover:bg-slate-100 text-blue-600 rounded-r-md transition-colors shrink-0"
+      >
+        <Download size={14} />
+      </a>
     </div>
   );
 };

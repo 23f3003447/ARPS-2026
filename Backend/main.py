@@ -1,5 +1,4 @@
 import os
-
 from routers import admin
 from database import engine, Base, get_db
 from fastapi.middleware.cors import CORSMiddleware
@@ -8,7 +7,8 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from database import Base, engine
 from seed import seed_master_data
-from routers import auth, participant, volunteer, team_member, accompanying, visa_team_lead
+from routers import auth, participant, volunteer, accompanying, visa_team_lead, visa_team_member
+from utils.setup_uploads import setup_uploads
 
 app = FastAPI()
 
@@ -32,7 +32,7 @@ app.include_router(participant.router)
 app.include_router(volunteer.router)
 app.include_router(admin.router)
 app.include_router(visa_team_lead.router)
-app.include_router(team_member.router)
+app.include_router(visa_team_member.router)
 app.include_router(accompanying.router)
 
 
@@ -50,19 +50,12 @@ async def startup():
 
     print("🚀 Server started (seeding in background)")
 
-os.makedirs("uploads/participant/passports", exist_ok=True)
-os.makedirs("uploads/participant/photos", exist_ok=True)
-os.makedirs("uploads/participant/visas", exist_ok=True)
-os.makedirs("uploads/volunteer/passports", exist_ok=True)
-os.makedirs("uploads/volunteer/photos", exist_ok=True)
-os.makedirs("uploads/volunteer/visas", exist_ok=True)
-os.makedirs("uploads/accompanying/passports", exist_ok=True)
-os.makedirs("uploads/accompanying/photos", exist_ok=True)
-os.makedirs("uploads/accompanying/visas", exist_ok=True)
 @app.get("/")
 async def root():
     return {"message": "Server running 🚀"}
 
 
 from fastapi.staticfiles import StaticFiles
+setup_uploads()
+
 app.mount("/uploads", StaticFiles(directory="uploads"), name="uploads")

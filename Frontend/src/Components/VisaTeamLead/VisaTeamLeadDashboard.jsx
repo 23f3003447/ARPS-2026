@@ -62,7 +62,7 @@ export default function VisaTeamLeadDashboard() {
 function Sidebar({ activeView, setActiveView, isOpen, setIsOpen }) {
   const navItems = [
     { id: "Home", label: "Home Dashboard" },
-    { id: "Allocation", label: "Participant Allocation" },
+    { id: "Allocation", label: "People Allocation" },
     { id: "Overview", label: "Overview" },
     // { id: "teams", label: "Teams" },
   ];

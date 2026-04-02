@@ -1,0 +1,371 @@
+from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form, Query
+from fastapi.responses import FileResponse
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.future import select
+from sqlalchemy.orm import selectinload
+from sqlalchemy import or_
+from collections import defaultdict
+from pathlib import Path
+from typing import Optional
+
+import models
+from database import get_db
+from utils.dependencies import get_current_user
+from routers.participant import validate_file
+from utils.file_handler import save_file
+
+router = APIRouter(prefix="/visa-member", tags=["Visa Team Member"])
+
+@router.get("/profile")
+async def profile(
+    user_data: models.User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db)
+):
+    if not user_data or not user_data.volunteer:
+        raise HTTPException(403, "Access denied")
+
+    v = user_data.volunteer
+    my_id = v.id
+
+    # =========================
+    # TOTAL APPLICATIONS
+    # =========================
+    p_total = await db.scalar(
+        select(models.VisaParticipantAssignment.id)
+        .where(models.VisaParticipantAssignment.volunteer_id == my_id)
+        .count()
+    ) or 0
+
+    a_total = await db.scalar(
+        select(models.VisaAccompanyingAssignment.id)
+        .where(models.VisaAccompanyingAssignment.volunteer_id == my_id)
+        .count()
+    ) or 0
+
+    total = p_total + a_total
+
+    # =========================
+    # COMPLETED (APPROVED)
+    # =========================
+    completed_p = await db.scalar(
+        select(models.VisaParticipantAssignment.id)
+        .join(models.VisaDetails,
+              models.VisaDetails.participant_id ==
+              models.VisaParticipantAssignment.participant_id)
+        .where(
+            models.VisaParticipantAssignment.volunteer_id == my_id,
+            models.VisaDetails.visa_status == "Approved"
+        )
+        .count()
+    ) or 0
+
+    completed_a = await db.scalar(
+        select(models.VisaAccompanyingAssignment.id)
+        .join(models.AccompanyingVisaDetails,
+              models.AccompanyingVisaDetails.accompanying_id ==
+              models.VisaAccompanyingAssignment.accompanying_id)
+        .where(
+            models.VisaAccompanyingAssignment.volunteer_id == my_id,
+            models.AccompanyingVisaDetails.visa_status == "Approved"
+        )
+        .count()
+    ) or 0
+
+    completed = completed_p + completed_a
+
+    # =========================
+    # PENDING
+    # =========================
+    pending = total - completed
+
+    return {
+        "full_name": user_data.full_name,
+        "badge_id": v.badge_id,
+        "photo": v.photo_path,
+        "total_applications": total,
+        "completed": completed,
+        "pending": pending
+    }
+
+@router.get("/team-overview")
+async def team_overview(
+    user_data: models.User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db)
+):
+    if not user_data or not user_data.volunteer:
+        raise HTTPException(403, "Access denied")
+
+    my_id = user_data.volunteer.id
+    team_id = user_data.volunteer.team_id
+
+    # =========================
+    # GET FULL TEAM (INCLUDING LEAD)
+    # =========================
+    members_result = await db.execute(
+        select(models.Volunteer)
+        .options(selectinload(models.Volunteer.user))
+        .where(models.Volunteer.team_id == team_id)
+    )
+
+    members = members_result.scalars().all()
+
+    # =========================
+    # FETCH ALL ASSIGNMENTS (TEAM WIDE)
+    # =========================
+    p_assignments_result = await db.execute(
+        select(models.VisaParticipantAssignment)
+        .join(models.Volunteer)
+        .options(
+            selectinload(models.VisaParticipantAssignment.participant)
+            .selectinload(models.Participant.user),
+
+            selectinload(models.VisaParticipantAssignment.participant)
+            .selectinload(models.Participant.passport),
+
+            selectinload(models.VisaParticipantAssignment.participant)
+            .selectinload(models.Participant.visa)
+        )
+        .where(models.Volunteer.team_id == team_id)
+    )
+
+    p_assignments = p_assignments_result.scalars().all()
+
+    a_assignments_result = await db.execute(
+        select(models.VisaAccompanyingAssignment)
+        .join(models.Volunteer)
+        .options(
+            selectinload(models.VisaAccompanyingAssignment.accompanying)
+            .selectinload(models.Accompanying.passport),
+
+            selectinload(models.VisaAccompanyingAssignment.accompanying)
+            .selectinload(models.Accompanying.visa)
+        )
+        .where(models.Volunteer.team_id == team_id)
+    )
+
+    a_assignments = a_assignments_result.scalars().all()
+
+    # =========================
+    # GROUP BY VOLUNTEER
+    # =========================
+    grouped = defaultdict(list)
+
+    # 🔹 PARTICIPANTS
+    for a in p_assignments:
+        p = a.participant
+
+        grouped[a.volunteer_id].append({
+            "type": "participant",
+            "id": p.id,
+            "name": p.user.full_name,
+            "photo": p.photo_path,
+            "passport": p.passport.file_path if p.passport else None,
+            "visa": p.visa.file_path if p.visa else None,
+            "agency": p.visa.agency if p.visa else None,
+            "locality": p.visa.locality if p.visa else None,
+            "visa_status": p.visa.visa_status if p.visa else "Pending",
+            "can_edit": a.volunteer_id == my_id
+        })
+
+    # 🔹 ACCOMPANYING
+    for a in a_assignments:
+        acc = a.accompanying
+
+        grouped[a.volunteer_id].append({
+            "type": "accompanying",
+            "id": acc.id,
+            "name": acc.full_name,
+            "photo": acc.photo_path,
+            "passport": acc.passport.file_path if acc.passport else None,
+            "visa": acc.visa.file_path if acc.visa else None,
+            "agency": acc.visa.agency if acc.visa else None,
+            "locality": acc.visa.locality if acc.visa else None,
+            "visa_status": acc.visa.visa_status if acc.visa else "Pending",
+            "can_edit": a.volunteer_id == my_id
+        })
+
+    # =========================
+    # FINAL RESPONSE
+    # =========================
+    response = []
+
+    for m in members:
+        apps = grouped.get(m.id, [])
+
+        response.append({
+            "member_id": m.id,
+            "full_name": m.user.full_name,
+            "badge_id": m.badge_id,
+            "photo": m.photo_path,
+            "is_self": m.id == my_id,
+            "assigned_count": len(apps),
+            "applications": apps
+        })
+
+    # 🔥 SELF AT TOP
+    response.sort(key=lambda x: not x["is_self"])
+
+    return response
+
+@router.post("/upload-visa")
+async def upload_visa(
+    type: str = Form(...),
+    id: int = Form(...),
+    visaFile: UploadFile = File(...),
+    user_data: models.User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db)
+):
+    my_id = user_data.volunteer.id
+
+    # 🔒 CHECK ASSIGNMENT
+    if type == "participant":
+        result = await db.execute(
+            select(models.VisaParticipantAssignment).where(
+                models.VisaParticipantAssignment.participant_id == id,
+                models.VisaParticipantAssignment.volunteer_id == my_id
+            )
+        )
+    else:
+        result = await db.execute(
+            select(models.VisaAccompanyingAssignment).where(
+                models.VisaAccompanyingAssignment.accompanying_id == id,
+                models.VisaAccompanyingAssignment.volunteer_id == my_id
+            )
+        )
+
+    if not result.scalars().first():
+        raise HTTPException(403, "Not allowed")
+
+    # ✅ FILE VALIDATION
+    await validate_file(visaFile)
+
+    file_path = await save_file(visaFile, type, "visas")
+
+    # ✅ SAME LOGIC AS TEAM LEAD
+    if type == "participant":
+        visa = await db.scalar(
+            select(models.VisaDetails).where(models.VisaDetails.participant_id == id)
+        )
+
+        if visa:
+            visa.file_path = file_path
+            visa.visa_status = "Approved"
+        else:
+            db.add(models.VisaDetails(
+                participant_id=id,
+                file_path=file_path,
+                visa_status="Approved"
+            ))
+
+    else:
+        visa = await db.scalar(
+            select(models.AccompanyingVisaDetails).where(
+                models.AccompanyingVisaDetails.accompanying_id == id
+            )
+        )
+
+        if visa:
+            visa.file_path = file_path
+            visa.visa_status = "Approved"
+        else:
+            db.add(models.AccompanyingVisaDetails(
+                accompanying_id=id,
+                file_path=file_path,
+                visa_status="Approved"
+            ))
+
+    await db.commit()
+
+    return {"message": "Uploaded"}
+
+@router.post("/update-meta")
+async def update_meta(
+    type: str = Form(...),
+    id: int = Form(...),
+    agency: Optional[str] = Form(None),
+    locality: Optional[str] = Form(None),
+    user_data: models.User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db)
+):
+    my_id = user_data.volunteer.id
+
+    # 🔒 CHECK ASSIGNMENT
+    if type == "participant":
+        assignment = await db.scalar(
+            select(models.VisaParticipantAssignment).where(
+                models.VisaParticipantAssignment.participant_id == id,
+                models.VisaParticipantAssignment.volunteer_id == my_id
+            )
+        )
+    else:
+        assignment = await db.scalar(
+            select(models.VisaAccompanyingAssignment).where(
+                models.VisaAccompanyingAssignment.accompanying_id == id,
+                models.VisaAccompanyingAssignment.volunteer_id == my_id
+            )
+        )
+
+    if not assignment:
+        raise HTTPException(403, "Not allowed")
+
+    # ✅ UPDATE SAME AS TEAM LEAD
+    if type == "participant":
+        visa = await db.scalar(
+            select(models.VisaDetails).where(models.VisaDetails.participant_id == id)
+        )
+        if not visa:
+            visa = models.VisaDetails(participant_id=id)
+            db.add(visa)
+
+    else:
+        visa = await db.scalar(
+            select(models.AccompanyingVisaDetails).where(
+                models.AccompanyingVisaDetails.accompanying_id == id
+            )
+        )
+        if not visa:
+            visa = models.AccompanyingVisaDetails(accompanying_id=id)
+            db.add(visa)
+
+    if agency:
+        visa.agency = agency
+    if locality:
+        visa.locality = locality
+
+    await db.commit()
+
+    return {"message": "Updated"}
+
+BASE_DIR = Path("uploads").resolve()
+
+def validate_path(path: str) -> Path:
+    file_path = Path(path).resolve()
+
+    if not str(file_path).startswith(str(BASE_DIR)):
+        raise HTTPException(403, "Access denied")
+
+    if not file_path.exists():
+        raise HTTPException(404, "Not found")
+
+    return file_path
+
+# 🔍 PREVIEW (OPEN IN BROWSER)
+@router.get("/file/preview")
+async def preview_file(path: str = Query(...)):
+    file_path = validate_path(path)
+
+    return FileResponse(
+        file_path,
+        content_disposition_type="inline"
+    )
+
+
+@router.get("/file/download")
+async def download_file(path: str = Query(...)):
+    file_path = validate_path(path)
+
+    return FileResponse(
+        file_path,
+        content_disposition_type="attachment",
+        filename=file_path.name
+    )

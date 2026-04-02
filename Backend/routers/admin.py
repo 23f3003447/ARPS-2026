@@ -12,333 +12,334 @@ from utils.security import decrypt_data
 from utils.dependencies import get_current_user
 from fastapi import UploadFile, File, Form, HTTPException, Depends
 from utils.file_handler import save_file
+from collections import defaultdict
 
 router = APIRouter(prefix="/admin", tags=["Admin - Volunteers"])
 
     
-@router.get("/dashboard/participants")
-async def get_participants(db: AsyncSession = Depends(get_db)):
-    result = await db.execute(
-        select(models.Participant)
-        .options(
-            selectinload(models.Participant.user),
-            selectinload(models.Participant.country),
-            selectinload(models.Participant.pranth),
-            selectinload(models.Participant.visa)
-        )
-    )
+# @router.get("/dashboard/participants")
+# async def get_participants(db: AsyncSession = Depends(get_db)):
+#     result = await db.execute(
+#         select(models.Participant)
+#         .options(
+#             selectinload(models.Participant.user),
+#             selectinload(models.Participant.country),
+#             selectinload(models.Participant.pranth),
+#             selectinload(models.Participant.visa)
+#         )
+#     )
 
-    participants = result.scalars().all()
+#     participants = result.scalars().all()
 
-    data = []
+#     data = []
 
-    for p in participants:
-        # VISA LOGIC
-        if not p.visa_required:
-            visa_status = "---"
-        elif not p.visa:
-            visa_status = "Pending"
-        else:
-            visa_status = "Approved"
+#     for p in participants:
+#         # VISA LOGIC
+#         if not p.visa_required:
+#             visa_status = "---"
+#         elif not p.visa:
+#             visa_status = "Pending"
+#         else:
+#             visa_status = "Approved"
 
-        data.append({
-            "badge_id": p.badge_id,
-            "photo": p.photo_path,
-            "full_name": p.user.full_name,
-            "pranth": p.pranth.name if p.pranth else None,
-            "country": p.country.name if p.country else None,
-            "visa_status": visa_status
-        })
+#         data.append({
+#             "badge_id": p.badge_id,
+#             "photo": p.photo_path,
+#             "full_name": p.user.full_name,
+#             "pranth": p.pranth.name if p.pranth else None,
+#             "country": p.country.name if p.country else None,
+#             "visa_status": visa_status
+#         })
 
-    return data
+#     return data
 
-@router.get("/teams")
-async def get_teams():
-    return [
-        {"name": "Visa"},
-        {"name": "Travel"},
-        {"name": "Accommodation"}
-    ]
+# @router.get("/teams")
+# async def get_teams():
+#     return [
+#         {"name": "Visa"},
+#         {"name": "Travel"},
+#         {"name": "Accommodation"}
+#     ]
 
-@router.get("/teams/visa")
-async def visa_team_dashboard(db: AsyncSession = Depends(get_db)):
-    # TEAM LEAD
-    lead_result = await db.execute(
-        select(models.Volunteer)
-        .join(models.User, models.Volunteer.user_id == models.User.id)
-        .join(models.Role, models.Volunteer.role_id == models.Role.id)
-        .join(models.Team, models.Volunteer.team_id == models.Team.id)
-        .options(
-            selectinload(models.Volunteer.user),
-            selectinload(models.Volunteer.vibhag),
-            selectinload(models.Volunteer.bhag),
-            selectinload(models.Volunteer.role),
-            selectinload(models.Volunteer.team)
-        )
-        .where(
-            models.Role.role_name == "Team Lead",
-            models.Team.name == "Visa"
-        )
-    )
+# @router.get("/teams/visa")
+# async def visa_team_dashboard(db: AsyncSession = Depends(get_db)):
+#     # TEAM LEAD
+#     lead_result = await db.execute(
+#         select(models.Volunteer)
+#         .join(models.User, models.Volunteer.user_id == models.User.id)
+#         .join(models.Role, models.Volunteer.role_id == models.Role.id)
+#         .join(models.Team, models.Volunteer.team_id == models.Team.id)
+#         .options(
+#             selectinload(models.Volunteer.user),
+#             selectinload(models.Volunteer.vibhag),
+#             selectinload(models.Volunteer.bhag),
+#             selectinload(models.Volunteer.role),
+#             selectinload(models.Volunteer.team)
+#         )
+#         .where(
+#             models.Role.role_name == "Team Lead",
+#             models.Team.name == "Visa"
+#         )
+#     )
 
-    lead = lead_result.scalars().first()
+#     lead = lead_result.scalars().first()
 
-    # TEAM MEMBERS
-    members_result = await db.execute(
-        select(models.Volunteer)
-        .join(models.User, models.Volunteer.user_id == models.User.id)
-        .join(models.Role, models.Volunteer.role_id == models.Role.id)
-        .join(models.Team, models.Volunteer.team_id == models.Team.id)
-        .options(
-            selectinload(models.Volunteer.user),
-            selectinload(models.Volunteer.vibhag),
-            selectinload(models.Volunteer.bhag),
-            selectinload(models.Volunteer.role),
-            selectinload(models.Volunteer.team)
-        )
-        .where(
-            models.Role.role_name == "Team Member",
-            models.Team.name == "Visa"
-        )
-    )
+#     # TEAM MEMBERS
+#     members_result = await db.execute(
+#         select(models.Volunteer)
+#         .join(models.User, models.Volunteer.user_id == models.User.id)
+#         .join(models.Role, models.Volunteer.role_id == models.Role.id)
+#         .join(models.Team, models.Volunteer.team_id == models.Team.id)
+#         .options(
+#             selectinload(models.Volunteer.user),
+#             selectinload(models.Volunteer.vibhag),
+#             selectinload(models.Volunteer.bhag),
+#             selectinload(models.Volunteer.role),
+#             selectinload(models.Volunteer.team)
+#         )
+#         .where(
+#             models.Role.role_name == "Team Member",
+#             models.Team.name == "Visa"
+#         )
+#     )
 
-    members = members_result.scalars().all()
+#     members = members_result.scalars().all()
 
-    return {
-        "lead": {
-            "badge_id": lead.badge_id,
-            "name": lead.user.full_name,
-            "photo": lead.photo_path,
-            "vibhag": lead.vibhag.name if lead.vibhag else None,
-            "bhag": lead.bhag.name if lead.bhag else None,
-            "yoga": lead.yoga
-        } if lead else None,
+#     return {
+#         "lead": {
+#             "badge_id": lead.badge_id,
+#             "name": lead.user.full_name,
+#             "photo": lead.photo_path,
+#             "vibhag": lead.vibhag.name if lead.vibhag else None,
+#             "bhag": lead.bhag.name if lead.bhag else None,
+#             "yoga": lead.yoga
+#         } if lead else None,
 
-        "members": [
-            {
-                "id": m.id,
-                "badge_id": m.badge_id,
-                "name": m.user.full_name,
-                "photo": m.photo_path,
-                "vibhag": m.vibhag.name if m.vibhag else None,
-                "bhag": m.bhag.name if m.bhag else None,
-                "yoga": m.yoga
-            }
-            for m in members
-        ]
-    }
+#         "members": [
+#             {
+#                 "id": m.id,
+#                 "badge_id": m.badge_id,
+#                 "name": m.user.full_name,
+#                 "photo": m.photo_path,
+#                 "vibhag": m.vibhag.name if m.vibhag else None,
+#                 "bhag": m.bhag.name if m.bhag else None,
+#                 "yoga": m.yoga
+#             }
+#             for m in members
+#         ]
+#     }
 
-@router.get("/teams/visa/member/{member_id}")
-async def get_member_participants(member_id: int, db: AsyncSession = Depends(get_db)):
+# @router.get("/teams/visa/member/{member_id}")
+# async def get_member_participants(member_id: int, db: AsyncSession = Depends(get_db)):
 
-    result = await db.execute(
-        select(models.VisaDetails)
-        .options(
-            selectinload(models.VisaDetails.participant)
-            .selectinload(models.Participant.user),
+#     result = await db.execute(
+#         select(models.VisaDetails)
+#         .options(
+#             selectinload(models.VisaDetails.participant)
+#             .selectinload(models.Participant.user),
 
-            selectinload(models.VisaDetails.participant)
-            .selectinload(models.Participant.passport),
+#             selectinload(models.VisaDetails.participant)
+#             .selectinload(models.Participant.passport),
 
-            selectinload(models.VisaDetails.participant)
-            .selectinload(models.Participant.visa),
-        )
-        .where(models.VisaDetails.volunteer_id == member_id)
-    )
+#             selectinload(models.VisaDetails.participant)
+#             .selectinload(models.Participant.visa),
+#         )
+#         .where(models.VisaDetails.volunteer_id == member_id)
+#     )
 
-    assignments = result.scalars().all()
+#     assignments = result.scalars().all()
 
-    data = []
+#     data = []
 
-    for a in assignments:
-        p = a.participant
+#     for a in assignments:
+#         p = a.participant
 
-        data.append({
-            "participant_id": p.id,
-            "badge_id": p.badge_id,
-            "name": p.user.full_name,
-            "photo": p.photo_path,
-            "passport_file": p.passport.file_path if p.passport else None,
-            "visa_file": p.visa.file_path if p.visa else None
-        })
+#         data.append({
+#             "participant_id": p.id,
+#             "badge_id": p.badge_id,
+#             "name": p.user.full_name,
+#             "photo": p.photo_path,
+#             "passport_file": p.passport.file_path if p.passport else None,
+#             "visa_file": p.visa.file_path if p.visa else None
+#         })
 
-    return data
+#     return data
 
-@router.get("/pending-volunteers")
-async def get_pending_volunteers(db: AsyncSession = Depends(get_db)):
+# @router.get("/pending-volunteers")
+# async def get_pending_volunteers(db: AsyncSession = Depends(get_db)):
 
-    result = await db.execute(
-        select(models.Volunteer)
-        .options(
-            selectinload(models.Volunteer.user),
-            selectinload(models.Volunteer.vibhag),
-            selectinload(models.Volunteer.bhag)
-        )
-        .where(models.Volunteer.approval_status == "Pending")
-    )
+#     result = await db.execute(
+#         select(models.Volunteer)
+#         .options(
+#             selectinload(models.Volunteer.user),
+#             selectinload(models.Volunteer.vibhag),
+#             selectinload(models.Volunteer.bhag)
+#         )
+#         .where(models.Volunteer.approval_status == "Pending")
+#     )
 
-    volunteers = result.scalars().all()
+#     volunteers = result.scalars().all()
 
-    response = []
+#     response = []
 
-    for v in volunteers:
-        response.append({
-            "volunteerId": v.id,
-            "fullName": v.user.full_name,
-            "email": decrypt_data(v.user.email),
-            "mobile": f"{v.user.mobile_code or ''} {decrypt_data(v.user.mobile_number)}",
-            "vibhag": v.vibhag.name if v.vibhag else None,
-            "bhag": v.bhag.name if v.bhag else None,
-            "yoga": v.yoga,
-            "photo": v.photo_path
-        })
+#     for v in volunteers:
+#         response.append({
+#             "volunteerId": v.id,
+#             "fullName": v.user.full_name,
+#             "email": decrypt_data(v.user.email),
+#             "mobile": f"{v.user.mobile_code or ''} {decrypt_data(v.user.mobile_number)}",
+#             "vibhag": v.vibhag.name if v.vibhag else None,
+#             "bhag": v.bhag.name if v.bhag else None,
+#             "yoga": v.yoga,
+#             "photo": v.photo_path
+#         })
 
-    return response
+#     return response
 
-@router.post("/approve-volunteer")
-async def approve_volunteer(
-    volunteer_id: int = Form(...),
-    team_name: str = Form(...),
-    db: AsyncSession = Depends(get_db)
-):
+# @router.post("/approve-volunteer")
+# async def approve_volunteer(
+#     volunteer_id: int = Form(...),
+#     team_name: str = Form(...),
+#     db: AsyncSession = Depends(get_db)
+# ):
 
-    # 🔹 GET VOLUNTEER
-    result = await db.execute(
-        select(models.Volunteer).where(models.Volunteer.id == volunteer_id)
-    )
-    volunteer = result.scalars().first()
+#     # 🔹 GET VOLUNTEER
+#     result = await db.execute(
+#         select(models.Volunteer).where(models.Volunteer.id == volunteer_id)
+#     )
+#     volunteer = result.scalars().first()
 
-    if not volunteer:
-        raise HTTPException(404, "Volunteer not found")
+#     if not volunteer:
+#         raise HTTPException(404, "Volunteer not found")
 
-    # 🔹 GET TEAM
-    team_result = await db.execute(
-        select(models.Team).where(models.Team.name == team_name)
-    )
-    team = team_result.scalars().first()
+#     # 🔹 GET TEAM
+#     team_result = await db.execute(
+#         select(models.Team).where(models.Team.name == team_name)
+#     )
+#     team = team_result.scalars().first()
 
-    if not team:
-        raise HTTPException(404, "Team not found")
+#     if not team:
+#         raise HTTPException(404, "Team not found")
 
-    # 🔹 GET TEAM MEMBER ROLE
-    role_result = await db.execute(
-        select(models.Role).where(models.Role.role_name == "Team Member")
-    )
-    role = role_result.scalars().first()
+#     # 🔹 GET TEAM MEMBER ROLE
+#     role_result = await db.execute(
+#         select(models.Role).where(models.Role.role_name == "Team Member")
+#     )
+#     role = role_result.scalars().first()
 
-    if not role:
-        raise HTTPException(404, "Role not found")
+#     if not role:
+#         raise HTTPException(404, "Role not found")
 
-    # 🔥 UPDATE
-    volunteer.approval_status = "Approved"
-    volunteer.team_id = team.id
-    volunteer.role_id = role.id   # ⭐ CRITICAL FIX
+#     # 🔥 UPDATE
+#     volunteer.approval_status = "Approved"
+#     volunteer.team_id = team.id
+#     volunteer.role_id = role.id   # ⭐ CRITICAL FIX
 
-    await db.commit()
+#     await db.commit()
 
-    return {"message": "Volunteer approved and assigned"}
+#     return {"message": "Volunteer approved and assigned"}
 
-import mimetypes
+# import mimetypes
 
-@router.get("/download-passport/{filename}")
-async def download_passport(filename: str):
-    file_path = Path("uploads/passports") / filename
+# @router.get("/download-passport/{filename}")
+# async def download_passport(filename: str):
+#     file_path = Path("uploads/passports") / filename
 
-    if not file_path.exists():
-        raise HTTPException(404, "Passport file not found")
+#     if not file_path.exists():
+#         raise HTTPException(404, "Passport file not found")
 
-    media_type, _ = mimetypes.guess_type(file_path)
+#     media_type, _ = mimetypes.guess_type(file_path)
 
-    return FileResponse(
-        path=file_path,
-        filename=f"Passport_{filename}",
-        media_type=media_type or "application/octet-stream"
-    )
+#     return FileResponse(
+#         path=file_path,
+#         filename=f"Passport_{filename}",
+#         media_type=media_type or "application/octet-stream"
+#     )
 
-from fastapi.responses import FileResponse
-from pathlib import Path
+# from fastapi.responses import FileResponse
+# from pathlib import Path
 
-@router.get("/download-photo/{filename}")
-async def download_profile_photo(filename: str):
-    file_path = Path("uploads/photos") / filename
+# @router.get("/download-photo/{filename}")
+# async def download_profile_photo(filename: str):
+#     file_path = Path("uploads/photos") / filename
 
-    if not file_path.exists():
-        raise HTTPException(404, "Photo not found")
+#     if not file_path.exists():
+#         raise HTTPException(404, "Photo not found")
 
-    media_type, _ = mimetypes.guess_type(file_path)
+#     media_type, _ = mimetypes.guess_type(file_path)
 
-    return FileResponse(
-        path=file_path,
-        filename=f"Profile_{filename}",
-        media_type=media_type or "image/jpeg"
-    )
+#     return FileResponse(
+#         path=file_path,
+#         filename=f"Profile_{filename}",
+#         media_type=media_type or "image/jpeg"
+#     )
 
-@router.post("/upload-visa")
-async def upload_visa(
-    participant_id: int = Form(...),
-    visaFile: UploadFile = File(...),
-    db: AsyncSession = Depends(get_db)
-):
+# @router.post("/upload-visa")
+# async def upload_visa(
+#     participant_id: int = Form(...),
+#     visaFile: UploadFile = File(...),
+#     db: AsyncSession = Depends(get_db)
+# ):
     
 
-    # =========================
-    # 🔐 VALIDATE PDF ONLY
-    # =========================
-    if visaFile.content_type != "application/pdf":
-        raise HTTPException(400, "Only PDF files are allowed for visa")
+#     # =========================
+#     # 🔐 VALIDATE PDF ONLY
+#     # =========================
+#     if visaFile.content_type != "application/pdf":
+#         raise HTTPException(400, "Only PDF files are allowed for visa")
 
-    # =========================
-    # 💾 SAVE FILE
-    # =========================
-    file_path = await save_file(visaFile, "uploads/visas")
+#     # =========================
+#     # 💾 SAVE FILE
+#     # =========================
+#     file_path = await save_file(visaFile, "uploads/visas")
 
-    # =========================
-    # 🔍 GET PARTICIPANT
-    # =========================
-    result = await db.execute(
-        select(models.Participant).where(models.Participant.id == participant_id)
-    )
+#     # =========================
+#     # 🔍 GET PARTICIPANT
+#     # =========================
+#     result = await db.execute(
+#         select(models.Participant).where(models.Participant.id == participant_id)
+#     )
 
-    participant = result.scalars().first()
+#     participant = result.scalars().first()
 
-    if not participant:
-        raise HTTPException(404, "Participant not found")
+#     if not participant:
+#         raise HTTPException(404, "Participant not found")
 
-    # =========================
-    # 🔁 UPDATE / CREATE VISA
-    # =========================
-    existing = await db.execute(
-        select(models.VisaDetails)
-        .where(models.VisaDetails.participant_id == participant_id)
-    )
+#     # =========================
+#     # 🔁 UPDATE / CREATE VISA
+#     # =========================
+#     existing = await db.execute(
+#         select(models.VisaDetails)
+#         .where(models.VisaDetails.participant_id == participant_id)
+#     )
 
-    visa = existing.scalars().first()
+#     visa = existing.scalars().first()
 
-    if visa:
-        visa.file_path = file_path
-    else:
-        visa = models.VisaDetails(
-            participant_id=participant_id,
-            file_path=file_path
-        )
-        db.add(visa)
+#     if visa:
+#         visa.file_path = file_path
+#     else:
+#         visa = models.VisaDetails(
+#             participant_id=participant_id,
+#             file_path=file_path
+#         )
+#         db.add(visa)
 
-    await db.commit()
+#     await db.commit()
 
-    return {"message": "Visa uploaded successfully"}
+#     return {"message": "Visa uploaded successfully"}
 
-@router.get("/download-visa/{filename}")
-async def download_visa(filename: str):
-    file_path = Path("uploads/visas") / filename
+# @router.get("/download-visa/{filename}")
+# async def download_visa(filename: str):
+#     file_path = Path("uploads/visas") / filename
 
-    if not file_path.exists():
-        raise HTTPException(404, "Visa file not found")
+#     if not file_path.exists():
+#         raise HTTPException(404, "Visa file not found")
 
-    return FileResponse(
-        path=file_path,
-        filename=f"Visa_{filename}",
-        media_type="application/pdf"
-    )
+#     return FileResponse(
+#         path=file_path,
+#         filename=f"Visa_{filename}",
+#         media_type="application/pdf"
+#     )
 
 
 
@@ -725,8 +726,8 @@ from sqlalchemy import func
 from sqlalchemy.orm import joinedload
 from sqlalchemy import select, func
 
-@router.get("/team")
-async def get_team_view(
+@router.get("/team-overview")
+async def admin_team_overview(
     name: str = Query(...),
     db: AsyncSession = Depends(get_db)
 ):
@@ -741,155 +742,160 @@ async def get_team_view(
     team = team_result.scalars().first()
 
     if not team:
-        raise HTTPException(status_code=404, detail="Team not found")
+        raise HTTPException(404, "Team not found")
+
+    team_id = team.id
 
     # =========================
-    # LOAD VOLUNTEERS
+    # GET TEAM LEAD
     # =========================
-    result = await db.execute(
+    lead_result = await db.execute(
         select(models.Volunteer)
-        .where(
-            models.Volunteer.team_id == team.id,
-            models.Volunteer.approval_status == "Approved"
-        )
+        .join(models.Role)
         .options(
-            joinedload(models.Volunteer.user),
-            joinedload(models.Volunteer.role),
+            selectinload(models.Volunteer.user),
+            selectinload(models.Volunteer.role)
+        )
+        .where(
+            models.Volunteer.team_id == team_id,
+            models.Role.role_name == "Team Lead"
         )
     )
 
-    volunteers = result.scalars().all()
+    lead = lead_result.scalars().first()
+
+    lead_data = None
+
+    if lead:
+        lead_data = {
+            "volunteer_id": lead.id,
+            "name": lead.user.full_name,
+            "badge_id": lead.badge_id,
+            "photo": lead.photo_path,
+            "role": lead.role.role_name
+        }
 
     # =========================
-    # LEAD + MEMBERS
+    # LOAD VOLUNTEERS (ALL)
     # =========================
-    lead = None
-    members = []
+    members_result = await db.execute(
+        select(models.Volunteer)
+        .join(models.Role)
+        .options(
+            selectinload(models.Volunteer.user),
+            selectinload(models.Volunteer.role)
+        )
+        .where(
+            models.Volunteer.team_id == team_id,
+            models.Volunteer.approval_status == "Approved",
+            models.Role.role_name == "Team Member" 
+        )
+    )
 
-    for v in volunteers:
-        if v.role and v.role.role_name == "Team Lead":
-            lead = {
-                "name": v.user.full_name,
-                "role": v.role.role_name,
-                "email": decrypt_data(v.user.email)
-            }
-        else:
-            members.append(v)
+    members = members_result.scalars().all()
 
     # =========================
-    # LOAD PARTICIPANT ASSIGNMENTS
+    # PARTICIPANT ASSIGNMENTS (FILTERED BY TEAM)
     # =========================
     p_result = await db.execute(
         select(models.VisaParticipantAssignment)
+        .join(models.Volunteer)
         .options(
-            joinedload(models.VisaParticipantAssignment.participant)
-            .joinedload(models.Participant.user),
-            joinedload(models.VisaParticipantAssignment.participant)
-            .joinedload(models.Participant.pranth),
-            joinedload(models.VisaParticipantAssignment.participant)
-            .joinedload(models.Participant.passport),
-            joinedload(models.VisaParticipantAssignment.participant)
-            .joinedload(models.Participant.visa),
+            selectinload(models.VisaParticipantAssignment.participant)
+            .selectinload(models.Participant.user),
+
+            selectinload(models.VisaParticipantAssignment.participant)
+            .selectinload(models.Participant.passport),
+
+            selectinload(models.VisaParticipantAssignment.participant)
+            .selectinload(models.Participant.visa)
         )
+        .where(models.Volunteer.team_id == team_id)
     )
 
     p_assignments = p_result.scalars().all()
 
     # =========================
-    # LOAD ACCOMPANYING ASSIGNMENTS
+    # ACCOMPANYING ASSIGNMENTS
     # =========================
     a_result = await db.execute(
         select(models.VisaAccompanyingAssignment)
+        .join(models.Volunteer)
         .options(
-            joinedload(models.VisaAccompanyingAssignment.accompanying)
-            .joinedload(models.Accompanying.passport),
-            joinedload(models.VisaAccompanyingAssignment.accompanying)
-            .joinedload(models.Accompanying.visa),
+            selectinload(models.VisaAccompanyingAssignment.accompanying)
+            .selectinload(models.Accompanying.passport),
+
+            selectinload(models.VisaAccompanyingAssignment.accompanying)
+            .selectinload(models.Accompanying.visa)
         )
+        .where(models.Volunteer.team_id == team_id)
     )
 
     a_assignments = a_result.scalars().all()
 
     # =========================
-    # MAP volunteer → items
+    # GROUP DATA
     # =========================
-    volunteer_map = {}
+    grouped = defaultdict(list)
 
-    # PARTICIPANTS
+    # 🔹 PARTICIPANTS
     for a in p_assignments:
-        volunteer_map.setdefault(a.volunteer_id, []).append({
+        p = a.participant
+
+        if p.approval_status != "Approved":
+            continue
+
+        grouped[a.volunteer_id].append({
             "type": "participant",
-            "data": a
+            "id": p.id,
+            "name": p.user.full_name,
+            "badge": p.badge_id,
+            "photo": p.photo_path,
+            "passport": p.passport.file_path if p.passport else None,
+            "visa": p.visa.file_path if p.visa else None,
+            "agency": p.visa.agency if p.visa else None,
+            "locality": p.visa.locality if p.visa else None,
+            "visa_status": p.visa.visa_status if p.visa else "Pending",
+            "can_edit": False   # 🔥 ADMIN = READ ONLY
         })
 
-    # ACCOMPANYING
+    # 🔹 ACCOMPANYING
     for a in a_assignments:
-        volunteer_map.setdefault(a.volunteer_id, []).append({
+        acc = a.accompanying
+
+        grouped[a.volunteer_id].append({
             "type": "accompanying",
-            "data": a
-        })
-
-    # =========================
-    # BUILD RESPONSE
-    # =========================
-    members_data = []
-
-    for v in members:
-        assigned_items = volunteer_map.get(v.id, [])
-        items_list = []
-
-        for item in assigned_items:
-            if item["type"] == "participant":
-                a = item["data"]
-                p = a.participant
-
-                if p.approval_status != "Approved":
-                    continue
-
-                visa = p.visa
-
-                items_list.append({
-                    "type": "participant",
-                    "id": p.id,
-                    "badge_id": p.badge_id,
-                    "name": p.user.full_name if p.user else None,
-                    "profile_photo": p.photo_path,
-                    "pranth": p.pranth.name if p.pranth else None,
-                    "agency": visa.agency if visa else None,
-                    "locality": visa.locality if visa else None,
-                    "passport_file": p.passport.file_path if p.passport else None,
-                    "visa_file": visa.file_path if visa else None
-                })
-
-            else:
-                a = item["data"]
-                acc = a.accompanying
-                visa = acc.visa
-
-                items_list.append({
-                    "type": "accompanying",
-                    "id": acc.id,
-                    "badge_id": acc.badge_id,
-                    "name": acc.full_name,
-                    "profile_photo": acc.photo_path,
-                    "agency": visa.agency if visa else None,
-                    "locality": visa.locality if visa else None,
-                    "passport_file": acc.passport.file_path if acc.passport else None,
-                    "visa_file": visa.file_path if visa else None
-                })
-
-        members_data.append({
-            "volunteer_id": v.id,
-            "name": v.user.full_name if v.user else None,
-            "role": v.role.role_name if v.role else None,
-            "assigned_count": len(items_list),
-            "applications": items_list
+            "id": acc.id,
+            "name": acc.full_name,
+            "badge": acc.badge_id,
+            "photo": acc.photo_path,
+            "passport": acc.passport.file_path if acc.passport else None,
+            "visa": acc.visa.file_path if acc.visa else None,
+            "agency": acc.visa.agency if acc.visa else None,
+            "locality": acc.visa.locality if acc.visa else None,
+            "visa_status": acc.visa.visa_status if acc.visa else "Pending",
+            "can_edit": False   # 🔥 ADMIN = READ ONLY
         })
 
     # =========================
     # FINAL RESPONSE
     # =========================
+    response = []
+
+    for m in members:
+        apps = grouped.get(m.id, [])
+
+        response.append({
+            "volunteer_id": m.id,
+            "name": m.user.full_name,
+            "role": m.role.role_name,
+            "badge_id": m.badge_id,
+            "photo": m.photo_path,
+            "assigned_count": len(apps),
+            "applications": apps
+        })
+
     return {
-        "lead": lead,
-        "members": members_data
-    }
+    "lead": lead_data,
+    "members": response
+}

@@ -163,22 +163,31 @@ async def seed_master_data():
                     "name": "ADMIN 1",
                     "email": "admin1@arps.com",
                     "mobile": "7558699249",
+                    "password": "admin1$123",
                     "role": "Admin",
-                    "team": None
+                    "team": None,
+                    "photo_path": "uploads/volunteer/photos/admin1_photo.jpg",
+                    "badge_id": "ARPS2026AD0001"
                 },
                 {
                     "name": "ADMIN 2",
                     "email": "admin2@arps.com",
                     "mobile": "7219355839",
+                    "password": "admin2$123",
                     "role": "Admin",
-                    "team": None
+                    "team": None,
+                    "photo_path": "uploads/volunteer/photos/admin2_photo.jpg",
+                    "badge_id": "ARPS2026AD0002"
                 },
                 {
-                    "name": "VISA LEAD",
+                    "name": "Abhinav Makkoottan",
                     "email": "visa@arps.com",
                     "mobile": "9876543210",
+                    "password": "visalead$123",
                     "role": "Team Lead",
-                    "team": "Visa"
+                    "team": "Visa",
+                    "photo_path": "uploads/volunteer/photos/visa_lead_photo.jpg",
+                    "badge_id": "ARPS2026VL0001"
                 }
             ]
 
@@ -199,7 +208,7 @@ async def seed_master_data():
                     mobile_hash=hash_for_search(u["mobile"]),
                     whatsapp_number=encrypt_data(u["mobile"]),
                     whatsapp_hash=hash_for_search(u["mobile"]),
-                    password=hash_password(u["mobile"])
+                    password=hash_password(u["password"])
                 )
 
                 db.add(user)
@@ -210,13 +219,13 @@ async def seed_master_data():
                     role_id=role_map[u["role"]],
                     team_id=team_map.get(u["team"]) if u["team"] else None,
                     approval_status="Approved",
+                    photo_path=u.get("photo_path"),
+                    badge_id=u.get("badge_id"),
 
                     # rest NULL (as per your requirement)
-                    photo_path=None,
                     vibhag_id=None,
                     bhag_id=None,
                     yoga=None,
-                    badge_id=None
                 )
 
                 db.add(volunteer)

@@ -161,7 +161,7 @@ const ParticipantAllocation = () => {
       <div className="mb-10">
         <h2 className="text-3xl font-bold text-slate-900 tracking-tight flex items-center gap-3">
           <ClipboardList className="text-blue-600" size={32} />
-          Task Allocation
+          People Allocation
         </h2>
         <p className="text-slate-500 mt-2 text-lg">
           Distribute visa processing tasks among your team members.
@@ -198,7 +198,7 @@ const ParticipantAllocation = () => {
                 </div>
                 <div className="bg-slate-50 rounded-lg p-2.5 border border-slate-100 flex items-center justify-between">
                   <span className="text-xs font-semibold text-slate-500">
-                    Assigned Tasks
+                    Assigned People
                   </span>
                   <span className="text-sm font-bold text-blue-700 bg-blue-100 px-2 py-0.5 rounded-md">
                     {member.assigned_count}

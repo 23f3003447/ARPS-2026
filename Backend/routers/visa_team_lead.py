@@ -210,12 +210,20 @@ async def visa_participants(
     db: AsyncSession = Depends(get_db)
 ):
     # =========================
-    # GET ALREADY ASSIGNED PARTICIPANTS
+    # GET ASSIGNED PARTICIPANTS
     # =========================
-    assigned_result = await db.execute(
+    p_assigned_result = await db.execute(
         select(models.VisaParticipantAssignment.participant_id)
     )
-    assigned_ids = set(assigned_result.scalars().all())
+    assigned_participants = set(p_assigned_result.scalars().all())
+
+    # =========================
+    # GET ASSIGNED ACCOMPANYING
+    # =========================
+    a_assigned_result = await db.execute(
+        select(models.VisaAccompanyingAssignment.accompanying_id)
+    )
+    assigned_accompanying = set(a_assigned_result.scalars().all())
 
     # =========================
     # FETCH PARTICIPANTS
@@ -238,28 +246,30 @@ async def visa_participants(
 
     for p in participants:
 
-        # ❌ SKIP IF ALREADY ASSIGNED
-        if p.id in assigned_ids:
-            continue
-
-        # ✅ PARTICIPANT
-        response.append({
-            "type": "participant",
-            "id": p.id,
-            "name": p.user.full_name,
-            "badge": p.badge_id,
-            "photo": p.photo_path,
-        })
-
-        # ✅ ACCOMPANYING (currently no assignment check)
-        for a in p.accompanying:
+        # =========================
+        # PARTICIPANT
+        # =========================
+        if p.id not in assigned_participants:
             response.append({
-                "type": "accompanying",
-                "id": a.id,
-                "name": a.full_name,
-                "badge": a.badge_id,
-                "photo": a.photo_path,
+                "type": "participant",
+                "id": p.id,
+                "name": p.user.full_name,
+                "badge": p.badge_id,
+                "photo": p.photo_path,
             })
+
+        # =========================
+        # ACCOMPANYING (SEPARATE CHECK)
+        # =========================
+        for a in p.accompanying:
+            if a.id not in assigned_accompanying:
+                response.append({
+                    "type": "accompanying",
+                    "id": a.id,
+                    "name": a.full_name,
+                    "badge": a.badge_id,
+                    "photo": a.photo_path,
+                })
 
     return response
 
@@ -700,3 +710,48 @@ async def download_visa(filename: str):
         raise HTTPException(404, "File not found")
 
     return FileResponse(file_path)
+
+
+from fastapi import APIRouter, HTTPException, Query
+from fastapi.responses import FileResponse
+from pathlib import Path
+
+
+BASE_DIR = Path("uploads").resolve()
+
+
+def validate_path(path: str) -> Path:
+    """Ensure file is inside uploads directory"""
+    file_path = Path(path).resolve()
+
+    # 🔒 Prevent path traversal
+    if not str(file_path).startswith(str(BASE_DIR)):
+        raise HTTPException(status_code=403, detail="Access denied")
+
+    if not file_path.exists() or not file_path.is_file():
+        raise HTTPException(status_code=404, detail="File not found")
+
+    return file_path
+
+
+# 🔍 PREVIEW (OPEN IN BROWSER)
+@router.get("/file/preview")
+async def preview_file(path: str = Query(...)):
+    file_path = validate_path(path)
+
+    return FileResponse(
+        file_path,
+        content_disposition_type="inline"
+    )
+
+
+# ⬇️ DOWNLOAD (FORCE DOWNLOAD)
+@router.get("/file/download")
+async def download_file(path: str = Query(...)):
+    file_path = validate_path(path)
+
+    return FileResponse(
+        file_path,
+        content_disposition_type="attachment",
+        filename=file_path.name
+    )

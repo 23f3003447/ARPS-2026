@@ -10,14 +10,12 @@ import {
   Upload,
   Building,
   MapPin,
-  FileText,
   CheckCircle,
   Clock,
-  Image as ImageIcon,
+  Eye,
   Save,
 } from "lucide-react";
 
-// Helper to extract filename from a full path
 const extractFilename = (path) => {
   if (!path) return "";
   return path.split("/").pop();
@@ -28,8 +26,8 @@ const TeamOverviewView = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
 
-  const fetchOverviewData = useCallback(async () => {
-    setIsLoading(true);
+  const fetchOverviewData = useCallback(async (silent = false) => {
+    if (!silent) setIsLoading(true);
     setError(null);
     try {
       const res = await fetch(
@@ -52,58 +50,60 @@ const TeamOverviewView = () => {
   }, []);
 
   useEffect(() => {
-    fetchOverviewData();
+    fetchOverviewData(false);
   }, [fetchOverviewData]);
 
   if (isLoading) {
     return (
-      <div className="animate-fadeIn p-10 flex flex-col items-center justify-center min-h-[50vh] text-slate-500">
+      <div className="animate-fadeIn p-6 sm:p-10 flex flex-col items-center justify-center min-h-[50vh] text-slate-500">
         <Loader2 size={40} className="animate-spin mb-4 text-blue-500" />
-        <p className="font-medium">Loading team operations...</p>
+        <p className="font-medium text-sm sm:text-base">
+          Loading team operations...
+        </p>
       </div>
     );
   }
 
   if (error) {
     return (
-      <div className="bg-red-50 text-red-600 p-4 rounded-xl flex items-center gap-3 m-10 border border-red-100 shadow-sm">
-        <AlertCircle size={20} />
-        <p className="font-medium">{error}</p>
+      <div className="bg-red-50 text-red-600 p-4 rounded-xl flex items-center gap-3 m-4 sm:m-10 border border-red-100 shadow-sm">
+        <AlertCircle size={20} className="shrink-0" />
+        <p className="font-medium text-sm sm:text-base">{error}</p>
       </div>
     );
   }
 
   return (
-    <div className="animate-fadeIn pb-12 font-sans max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-10">
-      <div className="mb-10">
-        <h2 className="text-3xl font-bold text-slate-900 tracking-tight flex items-center gap-3">
-          <Users className="text-blue-600" size={32} />
+    <div className="animate-fadeIn pb-12 font-sans max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 mt-6 sm:mt-10">
+      <div className="mb-6 sm:mb-10 px-1 sm:px-0">
+        <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight flex items-center gap-2 sm:gap-3">
+          <Users className="text-blue-600 shrink-0" size={28} />
           Team Operations
         </h2>
-        <p className="text-slate-500 mt-2 text-lg">
-          Monitor your volunteers and manage participant visa applications.
+        <p className="text-slate-500 mt-1 sm:mt-2 text-sm sm:text-lg">
+          Monitor volunteers and manage participant visa applications.
         </p>
       </div>
 
       {teamOverview.length > 0 ? (
-        <div className="space-y-6">
+        <div className="space-y-4 sm:space-y-6">
           {teamOverview.map((volunteer) => (
             <VolunteerAccordion
               key={volunteer.member_id}
               volunteer={volunteer}
-              refreshData={fetchOverviewData}
+              refreshData={() => fetchOverviewData(true)}
             />
           ))}
         </div>
       ) : (
-        <div className="bg-slate-50 border-2 border-dashed border-slate-200 rounded-2xl p-16 text-center">
-          <div className="w-20 h-20 bg-white rounded-full flex items-center justify-center mx-auto shadow-sm border border-slate-100 mb-5">
-            <Users size={36} className="text-slate-400" />
+        <div className="bg-slate-50 border-2 border-dashed border-slate-200 rounded-2xl p-8 sm:p-16 text-center">
+          <div className="w-16 h-16 sm:w-20 sm:h-20 bg-white rounded-full flex items-center justify-center mx-auto shadow-sm border border-slate-100 mb-4 sm:mb-5">
+            <Users size={32} className="text-slate-400" />
           </div>
-          <h3 className="text-xl font-bold text-slate-800">
+          <h3 className="text-lg sm:text-xl font-bold text-slate-800">
             No Active Volunteers
           </h3>
-          <p className="text-slate-500 mt-2 max-w-md mx-auto">
+          <p className="text-slate-500 mt-2 text-sm sm:text-base max-w-md mx-auto">
             Your team currently has no members assigned to it.
           </p>
         </div>
@@ -119,50 +119,50 @@ const VolunteerAccordion = ({ volunteer, refreshData }) => {
   const [isExpanded, setIsExpanded] = useState(false);
 
   return (
-    <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden transition-all duration-200">
+    <div className="bg-white rounded-xl sm:rounded-2xl shadow-sm border border-slate-200 overflow-hidden transition-all duration-200">
       <button
         onClick={() => setIsExpanded(!isExpanded)}
-        className="w-full p-5 flex items-center justify-between bg-slate-50/50 hover:bg-slate-50 transition-colors"
+        className="w-full p-4 sm:p-5 flex items-center justify-between bg-slate-50/50 hover:bg-slate-50 transition-colors text-left"
       >
-        <div className="flex items-center gap-4">
-          <div className="w-12 h-12 bg-white border border-slate-200 text-blue-600 rounded-full flex items-center justify-center shrink-0 shadow-sm overflow-hidden">
+        <div className="flex items-center gap-3 sm:gap-4 min-w-0 flex-1">
+          <div className="w-10 h-10 sm:w-12 sm:h-12 bg-white border border-slate-200 text-blue-600 rounded-full flex items-center justify-center shrink-0 shadow-sm overflow-hidden">
             {volunteer.photo ? (
               <img
-                src={`${import.meta.env.VITE_BACKEND_URL}/${volunteer.photo}`}
+                src={`${import.meta.env.VITE_BACKEND_URL}/team-lead/file/preview?path=${encodeURIComponent(volunteer.photo)}`}
                 alt={volunteer.full_name}
                 className="w-full h-full object-cover"
               />
             ) : (
-              <UserIcon size={24} />
+              <UserIcon size={20} className="sm:w-6 sm:h-6" />
             )}
           </div>
-          <div className="text-left">
-            <h4 className="font-bold text-slate-900 text-lg">
+          <div className="min-w-0 flex-1 pr-2">
+            <h4 className="font-bold text-slate-900 text-base sm:text-lg truncate">
               {volunteer.full_name}
             </h4>
-            <div className="flex items-center gap-2 mt-0.5">
-              <span className="text-xs font-mono bg-white border border-slate-200 px-2 py-0.5 rounded text-slate-500">
+            <div className="flex items-center flex-wrap gap-1.5 sm:gap-2 mt-0.5">
+              <span className="text-[10px] sm:text-xs font-mono bg-white border border-slate-200 px-1.5 sm:px-2 py-0.5 rounded text-slate-500 truncate max-w-[80px] sm:max-w-none">
                 {volunteer.badge_id || "No ID"}
               </span>
-              <span className="text-xs font-semibold text-slate-500">
-                • {volunteer.assigned_count} Tasks Assigned
+              <span className="text-[10px] sm:text-xs font-semibold text-slate-500 whitespace-nowrap">
+                • {volunteer.assigned_count} Tasks
               </span>
             </div>
           </div>
         </div>
-        <div className="text-slate-400 bg-white p-2 rounded-full shadow-sm border border-slate-100">
-          {isExpanded ? <ChevronUp size={20} /> : <ChevronDown size={20} />}
+        <div className="text-slate-400 bg-white p-1.5 sm:p-2 rounded-full shadow-sm border border-slate-100 shrink-0">
+          {isExpanded ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
         </div>
       </button>
 
       {isExpanded && (
-        <div className="p-6 border-t border-slate-200 bg-slate-50/30">
+        <div className="p-3 sm:p-6 border-t border-slate-200 bg-slate-50/30">
           {volunteer.applications.length === 0 ? (
             <p className="text-sm text-slate-500 text-center py-6">
-              No applications have been allocated to this volunteer yet.
+              No applications allocated yet.
             </p>
           ) : (
-            <div className="flex flex-col gap-4">
+            <div className="flex flex-col gap-3 sm:gap-4">
               {volunteer.applications.map((app) => (
                 <ApplicationOperationRow
                   key={`${app.type}-${app.id}`}
@@ -174,6 +174,42 @@ const VolunteerAccordion = ({ volunteer, refreshData }) => {
           )}
         </div>
       )}
+    </div>
+  );
+};
+
+// ==========================================
+// SUB-COMPONENT: SPLIT BUTTON
+// ==========================================
+const FileActionSplitButton = ({ filePath, label }) => {
+  if (!filePath) {
+    return (
+      <div className="flex items-center justify-center bg-slate-50 border border-slate-100 text-slate-400 rounded-md px-3 h-[36px] text-xs font-bold cursor-not-allowed w-full sm:w-auto shrink-0">
+        {label} Missing
+      </div>
+    );
+  }
+
+  const previewUrl = `${import.meta.env.VITE_BACKEND_URL}/team-lead/file/preview?path=${encodeURIComponent(filePath)}`;
+  const downloadUrl = `${import.meta.env.VITE_BACKEND_URL}/team-lead/file/download?path=${encodeURIComponent(filePath)}`;
+
+  return (
+    <div className="flex rounded-md shadow-sm border border-slate-200 h-[36px] w-full sm:w-auto shrink-0">
+      <a
+        href={previewUrl}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="flex-1 flex items-center justify-center gap-1.5 px-3 bg-white hover:bg-slate-50 text-slate-700 rounded-l-md border-r border-slate-200 transition-colors min-w-0"
+      >
+        <Eye size={14} className="shrink-0" />
+        <span className="text-xs font-bold truncate">{label}</span>
+      </a>
+      <a
+        href={downloadUrl}
+        className="flex items-center justify-center px-3 bg-slate-50 hover:bg-slate-100 text-blue-600 rounded-r-md transition-colors shrink-0"
+      >
+        <Download size={14} />
+      </a>
     </div>
   );
 };
@@ -202,7 +238,7 @@ const ApplicationOperationRow = ({ application, refreshData }) => {
       const submitData = new FormData();
       submitData.append("id", application.id);
       submitData.append("type", application.type);
-      submitData.append("participant_id", application.id); // Fallback
+      submitData.append("participant_id", application.id);
       submitData.append("agency", agency);
       submitData.append("locality", locality);
 
@@ -236,7 +272,7 @@ const ApplicationOperationRow = ({ application, refreshData }) => {
       const submitData = new FormData();
       submitData.append("id", application.id);
       submitData.append("type", application.type);
-      submitData.append("participant_id", application.id); // Fallback
+      submitData.append("participant_id", application.id);
       submitData.append("visaFile", file);
 
       const res = await fetch(
@@ -261,46 +297,41 @@ const ApplicationOperationRow = ({ application, refreshData }) => {
 
   return (
     <div className="bg-white border border-slate-200 rounded-xl shadow-sm flex flex-col relative overflow-hidden transition-all hover:shadow-md">
-      {/* ACTION ERROR INLINE */}
+      {/* Inline Error */}
       {actionError && (
-        <div className="bg-red-50 text-red-600 text-xs px-4 py-2 border-b border-red-100 flex items-center justify-between">
-          <span>{actionError}</span>
+        <div className="bg-red-50 text-red-600 text-[11px] sm:text-xs px-3 sm:px-4 py-2 border-b border-red-100 flex items-center justify-between">
+          <span className="truncate pr-2">{actionError}</span>
           <button
             onClick={() => setActionError(null)}
-            className="font-bold ml-4"
+            className="font-bold shrink-0"
           >
             ✕
           </button>
         </div>
       )}
 
-      <div className="flex flex-col xl:flex-row items-start xl:items-center gap-4 p-4">
-        {/* 1. Identity & Status Column */}
-        <div className="flex items-center gap-4 w-full xl:w-[30%] shrink-0">
-          <div className="w-12 h-12 bg-slate-100 rounded-full flex items-center justify-center shrink-0 overflow-hidden border border-slate-200">
+      <div className="flex flex-col xl:flex-row items-start xl:items-center gap-3 sm:gap-4 p-3 sm:p-4">
+        {/* 1. Identity Column (Fixed 22% width on xl to prevent shifting) */}
+        <div className="flex items-center gap-3 w-full xl:w-[22%] shrink-0 min-w-0">
+          <div className="w-10 h-10 sm:w-12 sm:h-12 bg-slate-100 rounded-full flex items-center justify-center shrink-0 overflow-hidden border border-slate-200">
             {application.photo ? (
               <img
-                src={`${import.meta.env.VITE_BACKEND_URL}/${application.photo}`}
+                src={`${import.meta.env.VITE_BACKEND_URL}/team-lead/file/preview?path=${encodeURIComponent(application.photo)}`}
                 alt={application.name}
                 className="w-full h-full object-cover"
               />
             ) : (
-              <UserIcon size={24} className="text-slate-400" />
+              <UserIcon size={20} className="text-slate-400 sm:w-6 sm:h-6" />
             )}
           </div>
-          <div className="flex flex-col">
-            <h5
-              className="font-bold text-slate-900 text-sm truncate max-w-[150px] sm:max-w-[200px]"
-              title={application.name}
-            >
+          <div className="flex flex-col min-w-0 flex-1">
+            <h5 className="font-bold text-slate-900 text-sm truncate pr-2">
               {application.name}
             </h5>
-            <div className="flex items-center flex-wrap gap-2 mt-1">
+            <div className="flex items-center flex-wrap gap-1.5 sm:gap-2 mt-0.5">
               <span className="text-[10px] font-mono bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded border border-slate-200">
                 {application.badge}
               </span>
-
-              {/* Dynamic Type Badge */}
               <span
                 className={`px-1.5 py-0.5 rounded border text-[9px] font-bold uppercase tracking-wider ${
                   application.type === "participant"
@@ -308,149 +339,114 @@ const ApplicationOperationRow = ({ application, refreshData }) => {
                     : "bg-amber-50 text-amber-700 border-amber-200"
                 }`}
               >
-                {application.type === "participant"
-                  ? "Participant"
-                  : "Accompanying"}
+                {application.type === "participant" ? "Primary" : "Accomp"}
               </span>
-
               <div
-                className={`px-2 py-0.5 rounded-md border text-[10px] font-bold uppercase tracking-wider flex items-center gap-1 ${
+                className={`px-1.5 py-0.5 rounded-md border text-[10px] font-bold uppercase tracking-wider flex items-center gap-1 ${
                   isApproved
                     ? "bg-emerald-50 text-emerald-700 border-emerald-200"
                     : "bg-orange-50 text-orange-700 border-orange-200"
                 }`}
               >
                 {isApproved ? <CheckCircle size={10} /> : <Clock size={10} />}
-                {application.visa_status}
+                <span className="truncate max-w-[60px] sm:max-w-none">
+                  {application.visa_status}
+                </span>
               </div>
             </div>
           </div>
         </div>
 
-        {/* 2. Metadata Inputs Column */}
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full xl:w-[40%] bg-slate-50/50 p-2 rounded-lg border border-slate-100">
-          <div className="relative flex-1">
-            <div className="absolute inset-y-0 left-2 flex items-center pointer-events-none">
-              <Building size={14} className="text-slate-400" />
-            </div>
+        {/* 2. Metadata Inputs Column (Takes remaining flexible space safely) */}
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full xl:flex-1 bg-slate-50/50 p-2 sm:p-2.5 rounded-lg border border-slate-100 min-w-0">
+          <div className="relative w-full sm:flex-1 min-w-0">
+            <Building
+              size={14}
+              className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
+            />
             <input
               type="text"
               value={agency}
               onChange={(e) => setAgency(e.target.value)}
               placeholder="Agency..."
-              className="w-full text-xs rounded-md border border-slate-200 py-2 pl-8 pr-2 outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-400 transition-all bg-white"
+              className="w-full text-xs rounded-md border border-slate-200 h-[38px] pl-8 pr-2 outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-400 transition-all bg-white"
             />
           </div>
 
-          <div className="relative flex-1">
-            <div className="absolute inset-y-0 left-2 flex items-center pointer-events-none">
-              <MapPin size={14} className="text-slate-400" />
-            </div>
+          <div className="relative w-full sm:flex-1 min-w-0">
+            <MapPin
+              size={14}
+              className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
+            />
             <input
               type="text"
               value={locality}
               onChange={(e) => setLocality(e.target.value)}
               placeholder="Locality..."
-              className="w-full text-xs rounded-md border border-slate-200 py-2 pl-8 pr-2 outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-400 transition-all bg-white"
+              className="w-full text-xs rounded-md border border-slate-200 h-[38px] pl-8 pr-2 outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-400 transition-all bg-white"
             />
           </div>
 
           <button
             onClick={handleMetaSubmit}
             disabled={!hasMetaChanged || isSavingMeta}
-            className="shrink-0 inline-flex items-center justify-center gap-1.5 bg-blue-50 text-blue-700 hover:bg-blue-100 font-bold py-2 px-3 rounded-md transition-all text-xs disabled:opacity-50 disabled:cursor-not-allowed border border-blue-100 h-full min-h-[34px]"
+            title="Save Details"
+            className="shrink-0 inline-flex items-center justify-center gap-1.5 font-bold rounded-md transition-all text-xs disabled:cursor-not-allowed w-full sm:w-auto h-[38px] px-4 sm:px-3 mt-1 sm:mt-0 
+            bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-100 shadow-sm disabled:shadow-none disabled:border-slate-200 disabled:bg-slate-50 disabled:text-slate-400"
           >
             {isSavingMeta ? (
               <Loader2 size={14} className="animate-spin" />
             ) : (
               <Save size={14} />
             )}
-            <span className="sm:hidden xl:inline">Save</span>
+            {/* The word "Save" is hidden on standard desktops (xl) so the box doesn't squash, visible on mobile and ultra-wides */}
+            <span className="sm:hidden 2xl:inline">Save</span>
           </button>
         </div>
 
-        {/* 3. Action Buttons Column */}
-        <div className="flex flex-wrap xl:flex-nowrap items-center xl:justify-end gap-2 w-full xl:w-[30%] shrink-0 pt-2 xl:pt-0 border-t border-slate-100 xl:border-none">
-          <div className="flex gap-2 flex-1 xl:flex-none">
-            <a
-              href={
-                application.photo
-                  ? `${import.meta.env.VITE_BACKEND_URL}/team-lead/download-photo/${extractFilename(application.photo)}`
-                  : "#"
-              }
-              target="_blank"
-              rel="noopener noreferrer"
-              title="Download Photo"
-              className={`flex-1 xl:flex-none flex items-center justify-center p-2 rounded-md transition-all shadow-sm ${
-                application.photo
-                  ? "bg-white border border-slate-200 hover:bg-slate-50 text-slate-700"
-                  : "bg-slate-50 border border-slate-100 text-slate-300 pointer-events-none"
-              }`}
-            >
-              <ImageIcon size={16} />
-              <span className="text-xs font-bold ml-1.5 xl:hidden">Photo</span>
-            </a>
+        {/* 3. Action Buttons Column (Takes exact space needed) */}
+        <div className="grid grid-cols-2 sm:flex sm:flex-wrap xl:flex-nowrap items-center xl:justify-end gap-2 w-full xl:w-auto shrink-0 pt-3 mt-1 xl:pt-0 xl:mt-0 border-t border-slate-100 xl:border-none">
+          <FileActionSplitButton filePath={application.photo} label="Photo" />
+          <FileActionSplitButton
+            filePath={application.passport}
+            label="Passport"
+          />
 
-            <a
-              href={
-                application.passport
-                  ? `${import.meta.env.VITE_BACKEND_URL}/team-lead/download-passport/${extractFilename(application.passport)}`
-                  : "#"
-              }
-              target="_blank"
-              rel="noopener noreferrer"
-              title="Download Passport"
-              className={`flex-1 xl:flex-none flex items-center justify-center p-2 rounded-md transition-all shadow-sm ${
-                application.passport
-                  ? "bg-white border border-slate-200 hover:bg-slate-50 text-slate-700"
-                  : "bg-slate-50 border border-slate-100 text-slate-300 pointer-events-none"
-              }`}
-            >
-              <FileText size={16} />
-              <span className="text-xs font-bold ml-1.5 xl:hidden">
-                Passport
-              </span>
-            </a>
-          </div>
+          {isApproved && application.visa && (
+            <FileActionSplitButton filePath={application.visa} label="Visa" />
+          )}
 
-          <div className="flex items-center gap-2 flex-1 xl:flex-none w-full xl:w-auto">
-            {isApproved && application.visa && (
-              <a
-                href={`${import.meta.env.VITE_BACKEND_URL}/team-lead/download-visa/${extractFilename(application.visa)}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                title="Download Visa PDF"
-                className="flex-1 xl:flex-none flex items-center justify-center p-2 bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 rounded-md transition-all shadow-sm"
-              >
-                <Download size={16} />
-                <span className="text-xs font-bold ml-1.5 xl:hidden">Visa</span>
-              </a>
+          <label
+            className={`flex items-center justify-center text-xs font-bold rounded-md transition-all shadow-sm cursor-pointer whitespace-nowrap h-[36px] w-full sm:w-auto px-3 shrink-0 ${
+              !isApproved || !application.visa ? "col-span-2" : ""
+            } ${
+              isUploading
+                ? "bg-blue-50 text-blue-400 border border-blue-100 cursor-wait"
+                : isApproved
+                  ? "bg-white border border-blue-200 text-blue-600 hover:bg-blue-50"
+                  : "bg-blue-600 border border-blue-700 text-white hover:bg-blue-700"
+            }`}
+          >
+            {isUploading ? (
+              <Loader2 size={14} className="animate-spin mr-1.5" />
+            ) : (
+              <Upload size={14} className="mr-1.5" />
             )}
-
-            <label
-              className={`flex-1 xl:flex-none text-xs font-bold py-2 px-3 rounded-md transition-all flex items-center justify-center gap-1.5 shadow-sm cursor-pointer whitespace-nowrap ${
-                isUploading
-                  ? "bg-blue-50 text-blue-400 border border-blue-100 cursor-wait"
-                  : isApproved
-                    ? "bg-white border border-blue-200 text-blue-600 hover:bg-blue-50"
-                    : "bg-blue-600 border border-blue-700 text-white hover:bg-blue-700"
-              }`}
-            >
-              {isUploading ? (
-                <Loader2 size={14} className="animate-spin" />
-              ) : (
-                <Upload size={14} />
-              )}
-              {isUploading ? "..." : isApproved ? "Update" : "Upload"}
-              <input
-                type="file"
-                accept=".pdf,.jpg,.jpeg,.png"
-                className="hidden"
-                onChange={handleVisaUpload}
-                disabled={isUploading}
-              />
-            </label>
-          </div>
+            <span className="truncate">
+              {isUploading
+                ? "Uploading..."
+                : isApproved
+                  ? "Update Visa"
+                  : "Upload Visa"}
+            </span>
+            <input
+              type="file"
+              accept=".pdf,.jpg,.jpeg,.png"
+              className="hidden"
+              onChange={handleVisaUpload}
+              disabled={isUploading}
+            />
+          </label>
         </div>
       </div>
     </div>
