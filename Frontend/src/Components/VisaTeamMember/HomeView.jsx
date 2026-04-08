@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback } from "react";
 import {
   User,
   QrCode,
@@ -9,7 +9,6 @@ import {
   CheckCircle,
   Clock,
   Target,
-  Loader2,
 } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import { jsPDF } from "jspdf";

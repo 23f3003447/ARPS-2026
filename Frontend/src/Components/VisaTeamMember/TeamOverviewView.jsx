@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback } from "react";
 import {
   Users,
   AlertCircle,
@@ -16,12 +16,6 @@ import {
   Save,
   ShieldCheck, // New icon for the Team Lead
 } from "lucide-react";
-
-// Helper to extract filename from a full path
-const extractFilename = (path) => {
-  if (!path) return "";
-  return path.split("/").pop();
-};
 
 const TeamOverviewView = () => {
   const [lead, setLead] = useState(null);

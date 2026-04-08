@@ -1,7 +1,5 @@
-import React, { useState } from "react";
+import  { useState } from "react";
 import { Plane, Home, FileText } from "lucide-react";
-
-// Import your isolated modules
 import VisaModule from "./VisaModule";
 import TransportModule from "./TransportModule";
 import AccommodationModule from "./AccommodationModule";

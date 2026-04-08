@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   User,
@@ -12,8 +12,6 @@ import {
   Mail,
   Camera,
 } from "lucide-react";
-
-// --- Data Constants ---
 
 const participant_CATEGORIES = [
   "Pranth",
@@ -198,7 +196,7 @@ const ParticipantRegistrationForm = () => {
     let isValid = true;
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     const MAX_FILE_SIZE = 2 * 1024 * 1024; // 2MB
-    const allowedTypes = ["application/pdf", "image/jpeg", "image/jpg"];
+    const allowedTypes = ["application/pdf"];
 
     // Personal Details
     if (!formData.fullName.trim()) newErrors.fullName = "Full Name is required";
@@ -290,7 +288,7 @@ const ParticipantRegistrationForm = () => {
           newErrors.passportFile = "File size exceeds 2MB limit";
         }
         if (!allowedTypes.includes(formData.passportFile.type)) {
-          newErrors.passportFile = "Only PDF, JPEG, and JPG files are allowed";
+          newErrors.passportFile = "Only PDF files are allowed";
         }
       }
     }
@@ -299,6 +297,13 @@ const ParticipantRegistrationForm = () => {
       newErrors.photoFile = "Passport size photo is required";
     } else if (formData.photoFile.size > MAX_FILE_SIZE) {
       newErrors.photoFile = "Photo exceeds 2MB limit";
+    }
+    if (
+      !["image/jpg", "image/jpeg", "image/png"].includes(
+        formData.photoFile.type,
+      )
+    ) {
+      newErrors.photoFile = "Only PDF, JPG, or PNG files are allowed";
     }
 
     if (Object.keys(newErrors).length > 0) {
@@ -820,7 +825,7 @@ const ParticipantRegistrationForm = () => {
                     {/* PASSPORT COPY UPLOAD */}
                     <div className="col-span-1 md:col-span-3">
                       <label className="block text-sm font-medium text-gray-700 mb-1">
-                        Upload Passport Copy (.pdf, .jpeg, .jpg){" "}
+                        Upload Passport Copy (.pdf){" "}
                         <span className="text-red-500">*</span>
                       </label>
                       <div
@@ -842,15 +847,13 @@ const ParticipantRegistrationForm = () => {
                                 name="file-upload"
                                 type="file"
                                 className="sr-only"
-                                accept=".pdf,.jpg,.jpeg"
+                                accept=".pdf"
                                 onChange={handleFileChange}
                               />
                             </label>
-                            <p className="pl-1">or drag and drop</p>
+                            {/* <p className="pl-1">or drag and drop</p> */}
                           </div>
-                          <p className="text-xs text-gray-500">
-                            PDF, JPG, or JPEG up to 2MB
-                          </p>
+                          <p className="text-xs text-gray-500">PDF up to 2MB</p>
                           {formData.passportFile && (
                             <p className="text-sm text-green-600 font-semibold mt-2">
                               Selected: {formData.passportFile.name}
@@ -872,7 +875,7 @@ const ParticipantRegistrationForm = () => {
           {/* PASSPORT SIZE PHOTO */}
           <div className="col-span-1 md:col-span-3">
             <label className="block text-sm font-medium text-gray-700 mb-1">
-              Upload Passport Size Photo (.jpeg, .jpg){" "}
+              Upload Passport Size Photo (.jpeg, .jpg, .png){" "}
               <span className="text-red-500">*</span>
             </label>
             <div
@@ -894,12 +897,14 @@ const ParticipantRegistrationForm = () => {
                       name="photoFile"
                       type="file"
                       className="sr-only"
-                      accept=".jpg,.jpeg"
+                      accept=".jpg,.jpeg,.png"
                       onChange={handleFileChange}
                     />
                   </label>
                 </div>
-                <p className="text-xs text-gray-500">JPG or JPEG up to 2MB</p>
+                <p className="text-xs text-gray-500">
+                  JPG, JPEG, or PNG up to 2MB
+                </p>
                 {formData.photoFile && (
                   <p className="text-sm text-green-600 font-semibold mt-2">
                     Selected: {formData.photoFile.name}

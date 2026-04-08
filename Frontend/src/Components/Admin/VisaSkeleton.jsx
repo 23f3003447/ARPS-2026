@@ -1,5 +1,3 @@
-import React from "react";
-
 const VisaSkeleton = () => {
   return (
     <div className="animate-fadeIn pb-10 font-sans">

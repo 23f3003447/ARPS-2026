@@ -1,6 +1,5 @@
-import React, { useState, useEffect, useCallback } from "react";
+import  { useState, useEffect, useCallback } from "react";
 import { User, AlertCircle, Search, Download } from "lucide-react";
-import ParticipantsSkeleton from "./UserViewSkeleton";
 import UserViewSkeleton from "./UserViewSkeleton";
 
 const UsersView = () => {

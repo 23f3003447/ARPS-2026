@@ -1,5 +1,3 @@
-import React from "react";
-
 const AllocationSkeleton = () => {
   return (
     <div className="animate-fadeIn pb-12 font-sans max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-10">

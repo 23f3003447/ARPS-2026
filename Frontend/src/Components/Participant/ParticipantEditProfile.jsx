@@ -1,9 +1,6 @@
-import React, { useState, useEffect } from "react";
+import  { useState, useEffect } from "react";
 import {
   User,
-  Mail,
-  MapPin,
-  Calendar,
   HeartPulse,
   ShieldAlert,
   Phone,
@@ -11,9 +8,7 @@ import {
   Save,
   ArrowLeft,
   Utensils,
-  Camera,
   FileText,
-  Loader2,
   AlertCircle,
 } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";

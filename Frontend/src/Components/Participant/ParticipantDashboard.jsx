@@ -20,9 +20,7 @@ import DashboardErrorState from "./DashboardErrorState";
 
 // Import your sub-components
 import AccompanyView from "../Accompany/AccompanyView";
-import ParticipantEditProfile from "./ParticipantEditProfile"; // <-- NEW IMPORT
-// import VisaView from "./VisaView";
-// import TransportView from "./TransportView";
+import ParticipantEditProfile from "./ParticipantEditProfile";
 
 const ParticipantDashboard = () => {
   const { user, loading: authloding } = useAuth();

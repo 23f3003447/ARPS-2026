@@ -1,5 +1,3 @@
-import React from "react";
-
 const ParticipantEditProfileSkeleton = () => {
   return (
     <div className="min-h-screen bg-slate-50 font-sans p-4 md:p-8 animate-pulse">

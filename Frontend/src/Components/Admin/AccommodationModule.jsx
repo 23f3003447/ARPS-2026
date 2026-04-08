@@ -1,5 +1,3 @@
-// Example: TransportModule.jsx
-import React from "react";
 import { ArrowLeft } from "lucide-react";
 
 const AccommodationModule = ({ moduleInfo, goBack }) => {

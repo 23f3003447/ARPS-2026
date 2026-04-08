@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback } from "react";
 import {
   Users,
   AlertCircle,
@@ -32,7 +32,7 @@ const VisaModule = () => {
 
       const res = await fetch(
         `${import.meta.env.VITE_BACKEND_URL}/admin/team-overview?${params}`,
-        { credentials: "include" }
+        { credentials: "include" },
       );
 
       if (!res.ok) throw new Error("Failed to load team");
@@ -71,14 +71,14 @@ const VisaModule = () => {
 
   return (
     <div className="animate-fadeIn pb-12 font-sans max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 mt-6 sm:mt-10">
-      
       <div className="mb-6 sm:mb-10 px-1 sm:px-0">
         <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight flex items-center gap-2 sm:gap-3">
           <Users className="text-blue-600 shrink-0" size={28} />
           Team Visa Administration
         </h2>
         <p className="text-slate-500 mt-1 sm:mt-2 text-sm sm:text-lg">
-          Monitor team leads, volunteers, and participant visa application statuses.
+          Monitor team leads, volunteers, and participant visa application
+          statuses.
         </p>
       </div>
 
@@ -99,7 +99,7 @@ const VisaModule = () => {
                 <ShieldCheck size={28} className="sm:w-8 sm:h-8" />
               )}
             </div>
-            
+
             <div className="min-w-0 flex-1">
               <p className="text-[10px] sm:text-xs text-blue-600 font-bold uppercase tracking-wider mb-0.5">
                 Team Lead
@@ -122,14 +122,17 @@ const VisaModule = () => {
       ========================= */}
       <div>
         <h3 className="text-lg sm:text-xl font-bold text-slate-800 flex items-center gap-2 mb-4 sm:mb-6 px-1 sm:px-0">
-          <Users size={20} className="text-slate-400" /> 
+          <Users size={20} className="text-slate-400" />
           Team Members ({teamData.members.length})
         </h3>
 
         {teamData.members.length > 0 ? (
           <div className="space-y-4 sm:space-y-6">
             {teamData.members.map((member) => (
-              <VolunteerAccordion key={member.volunteer_id || member.id} volunteer={member} />
+              <VolunteerAccordion
+                key={member.volunteer_id || member.id}
+                volunteer={member}
+              />
             ))}
           </div>
         ) : (
@@ -218,7 +221,6 @@ const ApplicationRow = ({ app }) => {
   return (
     <div className="bg-white border border-slate-200 rounded-xl shadow-sm flex flex-col relative overflow-hidden transition-all hover:shadow-md">
       <div className="flex flex-col xl:flex-row items-start xl:items-center gap-3 sm:gap-4 p-3 sm:p-4">
-        
         {/* 1. Identity Column */}
         <div className="flex items-center gap-3 w-full xl:w-[25%] shrink-0 min-w-0">
           <div className="w-10 h-10 sm:w-12 sm:h-12 bg-slate-100 rounded-full flex items-center justify-center shrink-0 overflow-hidden border border-slate-200">
@@ -270,16 +272,28 @@ const ApplicationRow = ({ app }) => {
           <div className="flex items-center gap-2 w-full sm:flex-1 min-w-0 text-sm text-slate-600">
             <Building size={14} className="text-slate-400 shrink-0" />
             <span className="truncate font-medium">
-              {app.agency ? app.agency : <span className="text-slate-400 italic">No Agency Provided</span>}
+              {app.agency ? (
+                app.agency
+              ) : (
+                <span className="text-slate-400 italic">
+                  No Agency Provided
+                </span>
+              )}
             </span>
           </div>
-          
+
           <div className="hidden sm:block w-px h-6 bg-slate-200"></div>
 
           <div className="flex items-center gap-2 w-full sm:flex-1 min-w-0 text-sm text-slate-600">
             <MapPin size={14} className="text-slate-400 shrink-0" />
             <span className="truncate">
-              {app.locality ? app.locality : <span className="text-slate-400 italic">No Locality Provided</span>}
+              {app.locality ? (
+                app.locality
+              ) : (
+                <span className="text-slate-400 italic">
+                  No Locality Provided
+                </span>
+              )}
             </span>
           </div>
         </div>

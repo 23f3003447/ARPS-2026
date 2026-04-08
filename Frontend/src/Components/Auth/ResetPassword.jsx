@@ -1,6 +1,6 @@
-import React, { useState, useEffect } from "react";
-import { useSearchParams, useNavigate, Link, replace } from "react-router-dom";
-import { Lock, ArrowRight, ArrowLeft } from "lucide-react";
+import { useState, useEffect } from "react";
+import { useSearchParams, useNavigate, Link } from "react-router-dom";
+import { Lock, ArrowLeft } from "lucide-react";
 
 const ResetPassword = () => {
   const [searchParams] = useSearchParams();

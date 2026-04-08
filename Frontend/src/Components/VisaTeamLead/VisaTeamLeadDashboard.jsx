@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import { useState } from "react";
 import HomeView from "./HomeView";
 import ParticipantAllocation from "./ParticipantAllocation";
 import TeamOverviewView from "./TeamOverviewView";

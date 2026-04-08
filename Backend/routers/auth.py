@@ -1,7 +1,9 @@
+import os
+
 import models
 
 from utils.dependencies import get_current_user
-from utils.jwt import create_reset_token, verify_token
+from utils.jwt import create_reset_token, verify_token, create_access_token
 from utils.security import decrypt_data, hash_for_search, hash_password, verify_password
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -11,6 +13,9 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Response
 from schemas import ForgotPasswordRequest, LoginRequest, LoginResponse, ResetPasswordRequest
 from database import get_db
 from pydantic import EmailStr, TypeAdapter
+from dotenv import load_dotenv
+
+load_dotenv()
 
 router = APIRouter(prefix="/auth", tags=["Auth"])
 
@@ -179,8 +184,8 @@ async def forgot_password(
     # 🔐 CREATE TOKEN
     # =========================
     token = create_reset_token(email)
-
-    reset_link = f"http://localhost:3000/reset-password?token={token}"
+    reset_url = os.getenv("FRONTEND_URL")
+    reset_link = f"{reset_url}/reset-password?token={token}"
 
     # =========================
     # 🔓 DECRYPT EMAIL

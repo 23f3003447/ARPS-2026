@@ -1,4 +1,3 @@
-import React from "react";
 import { Users, UserCheck } from "lucide-react";
 
 const RoleSelectionModal = ({ onSelect }) => {

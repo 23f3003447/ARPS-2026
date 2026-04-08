@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback } from "react";
 import {
   Users,
   AlertCircle,
@@ -15,11 +15,6 @@ import {
   Eye,
   Save,
 } from "lucide-react";
-
-const extractFilename = (path) => {
-  if (!path) return "";
-  return path.split("/").pop();
-};
 
 const TeamOverviewView = () => {
   const [teamOverview, setTeamOverview] = useState([]);

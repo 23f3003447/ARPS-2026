@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback } from "react";
 import {
   Users,
   Plus,
@@ -10,7 +10,6 @@ import {
   User as UserIcon,
   AlertCircle,
   Loader2,
-  Trash2,
   Download,
   Image as ImageIcon,
   HeartPulse,
@@ -122,7 +121,7 @@ const AccompanyView = () => {
     } else {
       if (
         fieldName === "photo_file" &&
-        !["image/jpeg", "image/png"].includes(file.type)
+        !["image/jpeg", "image/png", "image/jpg"].includes(file.type)
       ) {
         errorMsg = "Only .jpg, .jpeg, or .png are allowed.";
       } else if (

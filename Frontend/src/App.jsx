@@ -1,4 +1,3 @@
-import React from "react";
 import {
   BrowserRouter as Router,
   Routes,
@@ -11,29 +10,16 @@ import {
 import { AuthProvider, useAuth } from "./context/AuthContext";
 
 // Components
-import ArpsLoginPage from "./Components/ArpsLoginPage";
-import ArpsForgotPassword from "./Components/ArpsForgotPassword";
+import ArpsLoginPage from "./Components/Auth/ArpsLoginPage";
+import ArpsForgotPassword from "./Components/Auth/ArpsForgotPassword";
 import RegisterPage from "./Components/Registration/RegisterPage";
 import ArpsHomePage from "./Components/ArpsHomePage";
-import ArpsNotFound from "./Components/ArpsNotFound";
+import ArpsNotFound from "./Components/Utils/ArpsNotFound";
 import ProtectedRoute from "./Components/ProtectedRoute";
-import Header from "./Components/Header";
-import Footer from "./Components/Footer";
-import TravelDetails from "./Components/TravelDetails";
-import VisaDepartmentDashboard from "./Components/VisaDepartmentDashboard";
+import Header from "./Components/Utils/Header";
+import Footer from "./Components/Utils/Footer";
 import Dashboard from "./Components/Dashboard";
-import AdminDashboard from "./Components/AdminDashboard";
-import VisaTeamPage from "./Components/VisaTeamPage";
-import TeamMemberUsers from "./Components/TeamMemberUser";
-import ResetPassword from "./Components/ResetPassword";
-import ParticipantEditProfile from "./Components/Participant/ParticipantEditProfile";
-import VisaTeam from "./Components/VisaTeam";
-import TeamsList from "./Components/TeamsList";
-import MemberParticipants from "./Components/MemberParticipants";
-import VolunteersApproval from "./Components/VolunteersApproval";
-// import TeamLeadDashboard from "./Components/TeamLeadDashboard";
-import TeamMemberDashboard from "./Components/TeamMemberDashboard";
-import AccompanyView from "./Components/Accompany/AccompanyView";
+import ResetPassword from "./Components/Auth/ResetPassword";
 
 // Layout Component
 const MainLayout = () => (
@@ -80,22 +66,6 @@ const AppContent = () => {
         {/* --- PROTECTED ROUTES --- */}
         <Route element={<ProtectedRoute />}>
           <Route path="/dashboard" element={<Dashboard />} />
-          <Route path="/edit-profile" element={<ParticipantEditProfile />} />
-          <Route path="/travel-details" element={<TravelDetails />} />
-          <Route path="/visa/team/:id" element={<VisaDepartmentDashboard />} />
-          <Route path="/admin" element={<AdminDashboard />} />
-          <Route path="/admin/visa" element={<VisaTeamPage />} />
-          <Route path="/admin/visa/:memberId" element={<TeamMemberUsers />} />
-          <Route path="/admin/teams" element={<TeamsList />} />
-          <Route path="/admin/team/visa" element={<VisaTeam />} />
-          <Route path="/admin/volunteers" element={<VolunteersApproval />} />
-          <Route path="/accompany" element={<AccompanyView />} />
-          {/* <Route path="/lead/dashboard" element={<TeamLeadDashboard />} /> */}
-          <Route path="/member/dashboard" element={<TeamMemberDashboard />} />
-          <Route
-            path="/admin/visa/member/:id"
-            element={<MemberParticipants />}
-          />
         </Route>
 
         {/* Catch-all for 404s */}
