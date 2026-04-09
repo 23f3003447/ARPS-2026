@@ -1,58 +1,104 @@
+import { useState, useEffect } from "react";
 import { useAuth } from "../context/AuthContext";
 
-// Import all specific dashboards
 import ParticipantDashboard from "./Participant/ParticipantDashboard";
 import AdminDashboard from "./Admin/AdminDashboard";
 import VisaTeamLeadDashboard from "./VisaTeamLead/VisaTeamLeadDashboard";
 import VisaTeamMemberDashboard from "./VisaTeamMember/VisaTeamMemberDashboard";
 
+// import RoleSelectionModal from "../components/RoleSelectionModal";
+
 const Dashboard = () => {
-  const { user } = useAuth();
-  if (!user) return <p>Loading...</p>;
+  const { user, setUser } = useAuth();
   console.log(user);
 
-  const renderDashboard = () => {
-    // Normalize properties for safe comparison
-    const role = user.role ? user.role : null;
-    const team = user.team ? user.team : null;
+  const [showModal, setShowModal] = useState(false);
 
-    // 1. High-Level Admin Check
+  useEffect(() => {
+    if (user && Array.isArray(user.role)) {
+      setShowModal(true);
+    }
+  }, [user]);
+
+  if (!user) return <p>Loading...</p>;
+
+  const handleRoleSelect = (selectedRole) => {
+    setUser({
+      ...user,
+      role: selectedRole,
+      team:
+        selectedRole === "participant" || selectedRole === "Admin"
+          ? null
+          : user.team,
+    });
+
+    setShowModal(false);
+  };
+
+  const renderDashboard = () => {
+    const role = user.role;
+    const team = user.team;
+
+    // ✅ ADMIN
     if (role === "Admin") {
       return <AdminDashboard />;
     }
 
+    // ✅ PARTICIPANT
     if (role === "participant") {
       return <ParticipantDashboard />;
     }
 
-    // ✅ TEAM LEADS
+    // ✅ TEAM LEAD
     if (role === "Team Lead" && team === "Visa") {
       return <VisaTeamLeadDashboard />;
     }
 
-    // if (role === "Team Lead" && team === "travel") {
-    //   return <TravelLeadDashboard />;
-    // }
-
-    // if (role === "Team Lead" && team === "accomodation") {
-    //   return <AccommodationLeadDashboard />;
-    // }
-
-    // // ✅ TEAM MEMBERS
+    // ✅ TEAM MEMBER
     if (role === "Team Member" && team === "Visa") {
       return <VisaTeamMemberDashboard />;
     }
 
-    // if (role === "Team Member" && team === "travel") {
-    //   return <TravelDashboard />;
-    // }
-
-    // if (role === "Team Member" && team === "accomodation") {
-    //   return <AccommodationDashboard />;
-    // }
+    return <p>No dashboard available</p>;
   };
 
-  return <main className="">{renderDashboard()}</main>;
+  return (
+    <main>
+      {/* 🔥 ROLE SELECTION MODAL */}
+      {showModal && (
+        <RoleSelectionModal roles={user.role} onSelect={handleRoleSelect} />
+      )}
+
+      {/* DASHBOARD */}
+      {!showModal && renderDashboard()}
+    </main>
+  );
+};
+
+const RoleSelectionModal = ({ roles, onSelect }) => {
+  return (
+    <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50">
+      <div className="bg-white rounded-2xl shadow-2xl p-8 w-[350px] text-center animate-fadeIn">
+        <h2 className="text-2xl font-semibold mb-6 text-gray-800">
+          Select Your Role
+        </h2>
+
+        <div className="flex flex-col gap-3">
+          {roles.map((role) => (
+            <button
+              key={role}
+              onClick={() => onSelect(role)}
+              className="w-full py-2 px-4 rounded-xl bg-blue-500 text-white font-medium
+                         hover:bg-blue-600 transition duration-200
+                         active:scale-95"
+            >
+              {role}
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
 };
 
 export default Dashboard;

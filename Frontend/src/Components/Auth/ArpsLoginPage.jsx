@@ -125,7 +125,6 @@ const ArpsLoginPage = () => {
           name: result.name,
           role: result.role,
           team: result.team,
-          display_role: result.display_role,
         });
       } else {
         setStatusMessage({

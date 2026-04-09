@@ -19,7 +19,7 @@ load_dotenv()
 
 router = APIRouter(prefix="/auth", tags=["Auth"])
 
-@router.post("/login", response_model=LoginResponse)
+@router.post("/login")
 async def login_user(
     payload: LoginRequest,
     response: Response,
@@ -27,23 +27,13 @@ async def login_user(
 ):
     try:
         # =========================
-        # 🔐 HASH EMAIL
+        # 🔐 FIND USER
         # =========================
         email_hash = hash_for_search(payload.email)
 
-        # =========================
-        # 🔍 FETCH USER
-        # =========================
         result = await db.execute(
-            select(models.User)
-            .options(
-                selectinload(models.User.participant),
-                selectinload(models.User.volunteer).selectinload(models.Volunteer.role),
-                selectinload(models.User.volunteer).selectinload(models.Volunteer.team)
-            )
-            .where(models.User.email_hash == email_hash)
+            select(models.User).where(models.User.email_hash == email_hash)
         )
-
         user = result.scalars().first()
 
         if not user:
@@ -52,85 +42,90 @@ async def login_user(
         if not verify_password(payload.password, user.password):
             raise HTTPException(401, "Invalid email or password")
 
-        # 🔴 FIRST: Block blacklisted users immediately
         if user.is_blacklisted:
-            raise HTTPException(
-                status_code=403,
-                detail={"message": "Your account has been blocked"}
+            raise HTTPException(403, "Your account has been blocked")
+
+        user_id = user.id
+
+        # =========================
+        # 🔍 PARTICIPANT CHECK
+        # =========================
+        participant = (await db.execute(
+            select(models.Participant).where(
+                models.Participant.user_id == user_id,
+                models.Participant.approval_status == "Approved"
             )
+        )).scalars().first()
 
-        # 🟡 THEN: Check role approvals
+        # =========================
+        # 🔍 VOLUNTEER CHECK
+        # =========================
+        volunteer = (await db.execute(
+            select(models.Volunteer)
+            .options(
+                selectinload(models.Volunteer.role),
+                selectinload(models.Volunteer.team)
+            )
+            .where(
+                models.Volunteer.user_id == user_id,
+                models.Volunteer.approval_status == "Approved"
+            )
+        )).scalars().first()
+
+        # =========================
+        # 🎭 ROLE LOGIC
+        # =========================
         roles = []
+        team = None
 
-        if user.participant and user.participant.approval_status == "Approved":
+        # 🔹 PARTICIPANT
+        if participant:
             roles.append("participant")
 
-        if user.volunteer and user.volunteer.approval_status == "Approved":
-            roles.append("volunteer")
+        # 🔹 VOLUNTEER
+        if volunteer:
+            v_role = volunteer.role.role_name if volunteer.role else None
 
+            if v_role == "Admin":
+                roles.append("Admin")
+                team = None
+
+            elif v_role == "Team Lead":
+                roles.append("Team Lead")
+                team = volunteer.team.name if volunteer.team else None
+
+            elif v_role == "Team Member":
+                roles.append("Team Member")
+                team = volunteer.team.name if volunteer.team else None
+
+        # 🚫 NO ROLE
         if not roles:
-            raise HTTPException(
-                status_code=403,
-                detail={"message": "Your account is pending admin approval"}
-            )
-        # =========================
-        # 🔐 VERIFY PASSWORD
-        # =========================
-        
-        # Optional: Add this after password verification
-       
-        # =========================
-        # 🎭 MULTI-ROLE HANDLING
-        # =========================
-
-        primary_role = roles[0]  # default (frontend can switch)
-
-        team = None
-        display_role = None
-
-        if primary_role == "participant":
-            display_role = "Participant"
-
-        elif primary_role == "volunteer":
-            v_role = user.volunteer.role.role_name if user.volunteer and user.volunteer.role else "Volunteer"
-            team = user.volunteer.team.name if user.volunteer and user.volunteer.team else None
-
-            if v_role == "Team Lead" and team:
-                display_role = f"{team.capitalize()} Lead"
-            elif v_role == "Team Member" and team:
-                display_role = f"{team.capitalize()} Volunteer"
-            else:
-                display_role = v_role
+            raise HTTPException(403, "Your account is pending admin approval")
 
         # =========================
-        # 🎨 DISPLAY ROLE
+        # 🔥 FINAL ROLE OUTPUT
         # =========================
-        # if role == "Team Lead" and team:
-        #     display_role = f"{team.capitalize()} Lead"
+        if len(roles) == 1:
+            role_output = roles[0]
 
-        # elif role == "Team Member" and team:
-        #     display_role = f"{team.capitalize()} Volunteer"
+            # Admin & participant → no team
+            if role_output in ["Admin", "participant"]:
+                team = None
 
-        # else:
-        #     display_role = role
+        else:
+            role_output = roles  # ARRAY
 
         # =========================
         # 🎟️ TOKEN
         # =========================
         token_data = {
             "sub": str(user.id),
-            "name": user.full_name,
-            "roles": roles,    
-            "primary_role": primary_role,             
-            "team": team,                 # raw team
-            "display_role": display_role  # UI friendly
+            "role": role_output,
+            "team": team
         }
 
         access_token = create_access_token(token_data)
 
-        # =========================
-        # 🍪 COOKIE
-        # =========================
         response.set_cookie(
             key="access_token",
             value=access_token,
@@ -147,10 +142,8 @@ async def login_user(
             "message": "Login successful",
             "userId": user.id,
             "name": user.full_name,
-            "roles": roles,
-            "primary_role": primary_role,
-            "team": team,
-            "display_role": display_role,
+            "role": role_output,
+            "team": team
         }
 
     except HTTPException as e:
@@ -283,47 +276,98 @@ async def reset_password(
 
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
-    
+
 @router.get("/me")
-async def get_me(user: models.User = Depends(get_current_user)):
+async def get_me(
+    user: models.User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db)
+):
+    try:
+        user_id = user.id
 
-    # =========================
-    # 🎭 ROLE + TEAM
-    # =========================
-    if user.participant:
-        role = "participant"
+        # =========================
+        # 🔍 PARTICIPANT CHECK
+        # =========================
+        participant = (await db.execute(
+            select(models.Participant).where(
+                models.Participant.user_id == user_id,
+                models.Participant.approval_status == "Approved"
+            )
+        )).scalars().first()
+
+        # =========================
+        # 🔍 VOLUNTEER CHECK
+        # =========================
+        volunteer = (await db.execute(
+            select(models.Volunteer)
+            .options(
+                selectinload(models.Volunteer.role),
+                selectinload(models.Volunteer.team)
+            )
+            .where(
+                models.Volunteer.user_id == user_id,
+                models.Volunteer.approval_status == "Approved"
+            )
+        )).scalars().first()
+
+        # =========================
+        # 🎭 ROLE LOGIC
+        # =========================
+        roles = []
         team = None
 
-    elif user.volunteer:
-        role = user.volunteer.role.role_name
-        team = user.volunteer.team.name if user.volunteer.team else None
+        # 🔹 PARTICIPANT
+        if participant:
+            roles.append("participant")
 
-    else:
-        role = "admin"
-        team = None
+        # 🔹 VOLUNTEER
+        if volunteer:
+            v_role = volunteer.role.role_name if volunteer.role else None
 
-    # =========================
-    # 🎨 DISPLAY ROLE
-    # =========================
-    if role == "Team Lead" and team:
-        display_role = f"{team.capitalize()} Lead"
+            if v_role == "Admin":
+                roles.append("Admin")
+                team = None
 
-    elif role == "Team Member" and team:
-        display_role = f"{team.capitalize()} Volunteer"
+            elif v_role == "Team Lead":
+                roles.append("Team Lead")
+                team = volunteer.team.name if volunteer.team else None
 
-    else:
-        display_role = role
+            elif v_role == "Team Member":
+                roles.append("Team Member")
+                team = volunteer.team.name if volunteer.team else None
 
-    # =========================
-    # ✅ RESPONSE
-    # =========================
-    return {
-        "userId": user.id,
-        "name": user.full_name,
-        "role": role,
-        "team": team,
-        "display_role": display_role,
-    }
+        # 🚫 NO ROLE
+        if not roles:
+            raise HTTPException(
+                status_code=403,
+                detail={"message": "Your account is pending admin approval"}
+            )
+
+        # =========================
+        # 🔥 FINAL ROLE OUTPUT
+        # =========================
+        if len(roles) == 1:
+            role_output = roles[0]
+
+            # team null for participant/admin
+            if role_output in ["participant", "Admin"]:
+                team = None
+
+        else:
+            role_output = roles
+
+        # =========================
+        # ✅ RESPONSE
+        # =========================
+        return {
+            "userId": user.id,
+            "name": user.full_name,
+            "role": role_output,
+            "team": team
+        }
+
+    except Exception as e:
+        raise HTTPException(500, str(e))
 
 @router.post("/logout")
 async def logout_user(response: Response):
