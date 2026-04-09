@@ -31,6 +31,16 @@ async def generate_unique_badge_id(db: AsyncSession):
         if not exists:
             return potential_id
 
+def is_same_identity(user, email_hash, mobile_hash, whatsapp_hash,
+                     mobileCode, whatsappCode):
+    return (
+        user.email_hash == email_hash and
+        user.mobile_hash == mobile_hash and
+        user.whatsapp_hash == whatsapp_hash and
+        user.mobile_code == mobileCode and
+        user.whatsapp_code == whatsappCode
+    )
+
 @router.post("/register")
 async def register_volunteer(
     background_tasks: BackgroundTasks,
@@ -71,32 +81,56 @@ async def register_volunteer(
         whatsapp_hash = hash_for_search(whatsappNumber)
 
         # Check existing User
-        existing_user = await db.execute(
+        existing_user = (await db.execute(
             select(models.User).where(
-                (models.User.email_hash == email_hash) | 
-                (models.User.mobile_hash == mobile_hash)
+                (models.User.email_hash == email_hash) |
+                (models.User.mobile_hash == mobile_hash) |
+                (models.User.whatsapp_hash == whatsapp_hash)
             )
-        )
-        if existing_user.scalars().first():
-            raise HTTPException(400, "User with this email or mobile already exists")
+        )).scalars().first()
 
-        # =========================
-        # 👤 3. CREATE USER
-        # =========================
-        new_user = models.User(
-            full_name=fullName,
-            email=encrypt_data(email),
-            email_hash=email_hash,
-            mobile_code=mobileCode,
-            mobile_number=encrypt_data(mobileNumber),
-            mobile_hash=mobile_hash,
-            whatsapp_code=whatsappCode,
-            whatsapp_number=encrypt_data(whatsappNumber),
-            whatsapp_hash=whatsapp_hash,
-            password=hash_password(password)
-        )
-        db.add(new_user)
-        await db.flush() # Get user.id
+        if existing_user:
+            # 🔴 Check full identity match
+            if not is_same_identity(
+                existing_user,
+                email_hash,
+                mobile_hash,
+                whatsapp_hash,
+                mobileCode,
+                whatsappCode
+            ):
+                raise HTTPException(400, "User with this email or mobile already exists")
+
+            # 🔴 Already volunteer?
+            existing_volunteer = (await db.execute(
+                select(models.Volunteer).where(models.Volunteer.user_id == existing_user.id)
+            )).scalars().first()
+
+            if existing_volunteer:
+                raise HTTPException(400, "Already registered as volunteer")
+
+            # ✅ Reuse existing user
+            user = existing_user
+
+            # 🔥 IMPORTANT: overwrite password (your rule)
+            user.password = hash_password(password)
+
+        else:
+            # ✅ Create new user
+            user = models.User(
+                full_name=fullName,
+                email=encrypt_data(email),
+                email_hash=email_hash,
+                mobile_code=mobileCode,
+                mobile_number=encrypt_data(mobileNumber),
+                mobile_hash=mobile_hash,
+                whatsapp_code=whatsappCode,
+                whatsapp_number=encrypt_data(whatsappNumber),
+                whatsapp_hash=whatsapp_hash,
+                password=hash_password(password)
+            )
+            db.add(user)
+            await db.flush()
 
         # =========================
         # 🗺️ 4. MASTER DATA LOOKUP
@@ -119,7 +153,7 @@ async def register_volunteer(
         # 🤝 5. CREATE VOLUNTEER
         # =========================
         volunteer = models.Volunteer(
-            user_id=new_user.id,
+            user_id=user.id,
             photo_path=await save_file(photo, "volunteer", "photos"),
             vibhag_id=vibhag_obj.id if vibhag_obj else None,
             bhag_id=bhag_obj.id if bhag_obj else None,

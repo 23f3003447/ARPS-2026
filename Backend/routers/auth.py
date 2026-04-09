@@ -60,16 +60,18 @@ async def login_user(
             )
 
         # 🟡 THEN: Check role approvals
-        if user.volunteer and user.volunteer.approval_status != "Approved":
-            raise HTTPException(
-                status_code=403,
-                detail={"message": "Your volunteer account is pending admin approval"}
-            )
+        roles = []
 
-        if user.participant and user.participant.approval_status != "Approved":
+        if user.participant and user.participant.approval_status == "Approved":
+            roles.append("participant")
+
+        if user.volunteer and user.volunteer.approval_status == "Approved":
+            roles.append("volunteer")
+
+        if not roles:
             raise HTTPException(
                 status_code=403,
-                detail={"message": "Your participant account is pending admin approval"}
+                detail={"message": "Your account is pending admin approval"}
             )
         # =========================
         # 🔐 VERIFY PASSWORD
@@ -78,31 +80,39 @@ async def login_user(
         # Optional: Add this after password verification
        
         # =========================
-        # 🎭 ROLE + TEAM
+        # 🎭 MULTI-ROLE HANDLING
         # =========================
-        if user.participant:
-            role = "participant"
-            team = None
 
-        elif user.volunteer:
-            role = user.volunteer.role.role_name
-            team = user.volunteer.team.name if user.volunteer.team else None
+        primary_role = roles[0]  # default (frontend can switch)
 
-        else:
-            role = "unknown"
-            team = None
+        team = None
+        display_role = None
+
+        if primary_role == "participant":
+            display_role = "Participant"
+
+        elif primary_role == "volunteer":
+            v_role = user.volunteer.role.role_name if user.volunteer and user.volunteer.role else "Volunteer"
+            team = user.volunteer.team.name if user.volunteer and user.volunteer.team else None
+
+            if v_role == "Team Lead" and team:
+                display_role = f"{team.capitalize()} Lead"
+            elif v_role == "Team Member" and team:
+                display_role = f"{team.capitalize()} Volunteer"
+            else:
+                display_role = v_role
 
         # =========================
         # 🎨 DISPLAY ROLE
         # =========================
-        if role == "Team Lead" and team:
-            display_role = f"{team.capitalize()} Lead"
+        # if role == "Team Lead" and team:
+        #     display_role = f"{team.capitalize()} Lead"
 
-        elif role == "Team Member" and team:
-            display_role = f"{team.capitalize()} Volunteer"
+        # elif role == "Team Member" and team:
+        #     display_role = f"{team.capitalize()} Volunteer"
 
-        else:
-            display_role = role
+        # else:
+        #     display_role = role
 
         # =========================
         # 🎟️ TOKEN
@@ -110,7 +120,8 @@ async def login_user(
         token_data = {
             "sub": str(user.id),
             "name": user.full_name,
-            "role": role,                 # raw role
+            "roles": roles,    
+            "primary_role": primary_role,             
             "team": team,                 # raw team
             "display_role": display_role  # UI friendly
         }
@@ -136,7 +147,8 @@ async def login_user(
             "message": "Login successful",
             "userId": user.id,
             "name": user.full_name,
-            "role": role,
+            "roles": roles,
+            "primary_role": primary_role,
             "team": team,
             "display_role": display_role,
         }

@@ -23,6 +23,16 @@ UPLOAD_DIR1 = Path("uploads/visas")
 ALLOWED_MIME_TYPES = ["image/jpeg", "image/png", "application/pdf"]
 MAX_FILE_SIZE = 2 * 1024 * 1024
 
+def is_same_identity(user, email_hash, mobile_hash, whatsapp_hash,
+                     mobileCode, whatsappCode):
+    return (
+        user.email_hash == email_hash and
+        user.mobile_hash == mobile_hash and
+        user.whatsapp_hash == whatsapp_hash and
+        user.mobile_code == mobileCode and
+        user.whatsapp_code == whatsappCode
+    )
+
 def calculate_profile_completion(user, participant):
     total_fields = 17
     filled = 0
@@ -191,20 +201,67 @@ async def register_participant(
         # =========================
         # 🚫 DUPLICATE CHECKS
         # =========================
-        if (await db.execute(
-            select(models.User).where(models.User.email_hash == email_hash)
-        )).scalars().first():
-            raise HTTPException(400, "Email already exists")
+        existing_user = (await db.execute(
+            select(models.User).where(
+                (models.User.email_hash == email_hash) |
+                (models.User.mobile_hash == mobile_hash) |
+                (models.User.whatsapp_hash == whatsapp_hash)
+            )
+        )).scalars().first()
 
-        if (await db.execute(
-            select(models.User).where(models.User.mobile_hash == mobile_hash)
-        )).scalars().first():
-            raise HTTPException(400, "Mobile already exists")
+        if existing_user:
+            # 🔴 Identity mismatch → reject
+            if not (
+                existing_user.email_hash == email_hash and
+                existing_user.mobile_hash == mobile_hash and
+                existing_user.whatsapp_hash == whatsapp_hash and
+                existing_user.mobile_code == mobileCode and
+                existing_user.whatsapp_code == whatsappCode
+            ):
+                if (await db.execute(
+                    select(models.User).where(models.User.email_hash == email_hash)
+                )).scalars().first():
+                    raise HTTPException(400, "Email already exists")
 
-        if (await db.execute(
-            select(models.User).where(models.User.whatsapp_hash == whatsapp_hash)
-        )).scalars().first():
-            raise HTTPException(400, "Whatsapp already exists")
+                if (await db.execute(
+                    select(models.User).where(models.User.mobile_hash == mobile_hash)
+                )).scalars().first():
+                    raise HTTPException(400, "Mobile already exists")
+
+                if (await db.execute(
+                    select(models.User).where(models.User.whatsapp_hash == whatsapp_hash)
+                )).scalars().first():
+                    raise HTTPException(400, "Whatsapp already exists")                
+
+            # 🔴 Check if already participant (IMPORTANT: no lazy loading)
+            existing_participant = (await db.execute(
+                select(models.Participant).where(
+                    models.Participant.user_id == existing_user.id
+                )
+            )).scalars().first()
+
+            if existing_participant:
+                raise HTTPException(400, "Already registered as participant")
+
+            user = existing_user  # ✅ reuse user
+
+        else:
+            user = None        
+                
+        # if (await db.execute(
+        #     select(models.User).where(models.User.email_hash == email_hash)
+        # )).scalars().first():
+        #     raise HTTPException(400, "Email already exists")
+
+        # if (await db.execute(
+        #     select(models.User).where(models.User.mobile_hash == mobile_hash)
+        # )).scalars().first():
+        #     raise HTTPException(400, "Mobile already exists")
+
+        # if (await db.execute(
+        #     select(models.User).where(models.User.whatsapp_hash == whatsapp_hash)
+        # )).scalars().first():
+        #     raise HTTPException(400, "Whatsapp already exists")
 
         if passport_hash:
             if (await db.execute(
@@ -231,25 +288,26 @@ async def register_participant(
         # =========================
         # 👤 USER
         # =========================
-        user = models.User(
-            full_name=fullName,
+        if not user:
+            user = models.User(
+                full_name=fullName,
 
-            email=encrypted_email,
-            email_hash=email_hash,
+                email=encrypted_email,
+                email_hash=email_hash,
 
-            mobile_code=mobileCode,
-            mobile_number=encrypted_mobile,
-            mobile_hash=mobile_hash,
+                mobile_code=mobileCode,
+                mobile_number=encrypted_mobile,
+                mobile_hash=mobile_hash,
 
-            whatsapp_code=whatsappCode,
-            whatsapp_number=encrypted_whatsapp,
-            whatsapp_hash=whatsapp_hash,
+                whatsapp_code=whatsappCode,
+                whatsapp_number=encrypted_whatsapp,
+                whatsapp_hash=whatsapp_hash,
 
-            password=hashed_password
-        )
+                password=hashed_password
+            )
 
-        db.add(user)
-        await db.flush()
+            db.add(user)
+            await db.flush()
 
         # =========================
         # MASTER DATA
@@ -329,7 +387,7 @@ async def register_participant(
             send_p_registration_email,
             email_to=email,  # RAW email here
             full_name=fullName,
-            password=raw_password
+            password=raw_password if not existing_user else "Use your existing login password"
         )
 
         return {"message": "Registration successful"}
