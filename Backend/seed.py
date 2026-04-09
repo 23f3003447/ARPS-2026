@@ -9,31 +9,17 @@ from database import AsyncSessionLocal
 async def seed_badge_counter(db):
 
     # =========================
-    # 🔹 PARTICIPANT MAX
+    # 🔹 MAIN (USER TABLE)
     # =========================
     result = await db.execute(
         select(
             func.max(
-                cast(func.right(models.Participant.badge_id, 4), Integer)
+                cast(func.right(models.User.badge_id, 4), Integer)
             )
-        ).where(models.Participant.badge_id != None)
+        ).where(models.User.badge_id != None)
     )
-    max_participant = result.scalar() or 0
 
-    # =========================
-    # 🔹 VOLUNTEER MAX
-    # =========================
-    result = await db.execute(
-        select(
-            func.max(
-                cast(func.right(models.Volunteer.badge_id, 4), Integer)
-            )
-        ).where(models.Volunteer.badge_id != None)
-    )
-    max_volunteer = result.scalar() or 0
-
-    # 🔥 COMBINED (IMPORTANT)
-    max_main = max(max_participant, max_volunteer)
+    max_main = result.scalar() or 0
 
     # =========================
     # 🔹 MAIN COUNTER
@@ -54,7 +40,7 @@ async def seed_badge_counter(db):
         counter.last_number = max_main
 
     # =========================
-    # 🔹 ACCOMPANYING MAX
+    # 🔹 ACCOMPANYING
     # =========================
     result = await db.execute(
         select(
@@ -63,6 +49,7 @@ async def seed_badge_counter(db):
             )
         ).where(models.Accompanying.badge_id != None)
     )
+
     max_acc = result.scalar() or 0
 
     result = await db.execute(
@@ -287,7 +274,8 @@ async def seed_master_data():
                     mobile_hash=hash_for_search(u["mobile"]),
                     whatsapp_number=encrypt_data(u["mobile"]),
                     whatsapp_hash=hash_for_search(u["mobile"]),
-                    password=hash_password(u["password"])
+                    password=hash_password(u["password"]),
+                    badge_id=u.get("badge_id")
                 )
 
                 db.add(user)
@@ -299,7 +287,7 @@ async def seed_master_data():
                     team_id=team_map.get(u["team"]) if u["team"] else None,
                     approval_status="Approved",
                     photo_path=u.get("photo_path"),
-                    badge_id=u.get("badge_id"),
+                    # badge_id=u.get("badge_id"),
 
                     # rest NULL (as per your requirement)
                     vibhag_id=None,

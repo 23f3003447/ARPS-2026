@@ -100,7 +100,7 @@ async def profile(
     # =========================
     return {
         "full_name": user_data.full_name,
-        "badge_id": v.badge_id,
+        "badge_id": user_data.badge_id,
         "photo": v.photo_path,
         "total_applications": total,
         "completed": completed,
@@ -141,7 +141,7 @@ async def team_overview(
         lead_data = {
             "member_id": lead.id,
             "full_name": lead.user.full_name,
-            "badge_id": lead.badge_id,
+            "badge_id": lead.user.badge_id,
             "photo": lead.photo_path
         }
 
@@ -212,7 +212,7 @@ async def team_overview(
             "type": "participant",
             "id": p.id,
             "name": p.user.full_name,
-            "badge": p.badge_id,
+            "badge": p.user.badge_id,
             "photo": p.photo_path,
             "passport": p.passport.file_path if p.passport else None,
             "visa": p.visa.file_path if p.visa else None,
@@ -251,7 +251,7 @@ async def team_overview(
         response.append({
             "member_id": m.id,
             "full_name": m.user.full_name,
-            "badge_id": m.badge_id,
+            "badge_id": m.user.badge_id,
             "photo": m.photo_path,
             "is_self": m.id == my_id,
             "assigned_count": len(apps),

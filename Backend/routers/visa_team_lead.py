@@ -150,7 +150,7 @@ async def team_lead_profile(
 
     pending_visas = pending_participants + pending_accompanying
     return {
-        "badge_id": v.badge_id,
+        "badge_id": user_data.badge_id,
         "photo": v.photo_path,
         "total_volunteers": total_volunteers,
         "total_applications": total_applications,
@@ -264,7 +264,7 @@ async def visa_participants(
                 "type": "participant",
                 "id": p.id,
                 "name": p.user.full_name,
-                "badge": p.badge_id,
+                "badge": p.user.badge_id,
                 "photo": p.photo_path,
             })
 

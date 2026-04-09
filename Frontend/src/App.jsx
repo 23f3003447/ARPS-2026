@@ -20,6 +20,7 @@ import Header from "./Components/Utils/Header";
 import Footer from "./Components/Utils/Footer";
 import Dashboard from "./Components/Dashboard";
 import ResetPassword from "./Components/Auth/ResetPassword";
+import QRCodeScanner from "./Components/QRCodeScanner";
 
 // Layout Component
 const MainLayout = () => (
@@ -63,6 +64,7 @@ const AppContent = () => {
         />
         <Route path="/forgot-password" element={<ArpsForgotPassword />} />
         <Route path="/reset-password" element={<ResetPassword />} />
+        <Route path="/qr-scanner" element={<QRCodeScanner />} />
         {/* --- PROTECTED ROUTES --- */}
         <Route element={<ProtectedRoute />}>
           <Route path="/dashboard" element={<Dashboard />} />

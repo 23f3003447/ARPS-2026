@@ -18,7 +18,7 @@ class User(Base):
 
     whatsapp_code = Column(String(10))
     
-
+    badge_id = Column(String, unique=True, nullable=True)
     
     password = Column(String)
 
@@ -73,7 +73,6 @@ class Participant(Base):
     pranth_id = Column(Integer, ForeignKey("pranth.id"))
     country_id = Column(Integer, ForeignKey("country.id"))
 
-    badge_id = Column(String, unique=True)
     approval_status = Column(Enum("Pending", "Approved", "Rejected", name="participant_status"), default="Pending")
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
@@ -110,7 +109,6 @@ class Volunteer(Base):
 
     yoga = Column(String(50))
 
-    badge_id = Column(String, unique=True)
 
     role_id = Column(Integer, ForeignKey("role.id"))
     created_at = Column(DateTime, default=datetime.utcnow)

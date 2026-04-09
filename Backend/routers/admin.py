@@ -118,7 +118,7 @@ async def get_admin_dashboard(
     # =========================
     # 🪪 ADMIN INFO
     # =========================
-    badge_id = volunteer.badge_id
+    badge_id = current_user.badge_id
     photo_path = volunteer.photo_path
 
     # =========================
@@ -204,8 +204,10 @@ async def approve_participant(
     result = await db.execute(
         select(models.Participant)
         .where(models.Participant.user_id == user_id)
-        .options(selectinload(models.Participant.user),
-                 selectinload(models.Participant.category))
+        .options(
+            selectinload(models.Participant.user),
+            selectinload(models.Participant.category)
+        )
     )
     participant = result.scalars().first()
 
@@ -215,35 +217,45 @@ async def approve_participant(
     if participant.approval_status != "Pending":
         raise HTTPException(400, "Already processed")
 
+    user = participant.user
+
     # =========================
-    # 🔥 GENERATE BADGE HERE
+    # 🔥 GENERATE BADGE (ONLY IF NOT EXISTS)
     # =========================
-    category_name = participant.category.name
+    if not user.badge_id:
 
-    CATEGORY_CODE_MAP = {
-        "Viswa Vibhag": "VV",
-        "Bharat": "BH",
-        "Pranth": "PR",
-        "Arab Region": "AR"
-    }
+        category_name = participant.category.name
 
-    code = CATEGORY_CODE_MAP.get(category_name)
+        CATEGORY_CODE_MAP = {
+            "Viswa Vibhag": "VV",
+            "Bharat": "BH",
+            "Pranth": "PR",
+            "Arab Region": "AR"
+        }
 
-    if not code:
-        raise HTTPException(400, "Invalid category")
+        code = CATEGORY_CODE_MAP.get(category_name)
 
-    prefix = f"ARPS2026{code}"
+        if not code:
+            raise HTTPException(400, "Invalid category")
 
-    badge = await generate_badge(db,"main",prefix)
+        prefix = f"ARPS2026{code}"
 
-    participant.badge_id = badge
+        badge = await generate_badge(db, "main", prefix)
+
+        user.badge_id = badge  # ✅ FIXED
+
+    # =========================
+    # ✅ APPROVE
+    # =========================
     participant.approval_status = "Approved"
 
     await db.commit()
 
-    # EMAIL
-    user = participant.user
+    # =========================
+    # 📧 EMAIL
+    # =========================
     email = decrypt_data(user.email)
+
     background_tasks.add_task(
         send_approval_email,
         email,
@@ -251,7 +263,7 @@ async def approve_participant(
         "Participant"
     )
 
-    return {"message": "Participant approved + badge generated"}
+    return {"message": "Participant approved + badge assigned"}
 
 @router.post("/approve/volunteer/{user_id}")
 async def approve_volunteer(
@@ -274,7 +286,9 @@ async def approve_volunteer(
     if volunteer.approval_status != "Pending":
         raise HTTPException(400, "Already processed")
 
+    # =========================
     # TEAM
+    # =========================
     team_result = await db.execute(
         select(models.Team).where(models.Team.name == payload.team_name)
     )
@@ -283,21 +297,30 @@ async def approve_volunteer(
     if not team:
         raise HTTPException(400, "Invalid team")
 
-    # =========================
-    # 🔥 GENERATE BADGE HERE
-    # =========================
-    prefix = "ARPS2026VT"
+    user = volunteer.user
 
-    badge = await generate_badge(db,"main",prefix)
+    # =========================
+    # 🔥 GENERATE BADGE (ONLY ONCE)
+    # =========================
+    if not user.badge_id:
 
-    volunteer.badge_id = badge
+        prefix = "ARPS2026VT"
+
+        badge = await generate_badge(db, "main", prefix)
+
+        user.badge_id = badge  # ✅ FIXED
+
+    # =========================
+    # ✅ APPROVE
+    # =========================
     volunteer.team_id = team.id
     volunteer.approval_status = "Approved"
 
     await db.commit()
 
-    # EMAIL
-    user = volunteer.user
+    # =========================
+    # 📧 EMAIL
+    # =========================
     email = decrypt_data(user.email)
 
     background_tasks.add_task(
@@ -307,15 +330,15 @@ async def approve_volunteer(
         "Volunteer"
     )
 
-    return {"message": "Volunteer approved + badge generated"}
+    return {"message": "Volunteer approved + badge assigned"}
 
 @router.post("/reject/participant/{user_id}")
 async def reject_participant(
     user_id: int,
-    background_tasks: BackgroundTasks,
+    reason: str = Query(...),  # 👈 GET reason from query params
+    background_tasks: BackgroundTasks = BackgroundTasks(),
     db: AsyncSession = Depends(get_db),
 ):
-
     result = await db.execute(
         select(models.Participant)
         .where(models.Participant.user_id == user_id)
@@ -340,17 +363,16 @@ async def reject_participant(
         email,
         user.full_name,
         "Participant",
-        reason="Application incomplete or invalid details"
+        reason=reason  # 👈 use dynamic reason
     )
-
-
 
     return {"message": "Participant rejected + email sent"}
 
 @router.post("/reject/volunteer/{user_id}")
 async def reject_volunteer(
     user_id: int,
-    background_tasks: BackgroundTasks,
+    reason: str = Query(...),
+    background_tasks: BackgroundTasks = BackgroundTasks(),
     db: AsyncSession = Depends(get_db),
 ):
 
@@ -379,7 +401,7 @@ async def reject_volunteer(
         email,
         user.full_name,
         "Volunteer",
-        reason="Application did not meet current requirements"
+        reason=reason  # 👈 use dynamic reason"
     )
 
 
@@ -399,7 +421,9 @@ async def get_participants(db: AsyncSession = Depends(get_db)):
 
     participants = result.scalars().all()
 
-    # preload visa data
+    # =========================
+    # 🔹 VISA MAP
+    # =========================
     visa_map = {}
 
     visa_result = await db.execute(
@@ -410,12 +434,17 @@ async def get_participants(db: AsyncSession = Depends(get_db)):
     for v in visas:
         visa_map[v.participant_id] = v.visa_status
 
+    # =========================
+    # 🔹 RESPONSE
+    # =========================
     data = []
 
     for p in participants:
+        user = p.user
+
         data.append({
-            "name": p.user.full_name if p.user else None,
-            "badge_id": p.badge_id,
+            "name": user.full_name if user else None,
+            "badge_id": user.badge_id if user else None,  # ✅ FIXED
             "profile_photo": p.photo_path,
             "pranth": p.pranth.name if p.pranth else None,
             "visa_status": visa_map.get(p.id),
@@ -468,7 +497,7 @@ async def admin_team_overview(
         lead_data = {
             "volunteer_id": lead.id,
             "name": lead.user.full_name,
-            "badge_id": lead.badge_id,
+            "badge_id": lead.user.badge_id,
             "photo": lead.photo_path,
             "role": lead.role.role_name
         }
@@ -547,7 +576,7 @@ async def admin_team_overview(
             "type": "participant",
             "id": p.id,
             "name": p.user.full_name,
-            "badge": p.badge_id,
+            "badge": p.user.badge_id,
             "photo": p.photo_path,
             "passport": p.passport.file_path if p.passport else None,
             "visa": p.visa.file_path if p.visa else None,
@@ -587,7 +616,7 @@ async def admin_team_overview(
             "volunteer_id": m.id,
             "name": m.user.full_name,
             "role": m.role.role_name,
-            "badge_id": m.badge_id,
+            "badge": m.user.badge_id,
             "photo": m.photo_path,
             "assigned_count": len(apps),
             "applications": apps

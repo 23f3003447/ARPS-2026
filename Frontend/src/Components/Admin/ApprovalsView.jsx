@@ -1,5 +1,13 @@
 import React, { useState, useEffect, useCallback } from "react";
-import { Check, X, User, Shield, AlertCircle, Loader2 } from "lucide-react";
+import {
+  Check,
+  X,
+  User,
+  Shield,
+  AlertCircle,
+  Loader2,
+  MessageSquare,
+} from "lucide-react";
 import ApprovalSkeleton from "./ApprovalSkeleton";
 
 const TEAMS = [
@@ -32,6 +40,14 @@ const ApprovalView = () => {
   const [processingState, setProcessingState] = useState({
     id: null,
     action: null,
+  });
+
+  // Rejection Modal State
+  const [rejectModal, setRejectModal] = useState({
+    isOpen: false,
+    userId: null,
+    type: null,
+    reason: "",
   });
 
   const [participants, setParticipants] = useState([]);
@@ -145,13 +161,35 @@ const ApprovalView = () => {
     }
   };
 
-  const handleReject = async (userId, type) => {
+  // Opens the Rejection Modal
+  const handleRejectClick = (userId, type) => {
+    setRejectModal({
+      isOpen: true,
+      userId,
+      type,
+      reason: "",
+    });
+  };
+
+  // Closes the Rejection Modal
+  const closeRejectModal = () => {
+    setRejectModal({ isOpen: false, userId: null, type: null, reason: "" });
+  };
+
+  // Submits the Rejection API Call
+  const submitReject = async () => {
+    const { userId, type, reason } = rejectModal;
+
+    if (!reason.trim()) return;
+
     setProcessingState({ id: userId, action: "reject" });
     try {
+      // Append the reason as a URL parameter
+      const encodedReason = encodeURIComponent(reason.trim());
       const endpoint =
         type === "participant"
-          ? `/admin/reject/participant/${userId}`
-          : `/admin/reject/volunteer/${userId}`;
+          ? `/admin/reject/participant/${userId}?reason=${encodedReason}`
+          : `/admin/reject/volunteer/${userId}?reason=${encodedReason}`;
 
       const res = await fetch(
         `${import.meta.env.VITE_BACKEND_URL}${endpoint}`,
@@ -171,6 +209,8 @@ const ApprovalView = () => {
       } else {
         setVolunteers((prev) => prev.filter((v) => v.user_id !== userId));
       }
+
+      closeRejectModal();
     } catch (err) {
       console.error(err);
       alert(
@@ -195,7 +235,7 @@ const ApprovalView = () => {
   }
 
   return (
-    <div className="animate-fadeIn pb-10 font-sans">
+    <div className="animate-fadeIn pb-10 font-sans relative">
       <div className="mb-8">
         <h2 className="text-2xl font-bold text-slate-900">Pending Approvals</h2>
         <p className="text-slate-500 mt-1">
@@ -291,7 +331,9 @@ const ApprovalView = () => {
                       Approve
                     </button>
                     <button
-                      onClick={() => handleReject(p.user_id, "participant")}
+                      onClick={() =>
+                        handleRejectClick(p.user_id, "participant")
+                      }
                       disabled={processingState.id === p.user_id}
                       className="flex-1 sm:flex-none bg-red-50 hover:bg-red-100 text-red-700 font-medium px-4 py-2 rounded-lg flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
                     >
@@ -387,7 +429,9 @@ const ApprovalView = () => {
                         Approve
                       </button>
                       <button
-                        onClick={() => handleReject(v.user_id, "volunteer")}
+                        onClick={() =>
+                          handleRejectClick(v.user_id, "volunteer")
+                        }
                         disabled={processingState.id === v.user_id}
                         className="flex-1 sm:flex-none bg-red-50 hover:bg-red-100 text-red-700 font-medium px-4 py-2 rounded-lg flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
                       >
@@ -407,6 +451,86 @@ const ApprovalView = () => {
           </div>
         )}
       </div>
+
+      {/* ========================================= */}
+      {/* REJECTION MODAL */}
+      {/* ========================================= */}
+      {rejectModal.isOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fadeIn">
+          <div className="bg-white rounded-2xl shadow-xl w-full max-w-md overflow-hidden animate-slideUp">
+            {/* Modal Header */}
+            <div className="bg-red-50 px-6 py-4 border-b border-red-100 flex items-center justify-between">
+              <h3 className="font-bold text-red-800 flex items-center gap-2 text-lg">
+                <AlertCircle size={20} className="text-red-600" /> Confirm
+                Rejection
+              </h3>
+              <button
+                onClick={closeRejectModal}
+                className="text-red-400 hover:text-red-700 transition-colors p-1 rounded-md hover:bg-red-100"
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            {/* Modal Body */}
+            <div className="p-6">
+              <p className="text-sm text-slate-600 mb-4">
+                Please provide a reason for rejecting this application. This
+                will be recorded and sent to the user.
+              </p>
+
+              <div className="relative">
+                <MessageSquare
+                  size={16}
+                  className="absolute top-3 left-3 text-slate-400"
+                />
+                <textarea
+                  value={rejectModal.reason}
+                  onChange={(e) =>
+                    setRejectModal((prev) => ({
+                      ...prev,
+                      reason: e.target.value,
+                    }))
+                  }
+                  placeholder="Type your rejection reason here..."
+                  className="w-full text-sm rounded-xl border border-slate-300 pl-10 pr-4 py-3 outline-none focus:border-red-400 focus:ring-4 focus:ring-red-50 transition-all resize-none bg-slate-50 focus:bg-white"
+                  rows="4"
+                  autoFocus
+                ></textarea>
+              </div>
+            </div>
+
+            {/* Modal Footer */}
+            <div className="p-4 bg-slate-50 border-t border-slate-100 flex items-center justify-end gap-3">
+              <button
+                onClick={closeRejectModal}
+                disabled={processingState.action === "reject"}
+                className="px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-200 rounded-lg transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={submitReject}
+                disabled={
+                  !rejectModal.reason.trim() ||
+                  processingState.action === "reject"
+                }
+                className="inline-flex items-center gap-2 bg-red-600 hover:bg-red-700 text-white text-sm font-semibold px-5 py-2 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed shadow-sm"
+              >
+                {processingState.action === "reject" ? (
+                  <>
+                    <Loader2 size={16} className="animate-spin" /> Processing...
+                  </>
+                ) : (
+                  <>
+                    <X size={16} /> Confirm Rejection
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

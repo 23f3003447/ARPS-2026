@@ -393,7 +393,7 @@ async def participant_dashboard(
     completion = calculate_profile_completion(user, participant)
 
     return {
-        "badge_id": participant.badge_id,
+        "badge_id": user.badge_id,
         "photo_path": participant.photo_path,
         "profile_completion": completion,
         "visa_status": visa_status,
