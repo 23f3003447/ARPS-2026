@@ -3,6 +3,8 @@ import HomeView from "./Homeview";
 import UsersView from "./UsersView";
 import ApprovalsView from "./ApprovalsView";
 import TeamsView from "./TeamsView";
+import DownloadsView from "./DownloadsView";
+import VolunteerView from "./VolunteerView";
 
 export default function AdminDashboard() {
   const [activeView, setActiveView] = useState("home");
@@ -17,14 +19,20 @@ export default function AdminDashboard() {
       case "users":
         return <UsersView />;
         break;
+      case "volunteers":
+        return <VolunteerView />;
+        break;
       case "approvals":
         return <ApprovalsView />;
         break;
       case "teams":
         return <TeamsView />;
         break;
+      case "downloads":
+        return <DownloadsView />;
+        break;
       default:
-      // return <HomeView />;
+        return <HomeView />;
     }
   };
 
@@ -64,8 +72,10 @@ function Sidebar({ activeView, setActiveView, isOpen, setIsOpen }) {
   const navItems = [
     { id: "home", label: "Home Dashboard" },
     { id: "users", label: "Participant Management" },
+    { id: "volunteers", label: "Volunteer Management" },
     { id: "approvals", label: "Pending Approvals" },
     { id: "teams", label: "Teams" },
+    { id: "downloads", label: "Downloads" },
   ];
 
   const handleNavClick = (id) => {

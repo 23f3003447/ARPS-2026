@@ -1,6 +1,7 @@
-import  { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { User, AlertCircle, Search, Download } from "lucide-react";
 import UserViewSkeleton from "./UserViewSkeleton";
+import * as XLSX from "xlsx";
 
 const UsersView = () => {
   const [participants, setParticipants] = useState([]);
@@ -51,42 +52,27 @@ const UsersView = () => {
     );
   });
 
-  // CSV Export Logic
-  const handleExportCSV = () => {
+  const handleExportExcel = () => {
     if (filteredParticipants.length === 0) return;
-
-    // 1. Define CSV Headers
-    const headers = [
-      "Name",
-      "Badge ID",
-      "Pranth",
-      "Visa Status",
-      "Registered Date",
-    ];
-
-    // 2. Map data to CSV rows, wrapping values in quotes to prevent comma injection issues
-    const csvRows = filteredParticipants.map((p) => {
-      const date = p.created_at
-        ? new Date(p.created_at).toLocaleDateString()
-        : "Unknown";
-      return `"${p.name || ""}","${p.badge_id || ""}","${p.pranth || ""}","${p.visa_status || "Not Required"}","${date}"`;
-    });
-
-    // 3. Combine headers and rows
-    const csvContent = [headers.join(","), ...csvRows].join("\n");
-
-    // 4. Create Blob and trigger download
-    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.setAttribute("href", url);
-    link.setAttribute(
-      "download",
-      `Participants_Export_${new Date().toISOString().split("T")[0]}.csv`,
+    const data = filteredParticipants.map((p) => ({
+      Name: p.name || "",
+      "Badge ID": p.badge_id || "",
+      Pranth: p.pranth || "",
+      "Visa Status": p.visa_status || "Not Required",
+      "Registered Date": p.created_at
+        ? new Date(p.created_at).toLocaleDateString("en-GB")
+        : "Unknown",
+      "Passport Expiry": p.passport_expiry
+        ? new Date(p.passport_expiry).toLocaleDateString("en-GB")
+        : "Unknown",
+    }));
+    const worksheet = XLSX.utils.json_to_sheet(data);
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, "Participants");
+    XLSX.writeFile(
+      workbook,
+      `Participants_Export_${new Date().toISOString().split("T")[0]}.xlsx`,
     );
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
   };
 
   const getVisaStatusStyle = (status) => {
@@ -127,12 +113,12 @@ const UsersView = () => {
 
         {/* Export Button */}
         <button
-          onClick={handleExportCSV}
+          onClick={handleExportExcel}
           disabled={filteredParticipants.length === 0}
           className="inline-flex items-center gap-2 bg-slate-900 hover:bg-slate-800 text-white font-medium py-2.5 px-4 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
         >
           <Download size={18} />
-          Export CSV
+          Export Excel
         </button>
       </div>
 
@@ -180,6 +166,13 @@ const UsersView = () => {
                 >
                   Visa Status
                 </th>
+                <th
+                  scope="col"
+                  className="px-6 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider"
+                >
+                  Passport Expiry
+                </th>
+
                 <th
                   scope="col"
                   className="px-6 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider"
@@ -242,8 +235,15 @@ const UsersView = () => {
                       </span>
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap text-sm text-slate-500">
+                      {p.passport_expiry
+                        ? new Date(p.passport_expiry).toLocaleDateString(
+                            "en-GB",
+                          )
+                        : "Unknown"}
+                    </td>
+                    <td className="px-6 py-4 whitespace-nowrap text-sm text-slate-500">
                       {p.created_at
-                        ? new Date(p.created_at).toLocaleDateString()
+                        ? new Date(p.created_at).toLocaleDateString("en-GB")
                         : "Unknown"}
                     </td>
                   </tr>

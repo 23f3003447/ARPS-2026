@@ -1,9 +1,10 @@
 import models
+import pandas as pd
 
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 from sqlalchemy.orm import selectinload,joinedload
-from sqlalchemy import select, func
+from sqlalchemy import desc, select, func
 from utils.security import decrypt_data 
 from utils.dependencies import get_current_user
 from models import User, Participant, Volunteer
@@ -12,6 +13,9 @@ from database import get_db
 from email_utils import send_approval_email, send_rejection_email
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 from collections import defaultdict
+from fastapi.responses import StreamingResponse
+from io import BytesIO
+from datetime import date
 
 router = APIRouter(prefix="/admin", tags=["Admin - Volunteers"])
 
@@ -416,6 +420,7 @@ async def get_participants(db: AsyncSession = Depends(get_db)):
         .options(
             joinedload(models.Participant.user),
             joinedload(models.Participant.pranth),
+            joinedload(models.Participant.passport),
         )
     )
 
@@ -447,11 +452,58 @@ async def get_participants(db: AsyncSession = Depends(get_db)):
             "badge_id": user.badge_id if user else None,  # ✅ FIXED
             "profile_photo": p.photo_path,
             "pranth": p.pranth.name if p.pranth else None,
+            "passport_expiry": (p.passport.date_of_expiry.strftime("%Y-%m-%d") if p.passport and p.passport.date_of_expiry else None),
             "visa_status": visa_map.get(p.id),
             "created_at": p.created_at.date() if p.created_at else None
         })
 
     return data
+
+@router.get("/volunteer-management")
+async def volunteer_management(
+    db: AsyncSession = Depends(get_db)
+):
+    try:
+        # =========================
+        # 📥 FETCH VOLUNTEERS (LATEST FIRST)
+        # =========================
+        result = await db.execute(
+            select(models.Volunteer)
+            .options(
+                joinedload(models.Volunteer.user),
+                joinedload(models.Volunteer.team),
+                joinedload(models.Volunteer.vibhag),
+                joinedload(models.Volunteer.bhag),
+            )
+            .where(models.Volunteer.approval_status == "Approved")
+            .order_by(desc(models.Volunteer.created_at))  # 🔥 THIS LINE
+        )
+
+        volunteers = result.scalars().all()
+
+        # =========================
+        # 📊 RESPONSE
+        # =========================
+        data = []
+
+        for v in volunteers:
+            u = v.user
+
+            data.append({
+                "photo_path": v.photo_path,
+                "full_name": u.full_name if u else None,
+                "badge_id": u.badge_id if u else None,
+                "vibhag": v.vibhag.name if v.vibhag else None,
+                "bhag": v.bhag.name if v.bhag else None,
+                "yoga": v.yoga,
+                "team": v.team.name if v.team else None,
+            })
+
+        return data
+
+    except Exception as e:
+        print("ERROR:", e)
+        raise HTTPException(500, str(e))
 
 @router.get("/team-overview")
 async def admin_team_overview(
@@ -626,3 +678,410 @@ async def admin_team_overview(
     "lead": lead_data,
     "members": response
 }
+
+@router.get("/export-participants")
+async def export_participants_excel(
+    user: models.User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db)
+):
+    try:
+        # =========================
+        # 🔒 ADMIN CHECK
+        # =========================
+        if not user or not user.volunteer or user.volunteer.role.role_name != "Admin":
+            raise HTTPException(403, "Only admin can export data")
+
+        # =========================
+        # 📥 FETCH DATA
+        # =========================
+        result = await db.execute(
+            select(models.Participant)
+            .options(
+                joinedload(models.Participant.user),
+                joinedload(models.Participant.category),
+                joinedload(models.Participant.pranth),
+                joinedload(models.Participant.country),
+            )
+        )
+
+        participants = result.scalars().all()
+
+        # =========================
+        # 📊 BUILD DATA LIST
+        # =========================
+        rows = []
+
+        for p in participants:
+            u = p.user
+
+            rows.append({
+                "full_name": u.full_name,
+                "mobile_code": u.mobile_code,
+                "whatsapp_code": u.whatsapp_code,
+                "badge_id": u.badge_id,
+                "email": decrypt_data(u.email),
+                "mobile_number": decrypt_data(u.mobile_number),
+                "whatsapp_number": decrypt_data(u.whatsapp_number),
+
+                "participant_category": p.category.name if p.category else None,
+                "dob": p.dob.strftime("%d/%m/%Y") if p.dob else None,
+                "gender": p.gender,
+                "current_responsibility": p.current_responsibility,
+                "emergency_contact_number": p.emergency_contact_number,
+                "emergency_contact_name": p.emergency_contact_name,
+                "emergency_relation": p.emergency_relation,
+                "accompanying_person": p.accompanying_person,
+                "medical_notes": p.medical_notes,
+                "food_preferences": p.food_preferences,
+                "remarks": p.remarks,
+                "visa_required": p.visa_required,
+                "pranth": p.pranth.name if p.pranth else None,
+                "country": p.country.name if p.country else None,
+                "approval_status": p.approval_status,
+                "created_at": p.created_at.strftime("%d/%m/%Y %H:%M:%S") if p.created_at else None
+            })
+
+        # =========================
+        # 📄 CREATE EXCEL
+        # =========================
+        df = pd.DataFrame(rows)
+
+        output = BytesIO()
+        with pd.ExcelWriter(output, engine="openpyxl") as writer:
+            df.to_excel(writer, index=False, sheet_name="Participants")
+
+        output.seek(0)
+
+        # =========================
+        # 📤 SEND FILE
+        # =========================
+        return StreamingResponse(
+            output,
+            media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            headers={
+                "Content-Disposition": "attachment; filename=participants_export.xlsx"
+            }
+        )
+
+    except Exception as e:
+        raise HTTPException(500, str(e))
+
+@router.get("/export-volunteers")
+async def export_volunteers(
+    current_user: models.User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db)
+):
+    try:
+        # =========================
+        # 🔒 AUTH CHECK
+        # =========================
+        if not current_user or not current_user.volunteer:
+            raise HTTPException(403, "Access denied")
+
+        # Get role
+        role_result = await db.execute(
+            select(models.Role).where(
+                models.Role.id == current_user.volunteer.role_id
+            )
+        )
+        role = role_result.scalars().first()
+
+        if not role:
+            raise HTTPException(403, "Invalid role")
+
+        # =========================
+        # 📥 FETCH DATA
+        # =========================
+        query = (
+            select(models.Volunteer)
+            .options(
+                selectinload(models.Volunteer.user),
+                selectinload(models.Volunteer.role),
+                selectinload(models.Volunteer.team),
+                selectinload(models.Volunteer.vibhag),
+                selectinload(models.Volunteer.bhag)
+            )
+        )
+
+        # Admin → all
+        if role.role_name == "Admin":
+            pass
+
+        # Team Lead → only team
+        elif role.role_name == "Team Lead":
+            query = query.where(
+                models.Volunteer.team_id == current_user.volunteer.team_id
+            )
+
+        else:
+            raise HTTPException(403, "Not allowed")
+
+        result = await db.execute(query)
+        volunteers = result.scalars().all()
+
+        # =========================
+        # 📊 PREPARE DATA
+        # =========================
+        rows = []
+
+        for v in volunteers:
+            u = v.user
+
+            rows.append({
+                "full_name": u.full_name if u else None,
+                "badge_id": u.badge_id if u else None,
+
+                "email": decrypt_data(u.email) if u and u.email else None,
+                "mobile_code": u.mobile_code if u else None,
+                "mobile_number": decrypt_data(u.mobile_number) if u and u.mobile_number else None,
+
+                "whatsapp_code": u.whatsapp_code if u else None,
+                "whatsapp_number": decrypt_data(u.whatsapp_number) if u and u.whatsapp_number else None,
+
+                "role": v.role.role_name if v.role else None,
+                "team": v.team.name if v.team else None,
+                "vibhag": v.vibhag.name if v.vibhag else None,
+                "bhag": v.bhag.name if v.bhag else None,
+                "yoga": v.yoga,
+                "created_at": (
+                    v.created_at.strftime("%d/%m/%Y %H:%M:%S")
+                    if v.created_at else None
+                )
+            })
+
+        # =========================
+        # 📄 CREATE EXCEL
+        # =========================
+        df = pd.DataFrame(rows)
+
+        output = BytesIO()
+
+        with pd.ExcelWriter(output, engine="openpyxl") as writer:
+            df.to_excel(writer, index=False, sheet_name="Volunteers")
+
+        output.seek(0)
+
+        # =========================
+        # 📤 SEND FILE
+        # =========================
+        return StreamingResponse(
+            output,
+            media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            headers={
+                "Content-Disposition": "attachment; filename=volunteers.xlsx"
+            }
+        )
+
+    except Exception as e:
+        print("ERROR:", e)
+        raise HTTPException(500, str(e))
+
+@router.get("/export-accompanying")
+async def export_accompanying(
+    current_user: models.User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db)
+):
+    try:
+        # =========================
+        # 🔒 ADMIN CHECK (recommended)
+        # =========================
+        if not current_user or not current_user.volunteer:
+            raise HTTPException(403, "Access denied")
+
+        role_result = await db.execute(
+            select(models.Role).where(
+                models.Role.id == current_user.volunteer.role_id
+            )
+        )
+        role = role_result.scalars().first()
+
+        if not role or role.role_name != "Admin":
+            raise HTTPException(403, "Only admin can export")
+
+        # =========================
+        # 📥 FETCH DATA
+        # =========================
+        result = await db.execute(
+            select(models.Accompanying)
+            .options(
+                selectinload(models.Accompanying.participant)
+                .selectinload(models.Participant.user)
+            )
+        )
+
+        accompanyings = result.scalars().all()
+
+        # =========================
+        # 📊 PREPARE DATA
+        # =========================
+        rows = []
+
+        for acc in accompanyings:
+            participant = acc.participant
+            user = participant.user if participant else None
+
+            rows.append({
+                # 🔹 ACCOMPANYING
+                "accompanying_name": acc.full_name,
+                "accompanying_badge_id": acc.badge_id,
+                "dob": acc.dob.strftime("%d/%m/%Y") if acc.dob else None,
+                "gender": acc.gender,
+                "medical_notes": acc.medical_notes,
+                "food_preference": acc.food_preference,
+                "remarks": acc.remarks,
+                "created_at": (
+                    acc.created_at.strftime("%d/%m/%Y %H:%M:%S")
+                    if acc.created_at else None
+                ),
+
+                # 🔹 PARTICIPANT (IMPORTANT)
+                "participant_name": user.full_name if user else None,
+                "participant_badge_id": user.badge_id if user else None,
+            })
+
+        # =========================
+        # 📄 CREATE EXCEL
+        # =========================
+        df = pd.DataFrame(rows)
+
+        output = BytesIO()
+
+        with pd.ExcelWriter(output, engine="openpyxl") as writer:
+            df.to_excel(writer, index=False, sheet_name="Accompanying")
+
+        output.seek(0)
+
+        # =========================
+        # 📤 SEND FILE
+        # =========================
+        return StreamingResponse(
+            output,
+            media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            headers={
+                "Content-Disposition": "attachment; filename=accompanying.xlsx"
+            }
+        )
+
+    except Exception as e:
+        print("ERROR:", e)
+        raise HTTPException(500, str(e))
+    
+@router.get("/export-visa-team")
+async def export_visa_team(
+    current_user: models.User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db)
+):
+    try:
+        # =========================
+        # 🔒 ACCESS CHECK
+        # =========================
+        if not current_user or not current_user.volunteer:
+            raise HTTPException(403, "Access denied")
+
+        # =========================
+        # 📥 FETCH DATA
+        # =========================
+        result = await db.execute(
+            select(models.Participant)
+            .options(
+                selectinload(models.Participant.user),
+                selectinload(models.Participant.passport),
+                selectinload(models.Participant.visa)
+            )
+        )
+
+        participants = result.scalars().all()
+
+        # =========================
+        # 🔍 ASSIGNMENT MAP
+        # =========================
+        assign_result = await db.execute(
+            select(models.VisaParticipantAssignment)
+            .options(
+                selectinload(models.VisaParticipantAssignment.volunteer)
+                .selectinload(models.Volunteer.user)
+            )
+        )
+
+        assignments = assign_result.scalars().all()
+
+        assignment_map = {
+            a.participant_id: a.volunteer
+            for a in assignments
+        }
+
+        # =========================
+        # 📊 PREPARE DATA
+        # =========================
+        rows = []
+
+        for p in participants:
+            u = p.user
+            passport = p.passport
+            visa = p.visa
+            volunteer = assignment_map.get(p.id)
+
+            # 🔹 AGE CALCULATION
+            age = None
+            if p.dob:
+                today = date.today()
+                age = today.year - p.dob.year - (
+                    (today.month, today.day) < (p.dob.month, p.dob.day)
+                )
+
+            rows.append({
+                "full_name": u.full_name if u else None,
+                "dob": p.dob.strftime("%d/%m/%Y") if p.dob else None,
+                "age": age,
+                "gender": p.gender,
+
+                "email": decrypt_data(u.email) if u and u.email else None,
+                "mobile_code": u.mobile_code if u else None,
+                "mobile_number": decrypt_data(u.mobile_number) if u and u.mobile_number else None,
+
+                "whatsapp_code": u.whatsapp_code if u else None,
+                "whatsapp_number": decrypt_data(u.whatsapp_number) if u and u.whatsapp_number else None,
+
+                # 🔹 PASSPORT
+                "passport_number": decrypt_data(passport.passport_number) if passport and passport.passport_number else None,
+                "date_of_issue": passport.date_of_issue.strftime("%d/%m/%Y") if passport and passport.date_of_issue else None,
+                "date_of_expiry": passport.date_of_expiry.strftime("%d/%m/%Y") if passport and passport.date_of_expiry else None,
+                "place_of_issue": passport.place_of_issue if passport else None,
+
+                # 🔹 VISA
+                "visa_required": p.visa_required,
+                "visa_status": visa.visa_status if visa else None,
+                "agency": visa.agency if visa else None,
+                "locality": visa.locality if visa else None,
+
+                # 🔹 ASSIGNMENT
+                "assigned_to_name": volunteer.user.full_name if volunteer and volunteer.user else None,
+                "assigned_to_badge": volunteer.user.badge_id if volunteer and volunteer.user else None,
+            })
+
+        # =========================
+        # 📄 CREATE EXCEL
+        # =========================
+        df = pd.DataFrame(rows)
+
+        output = BytesIO()
+
+        with pd.ExcelWriter(output, engine="openpyxl") as writer:
+            df.to_excel(writer, index=False, sheet_name="Visa Team")
+
+        output.seek(0)
+
+        # =========================
+        # 📤 SEND FILE
+        # =========================
+        return StreamingResponse(
+            output,
+            media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            headers={
+                "Content-Disposition": "attachment; filename=visa_team.xlsx"
+            }
+        )
+
+    except Exception as e:
+        print("ERROR:", e)
+        raise HTTPException(500, str(e))

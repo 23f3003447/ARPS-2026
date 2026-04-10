@@ -9,4 +9,5 @@ asyncpg
 fastapi-mail
 python-multipart
 python-magic-bin
+pandas
 # For Linux/Mac users: python-magic

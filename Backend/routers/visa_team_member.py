@@ -243,23 +243,33 @@ async def team_overview(
     # =========================
     # FINAL MEMBER RESPONSE
     # =========================
-    response = []
+    # response = []
 
-    for m in members:
-        apps = grouped.get(m.id, [])
+    # for m in members:
+    #     apps = grouped.get(m.id, [])
 
-        response.append({
-            "member_id": m.id,
-            "full_name": m.user.full_name,
-            "badge_id": m.user.badge_id,
-            "photo": m.photo_path,
-            "is_self": m.id == my_id,
-            "assigned_count": len(apps),
-            "applications": apps
-        })
+    #     response.append({
+    #         "member_id": m.id,
+    #         "full_name": m.user.full_name,
+    #         "badge_id": m.user.badge_id,
+    #         "photo": m.photo_path,
+    #         "is_self": m.id == my_id,
+    #         "assigned_count": len(apps),
+    #         "applications": apps
+    #     })
 
     # 🔥 SELF ON TOP
-    response.sort(key=lambda x: not x["is_self"])
+    # response.sort(key=lambda x: not x["is_self"])
+    my_apps = grouped.get(my_id, [])
+
+    response = {
+        "member_id": user_data.volunteer.id,
+        "full_name": user_data.volunteer.user.full_name,
+        "badge_id": user_data.volunteer.user.badge_id,
+        "photo": user_data.volunteer.photo_path,
+        "assigned_count": len(my_apps),
+        "applications": my_apps
+}
 
     # =========================
     # FINAL RETURN

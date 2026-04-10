@@ -1,11 +1,9 @@
-import { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import {
   Users,
   AlertCircle,
   Loader2,
   User as UserIcon,
-  ChevronDown,
-  ChevronUp,
   Download,
   Upload,
   Building,
@@ -14,12 +12,13 @@ import {
   Clock,
   Eye,
   Save,
-  ShieldCheck, // New icon for the Team Lead
+  ShieldCheck,
+  ClipboardList,
 } from "lucide-react";
 
-const TeamOverviewView = () => {
+const VolunteerTeamOverviewView = () => {
   const [lead, setLead] = useState(null);
-  const [teamMembers, setTeamMembers] = useState([]);
+  const [myProfile, setMyProfile] = useState(null); // Replaced teamMembers array with single object
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
 
@@ -27,7 +26,6 @@ const TeamOverviewView = () => {
     if (!silent) setIsLoading(true);
     setError(null);
     try {
-      // Adjust this prefix to match your volunteer routes exactly
       const res = await fetch(
         `${import.meta.env.VITE_BACKEND_URL}/visa-member/team-overview`,
         {
@@ -39,7 +37,7 @@ const TeamOverviewView = () => {
 
       const data = await res.json();
       setLead(data.lead || null);
-      setTeamMembers(data.members || []);
+      setMyProfile(data.members || null);
     } catch (err) {
       console.error(err);
       setError("Unable to connect to the server. Please check your network.");
@@ -57,7 +55,7 @@ const TeamOverviewView = () => {
       <div className="animate-fadeIn p-6 sm:p-10 flex flex-col items-center justify-center min-h-[50vh] text-slate-500">
         <Loader2 size={40} className="animate-spin mb-4 text-blue-500" />
         <p className="font-medium text-sm sm:text-base">
-          Loading team operations...
+          Loading your assignments...
         </p>
       </div>
     );
@@ -77,10 +75,11 @@ const TeamOverviewView = () => {
       <div className="mb-6 sm:mb-10 px-1 sm:px-0">
         <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight flex items-center gap-2 sm:gap-3">
           <Users className="text-blue-600 shrink-0" size={28} />
-          Team Operations
+          My Operations
         </h2>
         <p className="text-slate-500 mt-1 sm:mt-2 text-sm sm:text-lg">
-          View your team's progress and manage your assigned visa applications.
+          Manage your assigned visa applications and coordinate with your Team
+          Lead.
         </p>
       </div>
 
@@ -118,124 +117,45 @@ const TeamOverviewView = () => {
         )}
 
         {/* ========================================== */}
-        {/* TEAM MEMBERS ACCORDIONS */}
+        {/* MY ASSIGNMENTS LIST */}
         {/* ========================================== */}
-        {teamMembers.length > 0 ? (
-          teamMembers.map((member) => (
-            <MemberAccordion
-              key={member.member_id}
-              member={member}
-              refreshData={() => fetchOverviewData(true)}
-            />
-          ))
-        ) : (
-          <div className="bg-slate-50 border-2 border-dashed border-slate-200 rounded-2xl p-8 sm:p-16 text-center">
-            <div className="w-16 h-16 sm:w-20 sm:h-20 bg-white rounded-full flex items-center justify-center mx-auto shadow-sm border border-slate-100 mb-4 sm:mb-5">
-              <Users size={32} className="text-slate-400" />
-            </div>
+        <div className="pt-4">
+          <div className="flex items-center gap-2 mb-4 px-1">
+            <ClipboardList className="text-slate-500" size={20} />
             <h3 className="text-lg sm:text-xl font-bold text-slate-800">
-              No Team Members
+              My Assigned Tasks
             </h3>
-            <p className="text-slate-500 mt-2 text-sm sm:text-base max-w-md mx-auto">
-              You are not assigned to any team operations yet.
-            </p>
-          </div>
-        )}
-      </div>
-    </div>
-  );
-};
-
-// ==========================================
-// SUB-COMPONENT: MEMBER ACCORDION
-// ==========================================
-const MemberAccordion = ({ member, refreshData }) => {
-  // Automatically expand if this is the currently logged-in user
-  const [isExpanded, setIsExpanded] = useState(member.is_self);
-
-  return (
-    <div
-      className={`bg-white rounded-xl sm:rounded-2xl shadow-sm border transition-all duration-200 ${
-        member.is_self
-          ? "border-emerald-200 ring-1 ring-emerald-50"
-          : "border-slate-200"
-      }`}
-    >
-      <button
-        onClick={() => setIsExpanded(!isExpanded)}
-        className={`w-full p-4 sm:p-5 flex items-center justify-between transition-colors text-left ${
-          member.is_self
-            ? "bg-emerald-50/30 hover:bg-emerald-50/60"
-            : "bg-slate-50/50 hover:bg-slate-50"
-        }`}
-      >
-        <div className="flex items-center gap-3 sm:gap-4 min-w-0 flex-1">
-          <div
-            className={`w-10 h-10 sm:w-12 sm:h-12 bg-white border rounded-full flex items-center justify-center shrink-0 shadow-sm overflow-hidden ${
-              member.is_self
-                ? "border-emerald-200 text-emerald-600"
-                : "border-slate-200 text-blue-600"
-            }`}
-          >
-            {member.photo ? (
-              <img
-                src={`${import.meta.env.VITE_BACKEND_URL}/visa-member/file/preview?path=${encodeURIComponent(member.photo)}`}
-                alt={member.full_name}
-                className="w-full h-full object-cover"
-              />
-            ) : (
-              <UserIcon size={20} className="sm:w-6 sm:h-6" />
-            )}
+            <span className="bg-slate-200 text-slate-700 text-xs font-bold px-2.5 py-0.5 rounded-full ml-1">
+              {myProfile?.assigned_count || 0}
+            </span>
           </div>
 
-          <div className="min-w-0 flex-1 pr-2">
-            <div className="flex items-center gap-2">
-              <h4 className="font-bold text-slate-900 text-base sm:text-lg truncate">
-                {member.full_name}
-              </h4>
-              {member.is_self && (
-                <span className="bg-emerald-100 text-emerald-700 text-[10px] font-bold px-1.5 py-0.5 rounded uppercase tracking-wider shrink-0">
-                  You
-                </span>
-              )}
-            </div>
-
-            <div className="flex items-center flex-wrap gap-1.5 sm:gap-2 mt-0.5">
-              <span className="text-[10px] sm:text-xs font-mono bg-white border border-slate-200 px-1.5 sm:px-2 py-0.5 rounded text-slate-500 truncate max-w-[80px] sm:max-w-none">
-                {member.badge_id || "No ID"}
-              </span>
-              <span className="text-[10px] sm:text-xs font-semibold text-slate-500 whitespace-nowrap">
-                • {member.assigned_count} Tasks Assigned
-              </span>
-            </div>
-          </div>
-        </div>
-        <div className="text-slate-400 bg-white p-1.5 sm:p-2 rounded-full shadow-sm border border-slate-100 shrink-0">
-          {isExpanded ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
-        </div>
-      </button>
-
-      {isExpanded && (
-        <div
-          className={`p-3 sm:p-6 border-t ${member.is_self ? "border-emerald-100 bg-white" : "border-slate-200 bg-slate-50/30"}`}
-        >
-          {member.applications.length === 0 ? (
-            <p className="text-sm text-slate-500 text-center py-6">
-              No applications allocated to this volunteer yet.
-            </p>
-          ) : (
+          {myProfile && myProfile.applications?.length > 0 ? (
             <div className="flex flex-col gap-3 sm:gap-4">
-              {member.applications.map((app) => (
+              {myProfile.applications.map((app) => (
                 <ApplicationOperationRow
                   key={`${app.type}-${app.id}`}
                   application={app}
-                  refreshData={refreshData}
+                  refreshData={() => fetchOverviewData(true)}
                 />
               ))}
             </div>
+          ) : (
+            <div className="bg-slate-50 border-2 border-dashed border-slate-200 rounded-2xl p-8 sm:p-16 text-center">
+              <div className="w-16 h-16 sm:w-20 sm:h-20 bg-white rounded-full flex items-center justify-center mx-auto shadow-sm border border-slate-100 mb-4 sm:mb-5">
+                <CheckCircle size={32} className="text-emerald-500" />
+              </div>
+              <h3 className="text-lg sm:text-xl font-bold text-slate-800">
+                You're all caught up!
+              </h3>
+              <p className="text-slate-500 mt-2 text-sm sm:text-base max-w-md mx-auto">
+                You have no pending visa applications assigned to you at the
+                moment.
+              </p>
+            </div>
           )}
         </div>
-      )}
+      </div>
     </div>
   );
 };
@@ -252,7 +172,6 @@ const FileActionSplitButton = ({ filePath, label }) => {
     );
   }
 
-  // Adjust routing to match volunteer controller
   const previewUrl = `${import.meta.env.VITE_BACKEND_URL}/visa-member/file/preview?path=${encodeURIComponent(filePath)}`;
   const downloadUrl = `${import.meta.env.VITE_BACKEND_URL}/visa-member/file/download?path=${encodeURIComponent(filePath)}`;
 
@@ -292,7 +211,6 @@ const ApplicationOperationRow = ({ application, refreshData }) => {
     agency !== (application.agency || "") ||
     locality !== (application.locality || "");
 
-  // Destructure can_edit from backend response
   const canEdit = application.can_edit;
 
   const handleMetaSubmit = async () => {
@@ -535,4 +453,4 @@ const ApplicationOperationRow = ({ application, refreshData }) => {
   );
 };
 
-export default TeamOverviewView;
+export default VolunteerTeamOverviewView;

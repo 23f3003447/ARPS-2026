@@ -454,7 +454,7 @@ async def team_overview(
             "type": "participant",
             "id": p.id,
             "name": p.user.full_name,
-            "badge": p.badge_id,
+            "badge": p.user.badge_id,
             "photo": p.photo_path,
             "passport": p.passport.file_path if p.passport else None,
             "visa": p.visa.file_path if p.visa else None,
@@ -489,7 +489,7 @@ async def team_overview(
         response.append({
             "member_id": m.id,
             "full_name": m.user.full_name,
-            "badge_id": m.badge_id,
+            "badge_id": m.user.badge_id,
             "photo": m.photo_path,
             "assigned_count": len(grouped.get(m.id, [])),  # 🔥 useful
             "applications": grouped.get(m.id, [])
