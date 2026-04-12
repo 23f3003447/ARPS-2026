@@ -5,6 +5,7 @@ import ApprovalsView from "./ApprovalsView";
 import TeamsView from "./TeamsView";
 import DownloadsView from "./DownloadsView";
 import VolunteerView from "./VolunteerView";
+import ViewerAccessView from "./ViewerAccessView";
 
 export default function AdminDashboard() {
   const [activeView, setActiveView] = useState("home");
@@ -30,6 +31,9 @@ export default function AdminDashboard() {
         break;
       case "downloads":
         return <DownloadsView />;
+        break;
+      case "viewer access":
+        return <ViewerAccessView />;
         break;
       default:
         return <HomeView />;
@@ -76,6 +80,7 @@ function Sidebar({ activeView, setActiveView, isOpen, setIsOpen }) {
     { id: "approvals", label: "Pending Approvals" },
     { id: "teams", label: "Teams" },
     { id: "downloads", label: "Downloads" },
+    { id: "viewer access", label: "Viewer Access" },
   ];
 
   const handleNavClick = (id) => {

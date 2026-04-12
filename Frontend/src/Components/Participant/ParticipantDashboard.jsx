@@ -11,6 +11,7 @@ import {
   Edit3,
   Users,
   ArrowLeft,
+  CheckCircle2,
 } from "lucide-react";
 import { jsPDF } from "jspdf";
 import QRCode from "qrcode";
@@ -21,6 +22,7 @@ import DashboardErrorState from "./DashboardErrorState";
 // Import your sub-components
 import AccompanyView from "../Accompany/AccompanyView";
 import ParticipantEditProfile from "./ParticipantEditProfile";
+import ViewerAccess from "./ViewerAccess";
 
 const ParticipantDashboard = () => {
   const { user, loading: authloding } = useAuth();
@@ -163,6 +165,12 @@ const ParticipantDashboard = () => {
             <div className="p-8 bg-white rounded-xl border border-slate-200">
               Transport Module
             </div>
+          )}
+          {activeModule === "viewer-access" && (
+            <ViewerAccess
+              pranth_viewer={dashboardData.pranth_viewer}
+              arab_viewer={dashboardData.arab_viewer}
+            />
           )}
         </div>
       </div>
@@ -434,6 +442,40 @@ const ParticipantDashboard = () => {
                 </div>
               </div>
             </div>
+            {(dashboardData?.pranth_viewer || dashboardData?.arab_viewer) && (
+              <div
+                onClick={() => setActiveModule("viewer-access")}
+                className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm hover:shadow-md transition-all cursor-pointer group flex flex-col justify-between h-44"
+              >
+                <div className="flex items-center gap-4">
+                  <div className="w-12 h-12 rounded-xl bg-green-50 flex items-center justify-center shrink-0">
+                    <CheckCircle2 size={24} className="text-green-600" />
+                  </div>
+                  <h3 className="text-base font-bold text-slate-700">
+                    Viewer Access
+                  </h3>
+                </div>
+
+                <div className="mt-auto">
+                  {/* Dynamically show which access they have since they cannot have both */}
+                  <div className="text-2xl font-bold text-slate-900">
+                    {dashboardData.pranth_viewer
+                      ? "Pranth Viewer"
+                      : "Arab Viewer"}
+                  </div>
+
+                  <div className="flex items-center justify-between mt-1">
+                    <p className="text-sm text-slate-500 font-medium truncate pr-2">
+                      Access Granted
+                    </p>
+                    <ChevronRight
+                      size={18}
+                      className="text-slate-300 group-hover:text-blue-600 group-hover:translate-x-1 transition-all shrink-0"
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       </div>

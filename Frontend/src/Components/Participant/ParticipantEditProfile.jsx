@@ -1,4 +1,4 @@
-import  { useState, useEffect } from "react";
+import { useState, useEffect } from "react";
 import {
   User,
   HeartPulse,
@@ -6,12 +6,11 @@ import {
   Phone,
   Lock,
   Save,
-  ArrowLeft,
   Utensils,
   FileText,
   AlertCircle,
 } from "lucide-react";
-import { Link, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import ParticipantEditProfileSkeleton from "./ParticipantEditProfileSkeleton";
 
 const ParticipantEditProfile = () => {
@@ -188,11 +187,6 @@ const ParticipantEditProfile = () => {
       <div className="max-w-5xl mx-auto">
         {/* 🔙 HEADER */}
         <div className="flex items-center gap-4 mb-8">
-          <button className="p-2.5 bg-white rounded-xl shadow-sm border border-slate-200 text-slate-600 hover:text-blue-600 hover:border-blue-200 transition-all">
-            <Link to="/dashboard">
-              <ArrowLeft size={20} />
-            </Link>
-          </button>
           <div>
             <h1 className="text-2xl font-bold text-slate-800">Edit Profile</h1>
             <p className="text-sm text-slate-500">
