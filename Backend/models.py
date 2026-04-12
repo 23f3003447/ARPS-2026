@@ -63,6 +63,8 @@ class Participant(Base):
     emergency_relation = Column(String(100))
 
     accompanying_person = Column(Boolean, default=False)
+    pranth_viewer = Column(Boolean, default=False)
+    arab_viewer = Column(Boolean, default=False)
 
     medical_notes = Column(Text)
     food_preferences = Column(String(200))

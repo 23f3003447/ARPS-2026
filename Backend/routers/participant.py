@@ -461,7 +461,9 @@ async def participant_dashboard(
         "transport": {},
         "accompany": {
             "count": accompany_count   # ✅ dynamic now
-        }
+        },
+        "pranth_viewer" : participant.pranth_viewer,
+        "arab_viewer" : participant.arab_viewer
     }
 
 @router.get("/profile")
@@ -677,3 +679,96 @@ async def download_visa(filename: str):
         filename=f"Visa_{filename}", # The name the user sees in their browser
         media_type="application/pdf" # Tells the browser it's a PDF
     )
+
+@router.get("/view-access")
+async def view_participants_access(
+    db: AsyncSession = Depends(get_db),
+    current_user: models.User = Depends(get_current_user)
+):
+    # =========================
+    # 🔒 VALIDATE PARTICIPANT
+    # =========================
+    if not current_user or not current_user.participant:
+        raise HTTPException(403, "Participant access required")
+
+    result = await db.execute(
+    select(models.Participant)
+    .where(models.Participant.user_id == current_user.id)
+)
+
+    participant = result.scalars().first()
+
+    # =========================
+    # 🔍 CHECK ACCESS TYPE
+    # =========================
+    if not participant.pranth_viewer and not participant.arab_viewer:
+        raise HTTPException(403, "No viewing permissions assigned")
+
+    # =========================
+    # 📥 FETCH DATA
+    # =========================
+    query = (
+        select(models.Participant)
+        .options(
+            selectinload(models.Participant.user),
+            selectinload(models.Participant.pranth),
+            selectinload(models.Participant.visa),
+            selectinload(models.Participant.accompanying)
+        )
+        .where(models.Participant.approval_status == "Approved")
+    )
+
+    # 🔥 APPLY FILTER
+    if participant.pranth_viewer:
+        query = query.where(
+            models.Participant.pranth_id == participant.pranth_id
+        )
+
+    result = await db.execute(query)
+    participants = result.scalars().all()
+
+    # =========================
+    # 🔹 BUILD RESPONSE
+    # =========================
+    data = []
+
+    for p in participants:
+        u = p.user
+
+        data.append({
+            "full_name": u.full_name if u else None,
+            "profile_photo": p.photo_path,
+            "badge_id": u.badge_id if u else None,
+            "pranth": p.pranth.name if p.pranth else None,
+            "visa_status": p.visa.visa_status if p.visa else "Pending",
+            "accompany_count": len(p.accompanying) if p.accompanying else 0,
+            "accommodation_status": None,  # ⚠️ not in DB yet
+            "transportation_status": None  # ⚠️ not in DB yet
+        })
+
+    # =========================
+    # 🔥 GROUPING FOR ARAB VIEW
+    # =========================
+    if participant.arab_viewer:
+        grouped = {}
+
+        for item in data:
+            pranth = item["pranth"] or "Unknown"
+
+            if pranth not in grouped:
+                grouped[pranth] = []
+
+            grouped[pranth].append(item)
+
+        return {
+            "type": "arab_view",
+            "data": grouped
+        }
+
+    # =========================
+    # 🔥 PRANTH VIEW RESPONSE
+    # =========================
+    return {
+        "type": "pranth_view",
+        "data": data
+    }

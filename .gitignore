@@ -11,6 +11,8 @@ backend/.env
 backend/*.db
 backend/*.sqlite3
 backend/uploads
+backend/alembic/README
+backend/alembic/script.py.mako
 
 # Python cache
 __pycache__/
@@ -33,3 +35,6 @@ frontend/yarn-error.log*
 .idea/
 *.swp
 *.swo
+
+backup.sql
+Login Passwords.txt

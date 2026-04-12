@@ -8,7 +8,7 @@ from sqlalchemy import desc, select, func
 from utils.security import decrypt_data 
 from utils.dependencies import get_current_user
 from models import User, Participant, Volunteer
-from schemas import VolunteerApproveRequest
+from schemas import VolunteerApproveRequest, BulkParticipantAccessUpdate
 from database import get_db
 from email_utils import send_approval_email, send_rejection_email
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
@@ -1085,3 +1085,110 @@ async def export_visa_team(
     except Exception as e:
         print("ERROR:", e)
         raise HTTPException(500, str(e))
+
+@router.get("/participant-access")
+async def get_participant_access(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    # 🔒 ADMIN CHECK
+    if not is_admin(current_user):
+        raise HTTPException(403, "Admin access required")
+
+    result = await db.execute(
+        select(Participant)
+        .options(
+            selectinload(Participant.user),
+            selectinload(Participant.pranth)
+        )
+        .where(Participant.approval_status == "Approved")
+    )
+
+    participants = result.scalars().all()
+
+    data = []
+
+    for p in participants:
+        u = p.user
+
+        data.append({
+            "user_id": p.user_id,
+            "name": u.full_name if u else None,
+            "badge_id": u.badge_id if u else None,
+            "photo": p.photo_path,
+            "pranth": p.pranth.name if p.pranth else None,
+            "pranth_viewer": p.pranth_viewer,
+            "arab_viewer": p.arab_viewer
+        })
+
+    return data
+
+@router.post("/participant-access")
+async def update_participant_access_bulk(
+    payload: BulkParticipantAccessUpdate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    # 🔒 ADMIN CHECK
+    if not is_admin(current_user):
+        raise HTTPException(403, "Admin access required")
+
+    if not payload.updates:
+        raise HTTPException(400, "No data provided")
+
+    # =========================
+    # 🔍 VALIDATION
+    # =========================
+    for item in payload.updates:
+        if item.pranth_viewer and item.arab_viewer:
+            raise HTTPException(
+                400,
+                f"User {item.user_id} cannot have both access types"
+            )
+
+    # =========================
+    # 📥 FETCH ALL PARTICIPANTS
+    # =========================
+    user_ids = [item.user_id for item in payload.updates]
+
+    result = await db.execute(
+        select(Participant).where(Participant.user_id.in_(user_ids))
+    )
+
+    participants = result.scalars().all()
+
+    participant_map = {
+        p.user_id: p for p in participants
+    }
+
+    # =========================
+    # 🔄 UPDATE LOOP
+    # =========================
+    for item in payload.updates:
+        participant = participant_map.get(item.user_id)
+
+        if not participant:
+            continue  # or raise error if you want strict validation
+
+        # 🔥 enforce mutual exclusivity
+        if item.pranth_viewer:
+            participant.pranth_viewer = True
+            participant.arab_viewer = False
+
+        elif item.arab_viewer:
+            participant.pranth_viewer = False
+            participant.arab_viewer = True
+
+        else:
+            # no access
+            participant.pranth_viewer = False
+            participant.arab_viewer = False
+
+    # =========================
+    # 💾 COMMIT ONCE
+    # =========================
+    await db.commit()
+
+    return {
+        "message": "Participant access updated successfully"
+    }

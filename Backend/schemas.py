@@ -1,4 +1,5 @@
 from pydantic import BaseModel, EmailStr
+from typing import List
 
 class LoginRequest(BaseModel):
     email: EmailStr
@@ -21,3 +22,11 @@ class ResetPasswordRequest(BaseModel):
 
 class VolunteerApproveRequest(BaseModel):
     team_name: str
+
+class ParticipantAccessUpdate(BaseModel):
+    user_id: int
+    pranth_viewer: bool
+    arab_viewer: bool
+
+class BulkParticipantAccessUpdate(BaseModel):
+    updates: List[ParticipantAccessUpdate]
