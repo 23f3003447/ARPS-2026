@@ -8,7 +8,9 @@ import {
   MapPin,
   Bed,
   Bus,
+  Download,
 } from "lucide-react";
+import * as XLSX from "xlsx";
 
 const ViewerAccess = () => {
   const [viewData, setViewData] = useState(null);
@@ -60,15 +62,75 @@ const ViewerAccess = () => {
     }
   };
 
+  const isArabView = viewData?.type === "arab_view";
+
+  // Check if there is data to export to enable/disable the button
+  const hasDataToExport = isArabView
+    ? viewData?.data && Object.keys(viewData.data).length > 0
+    : viewData?.data?.length > 0;
+
+  // Handles Excel Export
+  const handleExportExcel = () => {
+    if (!hasDataToExport) return;
+
+    const workbook = XLSX.utils.book_new();
+
+    // Helper to format rows
+    const formatDataForExcel = (participants) => {
+      return participants.map((p) => ({
+        "Full Name": p.full_name || "Unknown",
+        "Badge ID": p.badge_id || "Unassigned",
+        Pranth: p.pranth || "N/A",
+        "Visa Status": p.visa_status || "Pending",
+        "Accompanying Count": p.accompany_count || 0,
+        Accommodation: p.accommodation_status || "Not Assigned",
+        Transportation: p.transportation_status || "Not Assigned",
+      }));
+    };
+
+    if (isArabView) {
+      // Create a separate sheet for each Pranth
+      Object.entries(viewData.data).forEach(([pranthName, participants]) => {
+        if (participants.length > 0) {
+          const formattedData = formatDataForExcel(participants);
+          const worksheet = XLSX.utils.json_to_sheet(formattedData);
+          const safeSheetName = pranthName
+            .replace(/[\\/*?:\[\]]/g, "")
+            .substring(0, 31);
+
+          XLSX.utils.book_append_sheet(
+            workbook,
+            worksheet,
+            safeSheetName || "Pranth",
+          );
+        }
+      });
+    } else {
+      // Create a single sheet for the Pranth Viewer
+      const formattedData = formatDataForExcel(viewData.data);
+      const worksheet = XLSX.utils.json_to_sheet(formattedData);
+      XLSX.utils.book_append_sheet(workbook, worksheet, "Participants");
+    }
+
+    // Trigger Download
+    XLSX.writeFile(
+      workbook,
+      `Directory_Export_${new Date().toISOString().split("T")[0]}.xlsx`,
+    );
+  };
+
   if (isLoading) {
     return (
       <div className="pb-12 font-sans max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-10">
-        <div className="mb-8 flex items-center gap-3">
-          <div className="w-12 h-12 bg-slate-200 rounded-xl animate-pulse shrink-0"></div>
-          <div className="space-y-2">
-            <div className="h-8 w-48 bg-slate-200 rounded animate-pulse"></div>
-            <div className="h-4 w-32 bg-slate-200 rounded animate-pulse"></div>
+        <div className="mb-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <div className="w-12 h-12 bg-slate-200 rounded-xl animate-pulse shrink-0"></div>
+            <div className="space-y-2">
+              <div className="h-8 w-48 bg-slate-200 rounded animate-pulse"></div>
+              <div className="h-4 w-32 bg-slate-200 rounded animate-pulse"></div>
+            </div>
           </div>
+          <div className="h-10 w-32 bg-slate-200 rounded-lg animate-pulse"></div>
         </div>
         <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
           <div className="p-4 border-b border-slate-100 bg-slate-50/50">
@@ -128,11 +190,10 @@ const ViewerAccess = () => {
     );
   }
 
-  const isArabView = viewData?.type === "arab_view";
-
   return (
     <div className="animate-fadeIn pb-12 font-sans max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-10">
-      <div className="mb-8">
+      {/* HEADER SECTION */}
+      <div className="mb-8 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div className="flex items-center gap-3 mb-2">
           <div className="w-12 h-12 bg-blue-50 text-blue-600 rounded-xl flex items-center justify-center shrink-0">
             <Eye size={24} />
@@ -147,6 +208,15 @@ const ViewerAccess = () => {
             </p>
           </div>
         </div>
+
+        <button
+          onClick={handleExportExcel}
+          disabled={!hasDataToExport}
+          className="inline-flex items-center gap-2 bg-slate-900 hover:bg-slate-800 text-white font-medium py-2.5 px-5 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed shadow-sm"
+        >
+          <Download size={18} />
+          Export Excel
+        </button>
       </div>
 
       <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
@@ -272,7 +342,6 @@ const ParticipantTableRow = ({ p, getStatusStyle, showPranth }) => (
         {p.accompany_count || 0}
       </span>
     </td>
-    {/* Accommodation Column */}
     <td className="px-6 py-4 whitespace-nowrap">
       <div className="flex items-center gap-2 text-xs font-medium text-slate-600">
         <Bed size={14} className="text-slate-400" />
@@ -285,7 +354,6 @@ const ParticipantTableRow = ({ p, getStatusStyle, showPranth }) => (
         </span>
       </div>
     </td>
-    {/* Transportation Column */}
     <td className="px-6 py-4 whitespace-nowrap">
       <div className="flex items-center gap-2 text-xs font-medium text-slate-600">
         <Bus size={14} className="text-slate-400" />
