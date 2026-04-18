@@ -343,3 +343,97 @@ class BadgeCounter(Base):
     # "accompanying" → separate
 
     last_number = Column(Integer, default=0, nullable=False)
+
+class Accommodation(Base):
+    __tablename__ = "accommodation"
+
+    id = Column(Integer, primary_key=True, index=True)
+
+    owner_name = Column(String(200), nullable=False)
+    owner_contact = Column(String(20), nullable=False)
+    owner_whatsapp = Column(String(20), nullable=False)
+    owner_email = Column(String(200), nullable=False)
+
+    owner_staying = Column(Boolean, default=False)
+
+    floor_no = Column(Integer)
+    lift_available = Column(Boolean)
+
+    locality = Column(String(200))
+
+    address = Column(Text, nullable=False)
+    google_map_link = Column(Text, nullable=False)
+
+    # distance_km = Column(Integer)
+    # travel_time_normal = Column(Integer)
+    # travel_time_peak = Column(Integer)
+
+    wifi_available = Column(Boolean, default=False)
+    # wifi_shareable = Column(Boolean)
+    # wifi_speed = Column(Integer)
+    # network_quality = Column(Enum("Poor", "Average", "Good"))
+
+    priority = Column(Integer)
+
+    coordinator_id = Column(Integer, ForeignKey("volunteer.id"))
+
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+    # relationships
+    coordinator = relationship("Volunteer")
+    details = relationship("AccommodationDetails", back_populates="accommodation", uselist=False)
+    capacity = relationship("AccommodationCapacity", back_populates="accommodation", uselist=False)
+    transport = relationship("AccommodationTransport", back_populates="accommodation", uselist=False)
+
+class AccommodationDetails(Base):
+    __tablename__ = "accommodation_details"
+
+    id = Column(Integer, primary_key=True)
+
+    accommodation_id = Column(Integer, ForeignKey("accommodation.id"))
+
+    type = Column(Enum("House", "Flat", "Vasathigriha", name="accommodation_type_enum"))
+
+    suitable_for = Column(Enum("Adhikaries", "Mahila", "Taruna", name="suitable_for_enum"))
+
+    family_present = Column(Boolean)
+    bachelor_allowed = Column(Boolean)
+    # separate_family_space = Column(Boolean)
+
+    vegetarian_only = Column(Boolean, default=True)
+
+    accommodation = relationship("Accommodation", back_populates="details")
+
+class AccommodationCapacity(Base):
+    __tablename__ = "accommodation_capacity"
+
+    id = Column(Integer, primary_key=True)
+
+    accommodation_id = Column(Integer, ForeignKey("accommodation.id"))
+
+    total_beds = Column(Integer, nullable=False)
+    available_beds = Column(Integer, nullable=False)
+
+    available_from = Column(Date)
+    available_to = Column(Date)
+
+    stay_type = Column(Enum("Full", "Partial", name="stay_type_enum"))
+
+    accommodation = relationship("Accommodation", back_populates="capacity")
+
+class AccommodationTransport(Base):
+    __tablename__ = "accommodation_transport"
+
+    id = Column(Integer, primary_key=True)
+
+    accommodation_id = Column(Integer, ForeignKey("accommodation.id"))
+
+    has_vehicle = Column(Boolean)
+    vehicle_available_for_event = Column(Boolean)
+
+    suitable_for_karyakarthas = Column(Boolean)
+    suitable_for_adhikaries = Column(Boolean)
+
+    seating_capacity = Column(Integer)
+
+    accommodation = relationship("Accommodation", back_populates="transport")

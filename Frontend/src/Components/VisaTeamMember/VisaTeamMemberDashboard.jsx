@@ -142,15 +142,6 @@ function TopHeader({ toggleSidebar }) {
         </button>
         <h1 className="text-lg font-semibold text-gray-800">Dashboard</h1>
       </div>
-
-      {/* Mobile Profile Widget Placeholder */}
-      <div className="w-8 h-8 rounded-full bg-blue-100 border-2 border-blue-500 overflow-hidden">
-        <img
-          src="/api/placeholder/32/32"
-          alt="Admin Profile"
-          className="w-full h-full object-cover"
-        />
-      </div>
     </header>
   );
 }

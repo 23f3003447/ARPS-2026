@@ -61,10 +61,10 @@ const UsersView = () => {
       "Visa Status": p.visa_status || "Not Required",
       "Registered Date": p.created_at
         ? new Date(p.created_at).toLocaleDateString("en-GB")
-        : "Unknown",
+        : "--",
       "Passport Expiry": p.passport_expiry
         ? new Date(p.passport_expiry).toLocaleDateString("en-GB")
-        : "Unknown",
+        : "--",
     }));
     const worksheet = XLSX.utils.json_to_sheet(data);
     const workbook = XLSX.utils.book_new();
@@ -212,7 +212,7 @@ const UsersView = () => {
                         </div>
                         <div className="ml-4">
                           <div className="text-sm font-medium text-slate-900">
-                            {p.name || "Unknown"}
+                            {p.name || "--"}
                           </div>
                         </div>
                       </div>
@@ -239,12 +239,12 @@ const UsersView = () => {
                         ? new Date(p.passport_expiry).toLocaleDateString(
                             "en-GB",
                           )
-                        : "Unknown"}
+                        : "--"}
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap text-sm text-slate-500">
                       {p.created_at
                         ? new Date(p.created_at).toLocaleDateString("en-GB")
-                        : "Unknown"}
+                        : "--"}
                     </td>
                   </tr>
                 ))

@@ -326,6 +326,11 @@ async def register_participant(
             select(models.Country).where(models.Country.name == selectedCountry)
         )).scalars().first()
         
+        # 🔥 FORCE RULE FOR OMAN
+        if selectedCountry == "Oman":
+            final_visa_required = False
+        else:
+            final_visa_required = True if visaRequired == "Yes" else False
 
         # =========================
         # PARTICIPANT
@@ -337,7 +342,7 @@ async def register_participant(
             dob=dob,
             gender=gender,
             current_responsibility=currentResponsibility,
-            visa_required=True if visaRequired == "Yes" else False,
+            visa_required=final_visa_required,
             pranth_id=pranth.id if pranth else None,
             country_id=country.id if country else None,
             approval_status="Pending"

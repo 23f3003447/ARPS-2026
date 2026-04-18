@@ -16,7 +16,6 @@ from typing import Optional
 
 router = APIRouter(prefix="/team-lead", tags=["Team Lead"])
 
-TEAM_MEMBER_ROLE_ID = 3 
 BASE_DIR = Path("uploads").resolve()
 
 def validate_path(path: str) -> Path:
@@ -170,10 +169,11 @@ async def get_team_members(
     # =========================
     result = await db.execute(
         select(models.Volunteer)
+        .join(models.Role)
         .options(selectinload(models.Volunteer.user))
         .where(
             models.Volunteer.team_id == team_id,
-            models.Volunteer.role_id == TEAM_MEMBER_ROLE_ID
+            models.Role.role_name == "Team Member"
         )
     )
 

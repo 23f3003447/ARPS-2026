@@ -185,6 +185,7 @@ const ParticipantRegistrationForm = () => {
         dateOfExpiry: "",
         placeOfIssue: "",
         passportFile: null,
+        visaRequired: "No"
       }));
     }
   }, [formData.selectedCountry]);
@@ -815,6 +816,7 @@ const ParticipantRegistrationForm = () => {
                           value={formData.visaRequired}
                           onChange={handleChange}
                           className={inputClasses(false)}
+                          disabled={formData.selectedCountry === "Oman"}
                         >
                           <option value="No">No</option>
                           <option value="Yes">Yes</option>
