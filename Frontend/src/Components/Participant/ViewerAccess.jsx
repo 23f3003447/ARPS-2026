@@ -70,54 +70,46 @@ const ViewerAccess = () => {
     : viewData?.data?.length > 0;
 
   // Handles Excel Export
-  const handleExportExcel = () => {
-    if (!hasDataToExport) return;
+const handleExportExcel = () => {
+  if (!hasDataToExport) return;
 
-    const workbook = XLSX.utils.book_new();
+  const workbook = XLSX.utils.book_new();
 
-    // Helper to format rows
-    const formatDataForExcel = (participants) => {
-      return participants.map((p) => ({
-        "Full Name": p.full_name || "Unknown",
-        "Badge ID": p.badge_id || "Unassigned",
-        Pranth: p.pranth || "N/A",
-        "Visa Status": p.visa_status || "Pending",
-        "Accompanying Count": p.accompany_count || 0,
-        Accommodation: p.accommodation_status || "Not Assigned",
-        Transportation: p.transportation_status || "Not Assigned",
-      }));
-    };
-
-    if (isArabView) {
-      // Create a separate sheet for each Pranth
-      Object.entries(viewData.data).forEach(([pranthName, participants]) => {
-        if (participants.length > 0) {
-          const formattedData = formatDataForExcel(participants);
-          const worksheet = XLSX.utils.json_to_sheet(formattedData);
-          const safeSheetName = pranthName
-            .replace(/[\\/*?:\[\]]/g, "")
-            .substring(0, 31);
-
-          XLSX.utils.book_append_sheet(
-            workbook,
-            worksheet,
-            safeSheetName || "Pranth",
-          );
-        }
-      });
-    } else {
-      // Create a single sheet for the Pranth Viewer
-      const formattedData = formatDataForExcel(viewData.data);
-      const worksheet = XLSX.utils.json_to_sheet(formattedData);
-      XLSX.utils.book_append_sheet(workbook, worksheet, "Participants");
-    }
-
-    // Trigger Download
-    XLSX.writeFile(
-      workbook,
-      `Directory_Export_${new Date().toISOString().split("T")[0]}.xlsx`,
-    );
+  // Helper to format rows
+  const formatDataForExcel = (participants) => {
+    return participants.map((p) => ({
+      "Full Name": p.full_name || "Unknown",
+      "Badge ID": p.badge_id || "Unassigned",
+      Pranth: p.pranth || "N/A",
+      "Current Responsibility": p.current_responsibility || "Unassigned",
+    }));
   };
+
+  let allParticipants = [];
+
+  if (isArabView) {
+    // Flatten the grouped object into a single array of participants
+    Object.values(viewData.data).forEach((participantsArray) => {
+      if (Array.isArray(participantsArray) && participantsArray.length > 0) {
+        allParticipants = [...allParticipants, ...participantsArray];
+      }
+    });
+  } else {
+    allParticipants = viewData.data || [];
+  }
+
+  if (allParticipants.length > 0) {
+    const formattedData = formatDataForExcel(allParticipants);
+    const worksheet = XLSX.utils.json_to_sheet(formattedData);
+    XLSX.utils.book_append_sheet(workbook, worksheet, "All Participants");
+  }
+
+  // Trigger Download
+  XLSX.writeFile(
+    workbook,
+    `Participant List_${new Date().toISOString().split("T")[0]}.xlsx`,
+  );
+};
 
   if (isLoading) {
     return (
@@ -231,16 +223,7 @@ const ViewerAccess = () => {
                   Badge ID
                 </th>
                 <th className="px-6 py-4 text-left text-xs font-bold text-slate-500 uppercase tracking-wider">
-                  Visa
-                </th>
-                <th className="px-6 py-4 text-center text-xs font-bold text-slate-500 uppercase tracking-wider">
-                  Accomp.
-                </th>
-                <th className="px-6 py-4 text-left text-xs font-bold text-slate-500 uppercase tracking-wider">
-                  Accommodation
-                </th>
-                <th className="px-6 py-4 text-left text-xs font-bold text-slate-500 uppercase tracking-wider">
-                  Transportation
+                  Current Responsibility
                 </th>
               </tr>
             </thead>
@@ -329,42 +312,9 @@ const ParticipantTableRow = ({ p, getStatusStyle, showPranth }) => (
       </span>
     </td>
     <td className="px-6 py-4 whitespace-nowrap">
-      <span
-        className={`px-2.5 py-1 inline-flex text-[10px] uppercase font-bold tracking-wider rounded-md border ${getStatusStyle(p.visa_status)}`}
-      >
-        {p.visa_status || "Pending"}
+      <span className="text-sm font-mono text-slate-600 bg-slate-100 px-2 py-1 rounded border border-slate-200">
+        {p.current_responsibility || "Unassigned"}
       </span>
-    </td>
-    <td className="px-6 py-4 whitespace-nowrap text-center">
-      <span
-        className={`inline-flex items-center justify-center w-6 h-6 rounded-full text-[11px] font-bold ${p.accompany_count > 0 ? "bg-blue-100 text-blue-700 border border-blue-200" : "bg-slate-100 text-slate-400"}`}
-      >
-        {p.accompany_count || 0}
-      </span>
-    </td>
-    <td className="px-6 py-4 whitespace-nowrap">
-      <div className="flex items-center gap-2 text-xs font-medium text-slate-600">
-        <Bed size={14} className="text-slate-400" />
-        <span
-          className={
-            p.accommodation_status ? "text-slate-900" : "text-slate-400"
-          }
-        >
-          {p.accommodation_status || "Not Assigned"}
-        </span>
-      </div>
-    </td>
-    <td className="px-6 py-4 whitespace-nowrap">
-      <div className="flex items-center gap-2 text-xs font-medium text-slate-600">
-        <Bus size={14} className="text-slate-400" />
-        <span
-          className={
-            p.transportation_status ? "text-slate-900" : "text-slate-400"
-          }
-        >
-          {p.transportation_status || "Not Assigned"}
-        </span>
-      </div>
     </td>
   </tr>
 );

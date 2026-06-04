@@ -69,9 +69,9 @@ const AppContent = () => {
         <Route element={<ProtectedRoute />}>
           <Route path="/dashboard" element={<Dashboard />} />
         </Route>
-
         {/* Catch-all for 404s */}
         <Route path="*" element={<ArpsNotFound />} />
+        <Route path="/api/*" element={<ArpsNotFound />} />
       </Route>
     </Routes>
   );

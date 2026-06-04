@@ -6,7 +6,7 @@ from fastapi.staticfiles import StaticFiles
 from database import engine, Base
 from seed import seed_master_data
 from utils.setup_uploads import setup_uploads
-from routers import auth, participant, volunteer, accompanying, visa_team_lead, visa_team_member, admin
+from routers import auth, participant, volunteer, accompanying, visa_team_lead, visa_team_member, admin, showflow, updates
 
 app = FastAPI()
 
@@ -32,6 +32,8 @@ app.include_router(admin.router)
 app.include_router(visa_team_lead.router)
 app.include_router(visa_team_member.router)
 app.include_router(accompanying.router)
+app.include_router(showflow.router)
+app.include_router(updates.router)
 
 
 @app.on_event("startup")

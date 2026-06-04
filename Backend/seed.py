@@ -228,27 +228,58 @@ async def seed_master_data():
                 {
                     "name": "ADMIN 1",
                     "email": "admin1@arps.com",
-                    "mobile": "7558699249",
+                    "mobile": "1234567891",
                     "password": "admin1$123",
                     "role": "Admin",
                     "team": None,
                     "photo_path": "uploads/volunteer/photos/admin1_photo.jpg",
-                    "badge_id": "ARPS2026AD0001"
+                    "badge_id": "AR2026AD0001"
                 },
                 {
                     "name": "ADMIN 2",
                     "email": "admin2@arps.com",
-                    "mobile": "7219355839",
+                    "mobile": "1234567892",
                     "password": "admin2$123",
                     "role": "Admin",
                     "team": None,
                     "photo_path": "uploads/volunteer/photos/admin2_photo.jpg",
-                    "badge_id": "ARPS2026AD0002"
+                    "badge_id": "AR2026AD0002"
+                },
+
+                                {
+                    "name": "ADMIN 3",
+                    "email": "admin3@arps.com",
+                    "mobile": "1234567893",
+                    "password": "admin3$123",
+                    "role": "Admin",
+                    "team": None,
+                    "photo_path": "uploads/volunteer/photos/admin2_photo.jpg",
+                    "badge_id": "AR2026AD0003"
+                },
+                                {
+                    "name": "ADMIN 4",
+                    "email": "admin4@arps.com",
+                    "mobile": "1234567894",
+                    "password": "admin4$123",
+                    "role": "Admin",
+                    "team": None,
+                    "photo_path": "uploads/volunteer/photos/admin2_photo.jpg",
+                    "badge_id": "AR2026AD0004"
+                },
+                {
+                    "name": "ADMIN 5",
+                    "email": "admin5@arps.com",
+                    "mobile": "1234567895",
+                    "password": "admin5$123",
+                    "role": "Admin",
+                    "team": None,
+                    "photo_path": "uploads/volunteer/photos/admin2_photo.jpg",
+                    "badge_id": "AR2026AD0005"
                 },
                 {
                     "name": "Abhinav Makkoottan",
                     "email": "visa@arps.com",
-                    "mobile": "9876543210",
+                    "mobile": "1234567890",
                     "password": "visalead$123",
                     "role": "Team Lead",
                     "team": "Visa",

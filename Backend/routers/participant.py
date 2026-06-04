@@ -62,18 +62,18 @@ def calculate_profile_completion(user, participant):
         filled += 1
     if participant.current_responsibility:
         filled += 1
-    if participant.emergency_contact_name:
-        filled += 1
-    if participant.emergency_contact_number:
-        filled += 1
-    if participant.emergency_relation:
-        filled += 1
-    if participant.food_preferences:
-        filled += 1
-    if participant.medical_notes:
-        filled += 1
-    if participant.remarks:
-        filled += 1
+    # if participant.emergency_contact_name:
+    #     filled += 1
+    # if participant.emergency_contact_number:
+    #     filled += 1
+    # if participant.emergency_relation:
+    #     filled += 1
+    # if participant.food_preferences:
+    #     filled += 1
+    # if participant.medical_notes:
+    #     filled += 1
+    # if participant.remarks:
+    #     filled += 1
 
     percentage = int((filled / total_fields) * 100)
     return percentage
@@ -111,7 +111,7 @@ async def generate_badge(db, category_name: str):
 
     while True:
         number = random.randint(1, 9999)
-        badge = f"ARPS2026{code}{number:04d}"
+        badge = f"AR2026{code}{number:04d}"
         result = await db.execute(
             select(models.Participant).where(models.Participant.badge_id == badge)
         )
@@ -132,6 +132,7 @@ async def register_participant(
     mobileNumber: str = Form(...),
     whatsappCode: str = Form(...),
     whatsappNumber: str = Form(...),
+    permanentAddress: str = Form(...),
 
     participantCategory: str = Form(...),
     selectedPranth: str = Form(...),
@@ -140,13 +141,13 @@ async def register_participant(
     currentResponsibility: str = Form(...),
 
     passportNumber: str = Form(None),
-    dateOfIssue: date = Form(None),
-    dateOfExpiry: date = Form(None),
-    placeOfIssue: str = Form(None),
+    # dateOfIssue: date = Form(None),
+    # dateOfExpiry: date = Form(None),
+    # placeOfIssue: str = Form(None),
 
-    visaRequired: str = Form(...),
+    # visaRequired: str = Form(...),
 
-    passportFile: UploadFile = File(None),
+    # passportFile: UploadFile = File(None),
     photoFile: UploadFile = File(...),
 
     db: AsyncSession = Depends(get_db)
@@ -159,8 +160,8 @@ async def register_participant(
     if photoFile:
         await validate_file(photoFile)
 
-    if selectedCountry != "Oman" and passportFile:
-        await validate_file(passportFile)
+    # if selectedCountry != "Oman" and passportFile:
+    #     await validate_file(passportFile)
     
 
     if not re.match(r"^[A-Z\s]+$", fullName):
@@ -178,17 +179,17 @@ async def register_participant(
     if not re.match(r"^[A-Za-z\s]+$", currentResponsibility):
         raise HTTPException(400, "Invalid responsibility")
     
-    today = date.today()
+    # today = date.today()
 
-    if selectedCountry != "Oman":
-        if dateOfIssue >= today:
-            raise HTTPException(400, "Date of issue must be before today")
+    # if selectedCountry != "Oman":
+    #     if dateOfIssue >= today:
+    #         raise HTTPException(400, "Date of issue must be before today")
 
-        if dateOfExpiry <= today:
-            raise HTTPException(400, "Expiry must be after today")
+    #     if dateOfExpiry <= today:
+    #         raise HTTPException(400, "Expiry must be after today")
 
-        if dateOfIssue >= dateOfExpiry:
-            raise HTTPException(400, "Expiry must be after issue date")
+    #     if dateOfIssue >= dateOfExpiry:
+    #         raise HTTPException(400, "Expiry must be after issue date")
     try:
         # =========================
         # 🔐 HASH (FOR SEARCH)
@@ -327,10 +328,10 @@ async def register_participant(
         )).scalars().first()
         
         # 🔥 FORCE RULE FOR OMAN
-        if selectedCountry == "Oman":
-            final_visa_required = False
-        else:
-            final_visa_required = True if visaRequired == "Yes" else False
+        # if selectedCountry == "Oman":
+        #     final_visa_required = False
+        # else:
+        #     final_visa_required = True if visaRequired == "Yes" else False
 
         # =========================
         # PARTICIPANT
@@ -341,8 +342,9 @@ async def register_participant(
             photo_path =await save_file(photoFile, "participant","photos"),
             dob=dob,
             gender=gender,
+            permanent_address=permanentAddress,
             current_responsibility=currentResponsibility,
-            visa_required=final_visa_required,
+            # visa_required=final_visa_required,
             pranth_id=pranth.id if pranth else None,
             country_id=country.id if country else None,
             approval_status="Pending"
@@ -350,20 +352,20 @@ async def register_participant(
 
         db.add(participant)
         await db.flush()
-        print(participant.visa_required)
+        # print(participant.visa_required)
 
         # =========================
         # 🔥 ADD THIS BLOCK HERE
         # =========================
-        if participant.visa_required:
-            visa_entry = models.VisaDetails(
-                participant_id=participant.id,
-                visa_status="Pending",
-                agency=None,
-                locality=None
-            )
+        # if participant.visa_required:
+        #     visa_entry = models.VisaDetails(
+        #         participant_id=participant.id,
+        #         visa_status="Pending",
+        #         agency=None,
+        #         locality=None
+        #     )
 
-            db.add(visa_entry)
+        #     db.add(visa_entry)
 
         # =========================
         # PASSPORT
@@ -373,10 +375,10 @@ async def register_participant(
                 participant_id=participant.id,
                 passport_number=encrypted_passport,
                 passport_hash=passport_hash,
-                date_of_issue=dateOfIssue,
-                date_of_expiry=dateOfExpiry,
-                place_of_issue=placeOfIssue,
-                file_path=await save_file(passportFile, "participant", "passports"),
+                # date_of_issue=dateOfIssue,
+                # date_of_expiry=dateOfExpiry,
+                # place_of_issue=placeOfIssue,
+                # file_path=await save_file(passportFile, "participant", "passports"),
             )
             db.add(passport)
 
@@ -410,67 +412,174 @@ async def participant_dashboard(
     user_data: models.User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ):
-    if not user_data:
-        raise HTTPException(status_code=401, detail="Not authenticated")
+    try:
 
-    if not user_data.participant:
-        raise HTTPException(status_code=403, detail="Access denied")
+        # =========================
+        # AUTH CHECK
+        # =========================
+        if not user_data:
+            raise HTTPException(
+                status_code=401,
+                detail="Not authenticated"
+            )
 
-    user_id = user_data.id
+        if not user_data.participant:
+            raise HTTPException(
+                status_code=403,
+                detail="Access denied"
+            )
 
-    result = await db.execute(
-        select(models.User)
-        .options(
-            selectinload(models.User.participant)
-            .selectinload(models.Participant.visa),
+        user_id = user_data.id
 
-            # ✅ ADD THIS
-            selectinload(models.User.participant)
-            .selectinload(models.Participant.accompanying)
+        # =========================
+        # FETCH USER
+        # =========================
+        result = await db.execute(
+            select(models.User)
+            .options(
+                selectinload(models.User.participant)
+                .selectinload(models.Participant.visa),
+
+                selectinload(models.User.participant)
+                .selectinload(models.Participant.accompanying)
+            )
+            .where(models.User.id == user_id)
         )
-        .where(models.User.id == user_id)
-    )
 
-    user = result.scalars().first()
+        user = result.scalars().first()
 
-    if not user or not user.participant:
-        raise HTTPException(status_code=404, detail="Participant not found")
+        if not user or not user.participant:
+            raise HTTPException(
+                status_code=404,
+                detail="Participant not found"
+            )
 
-    participant = user.participant
+        participant = user.participant
 
-    # =========================
-    # VISA LOGIC
-    # =========================
-    if not participant.visa_required:
-        visa_status = "---"
-        visa_file = None
-    else:
-        visa_status = participant.visa.visa_status if participant.visa else "Pending"
-        visa_file = participant.visa.file_path if participant.visa else None
+        # =========================
+        # ACCOMPANY COUNT
+        # =========================
+        accompany_count = (
+            len(participant.accompanying)
+            if participant.accompanying
+            else 0
+        )
 
-    # =========================
-    # ✅ ACCOMPANY COUNT
-    # =========================
-    accompany_count = len(participant.accompanying) if participant.accompanying else 0
+        # =========================
+        # PROFILE COMPLETION
+        # =========================
+        completion = calculate_profile_completion(
+            user,
+            participant
+        )
 
-    completion = calculate_profile_completion(user, participant)
+        # =========================
+        # SYSTEM UPDATES
+        # =========================
+        updates_result = await db.execute(
+            select(models.SystemUpdates)
+        )
 
-    return {
-        "badge_id": user.badge_id,
-        "photo_path": participant.photo_path,
-        "profile_completion": completion,
-        "visa_status": visa_status,
-        "visa_file": visa_file,
-        "travel": {},
-        "accommodation": {},
-        "transport": {},
-        "accompany": {
-            "count": accompany_count   # ✅ dynamic now
-        },
-        "pranth_viewer" : participant.pranth_viewer,
-        "arab_viewer" : participant.arab_viewer
-    }
+        updates = updates_result.scalars().first()
 
+        # =========================
+        # DEFAULT FALLBACKS
+        # =========================
+        announcement_title = None
+        announcement_content = None
+        announcement_date = None
+
+        agenda_title = None
+        agenda_content = None
+        agenda_date = None
+
+        google_meet_link = None
+        meet_date = None
+        meet_time = None
+
+        # =========================
+        # LOAD UPDATE DATA
+        # =========================
+        if updates:
+
+            announcement_title = updates.announcement_title
+            announcement_content = updates.announcement_content
+
+            announcement_date = (
+                updates.updated_at
+                if updates.updated_at
+                else updates.created_at
+            )
+
+            agenda_title = updates.agenda_title
+            agenda_content = updates.agenda_content
+
+            agenda_date = (
+                updates.updated_at
+                if updates.updated_at
+                else updates.created_at
+            )
+
+            google_meet_link = updates.google_meet_link
+            meet_date = updates.meet_date
+            meet_time = updates.meet_time
+
+        # =========================
+        # RESPONSE
+        # =========================
+        return {
+
+            # USER
+            "badge_id": user.badge_id,
+            "photo_path": participant.photo_path,
+
+            # PROFILE
+            "profile_completion": completion,
+
+            # ACCOMPANY
+            "accompany": {
+                "count": accompany_count
+            },
+
+            # VIEWER ACCESS
+            "pranth_viewer": participant.pranth_viewer,
+            "arab_viewer": participant.arab_viewer,
+
+            # ANNOUNCEMENT
+            "announcement_title": announcement_title,
+            "announcement_content": announcement_content,
+            "announcement_date": announcement_date,
+
+            # AGENDA
+            "agenda_title": agenda_title,
+            "agenda_content": agenda_content,
+            "agenda_date": agenda_date,
+
+            # MEET
+            "google_meet_link": google_meet_link,
+            "meet_date": meet_date,
+            "meet_time": meet_time,
+
+            # PLACEHOLDERS
+            "travel": {},
+            "accommodation": {},
+            "transport": {}
+        }
+
+    except HTTPException:
+        raise
+
+    except Exception as e:
+
+        await db.rollback()
+
+        print("PARTICIPANT DASHBOARD ERROR:", str(e))
+
+        raise HTTPException(
+            status_code=500,
+            detail=str(e)
+        )
+    
 @router.get("/profile")
 async def get_profile(
     user_data: models.User = Depends(get_current_user),
@@ -539,14 +648,15 @@ async def get_profile(
         "whatsappNumber": decrypt_data(user.whatsapp_number),
 
         "currentResponsibility": p.current_responsibility,
+        "permanentAddress": p.permanent_address
 
-        "emergencyContactName": p.emergency_contact_name,
-        "emergencyRelation": p.emergency_relation,
-        "emergencyMobileNumber": p.emergency_contact_number,
+        # "emergencyContactName": p.emergency_contact_name,
+        # "emergencyRelation": p.emergency_relation,
+        # "emergencyMobileNumber": p.emergency_contact_number,
 
-        "hasFoodPreference": p.food_preferences,
-        "foodPreference": p.remarks,
-        "medicalNotes": p.medical_notes
+        # "hasFoodPreference": p.food_preferences,
+        # "foodPreference": p.remarks,
+        # "medicalNotes": p.medical_notes
     }
 
 @router.post("/profile/update")
@@ -557,14 +667,15 @@ async def update_profile(
     mobileNumber: str = Form(...),
     whatsappNumber: str = Form(...),
     currentResponsibility: str = Form(...),
+    permanentAddress: str = Form(...),
 
-    emergencyContactName: str = Form(...),
-    emergencyRelation: str = Form(...),
-    emergencyMobileNumber: str = Form(...),
+    # emergencyContactName: str = Form(...),
+    # emergencyRelation: str = Form(...),
+    # emergencyMobileNumber: str = Form(...),
 
-    hasFoodPreference: str = Form(...),
-    foodPreference: str = Form(None),
-    medicalNotes: str = Form(None),
+    # hasFoodPreference: str = Form(...),
+    # foodPreference: str = Form(None),
+    # medicalNotes: str = Form(None),
 ):
     try:
         # =========================
@@ -606,6 +717,10 @@ async def update_profile(
 
         if not re.match(r"^[A-Za-z\s]+$", currentResponsibility):
             raise HTTPException(status_code=400, detail="Invalid responsibility")
+        
+        if not re.match(r"^[A-Za-z0-9\s,./#-]+$", permanentAddress):
+            raise HTTPException(status_code=400, detail="Invalid permanent address")
+              
 
         # =========================
         # 🔐 HASH FOR DUPLICATE CHECK
@@ -644,14 +759,15 @@ async def update_profile(
         # 🧾 UPDATE PARTICIPANT
         # =========================
         participant.current_responsibility = currentResponsibility
+        participant.permanent_address = permanentAddress
 
-        participant.emergency_contact_name = emergencyContactName
-        participant.emergency_relation = emergencyRelation
-        participant.emergency_contact_number = emergencyMobileNumber
+        # participant.emergency_contact_name = emergencyContactName
+        # participant.emergency_relation = emergencyRelation
+        # participant.emergency_contact_number = emergencyMobileNumber
 
-        participant.food_preferences = hasFoodPreference
-        participant.remarks = foodPreference
-        participant.medical_notes = medicalNotes
+        # participant.food_preferences = hasFoodPreference
+        # participant.remarks = foodPreference
+        # participant.medical_notes = medicalNotes
 
         # =========================
         # 💾 COMMIT
@@ -745,10 +861,11 @@ async def view_participants_access(
             "profile_photo": p.photo_path,
             "badge_id": u.badge_id if u else None,
             "pranth": p.pranth.name if p.pranth else None,
-            "visa_status": p.visa.visa_status if p.visa else "Pending",
-            "accompany_count": len(p.accompanying) if p.accompanying else 0,
-            "accommodation_status": None,  # ⚠️ not in DB yet
-            "transportation_status": None  # ⚠️ not in DB yet
+            "current_responsibility": p.current_responsibility if p.current_responsibility else None
+            # "visa_status": p.visa.visa_status if p.visa else "Pending",
+            # "accompany_count": len(p.accompanying) if p.accompanying else 0,
+            # "accommodation_status": None,  # ⚠️ not in DB yet
+            # "transportation_status": None  # ⚠️ not in DB yet
         })
 
     # =========================

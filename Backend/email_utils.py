@@ -265,3 +265,100 @@ async def send_rejection_email(
         print(f"❌ Rejection email sent to {email_to}")
     except Exception as e:
         print(f"❌ Rejection email failed: {e}")
+
+async def send_bulk_email(
+    recipient_email: str,
+    recipient_name: str,
+    subject: str,
+    message: str
+):
+    try:
+
+        html_content = f"""
+        <html>
+        <body style="margin:0;padding:0;background:#f8fafc;font-family:Arial,sans-serif;">
+
+        <table width="100%" cellpadding="0" cellspacing="0">
+        <tr>
+        <td align="center" style="padding:40px 20px;">
+
+        <table width="600" cellpadding="0" cellspacing="0"
+        style="
+        background:#ffffff;
+        border-radius:12px;
+        border:1px solid #e2e8f0;
+        padding:40px;
+        ">
+
+        <tr>
+        <td>
+
+        <h2 style="
+        margin:0 0 20px;
+        font-size:24px;
+        color:#0f172a;
+        ">
+        ARPS 2026
+        </h2>
+
+        <p style="
+        font-size:15px;
+        line-height:1.7;
+        color:#334155;
+        margin-bottom:20px;
+        ">
+        Dear {recipient_name},
+        </p>
+
+        <p style="
+        font-size:15px;
+        line-height:1.8;
+        color:#475569;
+        margin-bottom:30px;
+        white-space:pre-line;
+        ">
+        {message}
+        </p>
+
+        <hr style="
+        border:none;
+        border-top:1px solid #e2e8f0;
+        margin:30px 0;
+        ">
+
+        <p style="
+        font-size:13px;
+        color:#94a3b8;
+        line-height:1.6;
+        ">
+        ARPS 2026 Coordination Team
+        </p>
+
+        </td>
+        </tr>
+
+        </table>
+
+        </td>
+        </tr>
+        </table>
+
+        </body>
+        </html>
+        """
+
+        fm = FastMail(conf)
+
+        message = MessageSchema(
+            subject=subject,
+            recipients=[recipient_email],
+            body=html_content,
+            subtype="html"
+        )
+
+        await fm.send_message(message)
+
+        print(f"MAIL SENT TO: {recipient_email}")
+
+    except Exception as e:
+        print("BULK MAIL ERROR:", str(e))

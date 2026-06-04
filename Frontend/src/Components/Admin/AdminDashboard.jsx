@@ -2,9 +2,13 @@ import { useState } from "react";
 import HomeView from "./Homeview";
 import UsersView from "./UsersView";
 import ApprovalsView from "./ApprovalsView";
-import TeamsView from "./TeamsView";
 import DownloadsView from "./DownloadsView";
 import VolunteerView from "./VolunteerView";
+import ViewerAccessView from "./ViewerAccessView";
+import UpdatesView from "./UpdatesView";
+import ShowFlow from "./ShowFlow";
+import BulkMailView from "./BulkMailView";
+import AdminAuditLogs from "./AdminAuditLogs";
 
 export default function AdminDashboard() {
   const [activeView, setActiveView] = useState("home");
@@ -25,11 +29,23 @@ export default function AdminDashboard() {
       case "approvals":
         return <ApprovalsView />;
         break;
-      case "teams":
-        return <TeamsView />;
-        break;
       case "downloads":
         return <DownloadsView />;
+        break;
+      case "viewer-access":
+        return <ViewerAccessView />;
+        break;
+      case "updates":
+        return <UpdatesView />;
+        break;
+      case "Samayasarini":
+        return <ShowFlow />;
+        break;
+      case "Bulk Mail":
+        return <BulkMailView />;
+        break;
+      case "Logs":
+        return <AdminAuditLogs />;
         break;
       default:
         return <HomeView />;
@@ -74,7 +90,11 @@ function Sidebar({ activeView, setActiveView, isOpen, setIsOpen }) {
     { id: "users", label: "Participant Management" },
     { id: "volunteers", label: "Volunteer Management" },
     { id: "approvals", label: "Pending Approvals" },
-    { id: "teams", label: "Teams" },
+    { id: "viewer-access", label: "Viewer Access" },
+    { id: "Samayasarini", label: " Samayasarini" },
+    { id: "updates", label: "Updates" },
+    { id: "Bulk Mail", label: "Bulk Mail" },
+    { id: "Logs", label: "Admin Logs" },
     { id: "downloads", label: "Downloads" },
   ];
 

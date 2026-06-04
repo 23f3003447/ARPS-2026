@@ -10,7 +10,6 @@ const HomeView = () => {
   const [dashboardData, setDashboardData] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
-  console.log(user);
   const handleDownloadBadge = async () => {
     try {
       // 1. Prepare the Data

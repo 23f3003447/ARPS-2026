@@ -2,6 +2,13 @@ from sqlalchemy import Column, Integer, String, Text, Boolean, Date, ForeignKey,
 from sqlalchemy.orm import relationship
 from database import Base
 from datetime import datetime
+from datetime import datetime
+from zoneinfo import ZoneInfo
+
+OMAN_TZ = ZoneInfo("Asia/Muscat")
+
+def oman_time():
+    return datetime.now(OMAN_TZ)
 
 # =========================
 # USER
@@ -31,8 +38,8 @@ class User(Base):
     whatsapp_number = Column(Text)
     whatsapp_hash = Column(String, unique=True)
     is_blacklisted = Column(Boolean, default=False)
-    created_at = Column(DateTime, default=datetime.utcnow)
-    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    created_at = Column(DateTime(timezone=True), default=oman_time)
+    updated_at = Column(DateTime(timezone=True), default=oman_time, onupdate=oman_time)
 
     # relationships
     participant = relationship("Participant", back_populates="user", uselist=False)
@@ -55,29 +62,30 @@ class Participant(Base):
 
     dob = Column(Date)
     gender = Column(String(20))
+    permanent_address = Column(String(500))
 
     current_responsibility = Column(String(200))
 
-    emergency_contact_number = Column(String(20))
-    emergency_contact_name = Column(String(200))
-    emergency_relation = Column(String(100))
+    # emergency_contact_number = Column(String(20))
+    # emergency_contact_name = Column(String(200))
+    # emergency_relation = Column(String(100))
 
     accompanying_person = Column(Boolean, default=False)
     pranth_viewer = Column(Boolean, default=False)
     arab_viewer = Column(Boolean, default=False)
 
-    medical_notes = Column(Text)
-    food_preferences = Column(String(200))
-    remarks = Column(Text)
+    # medical_notes = Column(Text)
+    # food_preferences = Column(String(200))
+    # remarks = Column(Text)
 
-    visa_required = Column(Boolean, default=False)
+    # visa_required = Column(Boolean, default=False)
 
     pranth_id = Column(Integer, ForeignKey("pranth.id"))
     country_id = Column(Integer, ForeignKey("country.id"))
 
     approval_status = Column(Enum("Pending", "Approved", "Rejected", name="participant_status"), default="Pending")
-    created_at = Column(DateTime, default=datetime.utcnow)
-    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    created_at = Column(DateTime(timezone=True), default=oman_time)
+    updated_at = Column(DateTime(timezone=True), default=oman_time, onupdate=oman_time)
 
     # relationships
     user = relationship("User", back_populates="participant")
@@ -113,8 +121,8 @@ class Volunteer(Base):
 
 
     role_id = Column(Integer, ForeignKey("role.id"))
-    created_at = Column(DateTime, default=datetime.utcnow)
-    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    created_at = Column(DateTime(timezone=True), default=oman_time)
+    updated_at = Column(DateTime(timezone=True), default=oman_time, onupdate=oman_time)
 
     # relationships
     user = relationship("User", back_populates="volunteer")
@@ -138,13 +146,13 @@ class PassportDetails(Base):
     passport_number = Column(Text)  # encrypted
     passport_hash = Column(String, unique=True)
 
-    date_of_issue = Column(Date)
-    date_of_expiry = Column(Date)
-    place_of_issue = Column(String(100))
+    # date_of_issue = Column(Date)
+    # date_of_expiry = Column(Date)
+    # place_of_issue = Column(String(100))
 
-    file_path = Column(Text)
-    created_at = Column(DateTime, default=datetime.utcnow)
-    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    # file_path = Column(Text)
+    created_at = Column(DateTime(timezone=True), default=oman_time)
+    updated_at = Column(DateTime(timezone=True), default=oman_time, onupdate=oman_time)
 
     # relationships
     participant = relationship("Participant", back_populates="passport")
@@ -171,8 +179,8 @@ class Accompanying(Base):
     remarks = Column(Text)
 
     badge_id = Column(String, unique=True)
-    created_at = Column(DateTime, default=datetime.utcnow)
-    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    created_at = Column(DateTime(timezone=True), default=oman_time)
+    updated_at = Column(DateTime(timezone=True), default=oman_time, onupdate=oman_time)
 
     # relationships
     participant = relationship("Participant", back_populates="accompanying")
@@ -200,8 +208,8 @@ class AccompanyingPassportDetails(Base):
 
     file_path = Column(Text)
 
-    created_at = Column(DateTime, default=datetime.utcnow)
-    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    created_at = Column(DateTime(timezone=True), default=oman_time)
+    updated_at = Column(DateTime(timezone=True), default=oman_time, onupdate=oman_time)
 
     accompanying = relationship(
     "Accompanying",
@@ -221,8 +229,8 @@ class AccompanyingVisaDetails(Base):
     agency = Column(String)
     locality = Column(String)
 
-    created_at = Column(DateTime, default=datetime.utcnow)
-    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    created_at = Column(DateTime(timezone=True), default=oman_time)
+    updated_at = Column(DateTime(timezone=True), default=oman_time, onupdate=oman_time)
 
     # relationship
     accompanying = relationship("Accompanying", back_populates="visa")
@@ -246,8 +254,8 @@ class VisaDetails(Base):
 
     participant = relationship("Participant")
     # volunteer = relationship("Volunteer")
-    created_at = Column(DateTime, default=datetime.utcnow)
-    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    created_at = Column(DateTime(timezone=True), default=oman_time)
+    updated_at = Column(DateTime(timezone=True), default=oman_time, onupdate=oman_time)
 
 class VisaParticipantAssignment(Base):
     __tablename__ = "visa_participant_assignment"
@@ -257,7 +265,7 @@ class VisaParticipantAssignment(Base):
     participant_id = Column(Integer, ForeignKey("participant.id"))
     volunteer_id = Column(Integer, ForeignKey("volunteer.id"))
 
-    created_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime(timezone=True), default=oman_time)
 
     participant = relationship("Participant")
     volunteer = relationship("Volunteer")
@@ -271,7 +279,7 @@ class VisaAccompanyingAssignment(Base):
     accompanying_id = Column(Integer, ForeignKey("accompanying.id"))
     volunteer_id = Column(Integer, ForeignKey("volunteer.id"))
 
-    created_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime(timezone=True), default=oman_time)
 
     accompanying = relationship("Accompanying")
     volunteer = relationship("Volunteer")
@@ -377,7 +385,7 @@ class Accommodation(Base):
 
     coordinator_id = Column(Integer, ForeignKey("volunteer.id"))
 
-    created_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime(timezone=True), default=oman_time)
 
     # relationships
     coordinator = relationship("Volunteer")
@@ -392,9 +400,9 @@ class AccommodationDetails(Base):
 
     accommodation_id = Column(Integer, ForeignKey("accommodation.id"))
 
-    type = Column(Enum("House", "Flat", "Vasathigriha", name="accommodation_type_enum"))
+    type = Column(String(50))
 
-    suitable_for = Column(Enum("Adhikaries", "Mahila", "Taruna", name="suitable_for_enum"))
+    suitable_for = Column(String(50))
 
     family_present = Column(Boolean)
     bachelor_allowed = Column(Boolean)
@@ -417,7 +425,7 @@ class AccommodationCapacity(Base):
     available_from = Column(Date)
     available_to = Column(Date)
 
-    stay_type = Column(Enum("Full", "Partial", name="stay_type_enum"))
+    stay_type = Column(String(20))
 
     accommodation = relationship("Accommodation", back_populates="capacity")
 
@@ -437,3 +445,81 @@ class AccommodationTransport(Base):
     seating_capacity = Column(Integer)
 
     accommodation = relationship("Accommodation", back_populates="transport")
+
+class ShowFlow(Base):
+    __tablename__ = "show_flow"
+
+    id = Column(Integer, primary_key=True, index=True)
+
+    day = Column(String(20), nullable=False)
+
+    column1 = Column(Text, nullable=True)
+    column2 = Column(Text, nullable=True)
+    column3 = Column(Text, nullable=True)
+    column4 = Column(Text, nullable=True)
+    column5 = Column(Text, nullable=True)
+
+    row_order = Column(Integer, default=0)
+
+    created_at = Column(DateTime(timezone=True), default=oman_time)
+    updated_at = Column(
+        DateTime,
+        default=datetime.utcnow,
+        onupdate=datetime.utcnow
+    )
+
+class SystemUpdates(Base):
+    __tablename__ = "system_updates"
+
+    id = Column(Integer, primary_key=True, index=True)
+
+    # Announcement
+    announcement_title = Column(Text, nullable=True)
+    announcement_content = Column(Text, nullable=True)
+
+    # Meet
+    google_meet_link = Column(Text, nullable=True)
+    meet_date = Column(String(50), nullable=True)
+    meet_time = Column(String(50), nullable=True)
+
+    # Agenda
+    agenda_title = Column(Text, nullable=True)
+    agenda_content = Column(Text, nullable=True)
+
+    created_at = Column(DateTime(timezone=True), default=oman_time)
+
+    updated_at = Column(
+        DateTime,
+        default=datetime.utcnow,
+        onupdate=datetime.utcnow
+    )
+
+class AdminAuditLog(Base):
+    __tablename__ = "admin_audit_logs"
+
+    id = Column(Integer, primary_key=True, index=True)
+
+    admin_user_id = Column(
+        Integer,
+        ForeignKey("users.id"),
+        nullable=False
+    )
+
+    action_type = Column(String(100), nullable=False)
+
+    module = Column(String(100), nullable=False)
+
+    description = Column(Text, nullable=True)
+
+    created_at = Column(
+        DateTime(timezone=True),
+        default=oman_time
+    )
+
+    updated_at = Column(
+    DateTime(timezone=True),
+    default=oman_time,
+    onupdate=oman_time
+    )
+
+    admin = relationship("User")

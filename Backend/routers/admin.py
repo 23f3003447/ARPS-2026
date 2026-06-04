@@ -8,14 +8,15 @@ from sqlalchemy import desc, select, func
 from utils.security import decrypt_data 
 from utils.dependencies import get_current_user
 from models import User, Participant, Volunteer
-from schemas import VolunteerApproveRequest, BulkParticipantAccessUpdate
+from schemas import VolunteerApproveRequest, BulkParticipantAccessUpdate, BulkMailSchema
 from database import get_db
-from email_utils import send_approval_email, send_rejection_email
+from email_utils import send_approval_email, send_rejection_email, send_bulk_email
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 from collections import defaultdict
 from fastapi.responses import StreamingResponse
 from io import BytesIO
 from datetime import date
+from audit_utils import create_audit_log
 
 router = APIRouter(prefix="/admin", tags=["Admin - Volunteers"])
 
@@ -242,7 +243,7 @@ async def approve_participant(
         if not code:
             raise HTTPException(400, "Invalid category")
 
-        prefix = f"ARPS2026{code}"
+        prefix = f"AR2026{code}"
 
         badge = await generate_badge(db, "main", prefix)
 
@@ -308,7 +309,7 @@ async def approve_volunteer(
     # =========================
     if not user.badge_id:
 
-        prefix = "ARPS2026VT"
+        prefix = "AR2026VT"
 
         badge = await generate_badge(db, "main", prefix)
 
@@ -452,8 +453,9 @@ async def get_participants(db: AsyncSession = Depends(get_db)):
             "badge_id": user.badge_id if user else None,  # ✅ FIXED
             "profile_photo": p.photo_path,
             "pranth": p.pranth.name if p.pranth else None,
-            "passport_expiry": (p.passport.date_of_expiry.strftime("%Y-%m-%d") if p.passport and p.passport.date_of_expiry else None),
-            "visa_status": visa_map.get(p.id),
+            # "passport_expiry": (p.passport.date_of_expiry.strftime("%Y-%m-%d") if p.passport and p.passport.date_of_expiry else None),
+            # "visa_status": visa_map.get(p.id),
+            "permanent_address": p.permanent_address,
             "created_at": p.created_at.date() if p.created_at else None
         })
 
@@ -704,7 +706,7 @@ async def export_participants_excel(
             )
         )
 
-        participants = result.scalars().all()
+        participants = result.unique().scalars().all()
 
         # =========================
         # 📊 BUILD DATA LIST
@@ -715,30 +717,29 @@ async def export_participants_excel(
             u = p.user
 
             rows.append({
-                "full_name": u.full_name,
-                "mobile_code": u.mobile_code,
-                "whatsapp_code": u.whatsapp_code,
-                "badge_id": u.badge_id,
-                "email": decrypt_data(u.email),
-                "mobile_number": decrypt_data(u.mobile_number),
-                "whatsapp_number": decrypt_data(u.whatsapp_number),
+                "full_name": u.full_name if u else None,
+                "mobile_code": u.mobile_code if u else None,
+                "mobile_number": decrypt_data(u.mobile_number) if u and u.mobile_number else None,
+                "whatsapp_code": u.whatsapp_code if u else None,
+                "whatsapp_number": decrypt_data(u.whatsapp_number) if u and u.whatsapp_number else None,
+                "badge_id": u.badge_id if u else None,
+
+                "email": decrypt_data(u.email) if u and u.email else None,
 
                 "participant_category": p.category.name if p.category else None,
                 "dob": p.dob.strftime("%d/%m/%Y") if p.dob else None,
                 "gender": p.gender,
                 "current_responsibility": p.current_responsibility,
-                "emergency_contact_number": p.emergency_contact_number,
-                "emergency_contact_name": p.emergency_contact_name,
-                "emergency_relation": p.emergency_relation,
-                "accompanying_person": p.accompanying_person,
-                "medical_notes": p.medical_notes,
-                "food_preferences": p.food_preferences,
-                "remarks": p.remarks,
-                "visa_required": p.visa_required,
+                "permanent_address": p.permanent_address,
+
                 "pranth": p.pranth.name if p.pranth else None,
                 "country": p.country.name if p.country else None,
                 "approval_status": p.approval_status,
-                "created_at": p.created_at.strftime("%d/%m/%Y %H:%M:%S") if p.created_at else None
+
+                "created_at": (
+                    p.created_at.strftime("%d/%m/%Y %H:%M:%S")
+                    if p.created_at else None
+                )
             })
 
         # =========================
@@ -764,7 +765,13 @@ async def export_participants_excel(
         )
 
     except Exception as e:
-        raise HTTPException(500, str(e))
+        import traceback
+        traceback.print_exc()
+
+        raise HTTPException(
+            status_code=500,
+            detail=str(e)
+        )
 
 @router.get("/export-volunteers")
 async def export_volunteers(
@@ -837,6 +844,7 @@ async def export_volunteers(
 
                 "whatsapp_code": u.whatsapp_code if u else None,
                 "whatsapp_number": decrypt_data(u.whatsapp_number) if u and u.whatsapp_number else None,
+                "approval_status": v.approval_status,
 
                 "role": v.role.role_name if v.role else None,
                 "team": v.team.name if v.team else None,
@@ -987,6 +995,10 @@ async def export_visa_team(
                 selectinload(models.Participant.user),
                 selectinload(models.Participant.passport),
                 selectinload(models.Participant.visa)
+            )
+            .where(
+                models.Participant.approval_status == "Approved",
+                models.Participant.visa_required == True
             )
         )
 
@@ -1192,3 +1204,180 @@ async def update_participant_access_bulk(
     return {
         "message": "Participant access updated successfully"
     }
+
+@router.post("/send-bulk-mail")
+async def send_bulk_mail(
+    payload: BulkMailSchema,
+    background_tasks: BackgroundTasks,
+    db: AsyncSession = Depends(get_db),
+    current_user: models.User = Depends(get_current_user)
+):
+    try:
+
+        # =========================
+        # ADMIN CHECK
+        # =========================
+        if not is_admin(current_user):
+            raise HTTPException(
+                status_code=403,
+                detail="Admin access required"
+            )
+
+        # =========================
+        # FETCH USERS
+        # =========================
+        users = []
+
+        # PARTICIPANTS
+        if payload.target == "participants":
+
+            result = await db.execute(
+                select(models.Participant)
+                .options(
+                    selectinload(models.Participant.user)
+                )
+                .where(
+                    models.Participant.approval_status == "Approved"
+                )
+            )
+
+            participants = result.scalars().all()
+
+            for participant in participants:
+
+                if not participant.user:
+                    continue
+
+                users.append({
+                    "name": participant.user.full_name,
+                    "email": decrypt_data(participant.user.email)
+                })
+
+        # VOLUNTEERS
+        elif payload.target == "volunteers":
+
+            result = await db.execute(
+                select(models.Volunteer)
+                .options(
+                    selectinload(models.Volunteer.user)
+                )
+                .where(
+                    models.Volunteer.approval_status == "Approved"
+                )
+            )
+
+            volunteers = result.scalars().all()
+
+            for volunteer in volunteers:
+
+                if not volunteer.user:
+                    continue
+
+                users.append({
+                    "name": volunteer.user.full_name,
+                    "email": decrypt_data(volunteer.user.email)
+                })
+
+        else:
+            raise HTTPException(
+                status_code=400,
+                detail="Invalid target"
+            )
+
+        # =========================
+        # SEND MAILS
+        # =========================
+        success_count = 0
+
+        for user in users:
+
+            if not user["email"]:
+                continue
+
+            background_tasks.add_task(
+                send_bulk_email,
+                user["email"],
+                user["name"],
+                payload.subject,
+                payload.message
+            )
+
+            success_count += 1
+
+        await create_audit_log(
+            db=db,
+            admin_user_id=current_user.id,
+            action_type="SEND",
+            module="BULK_MAIL",
+            description=f"Sent bulk mail to {success_count} participants"
+        )
+
+        return {
+            "message": f"Bulk mail queued successfully for {success_count} users"
+        }
+
+    except HTTPException:
+        raise
+
+    except Exception as e:
+
+        print("BULK MAIL ERROR:", str(e))
+
+        raise HTTPException(
+            status_code=500,
+            detail=str(e)
+        )
+    
+@router.get("/audit-logs")
+async def get_audit_logs(
+    db: AsyncSession = Depends(get_db),
+    current_user: models.User = Depends(get_current_user)
+):
+    try:
+
+        if not is_admin(current_user):
+            raise HTTPException(403, "Admin access required")
+
+        result = await db.execute(
+            select(models.AdminAuditLog)
+            .options(
+                selectinload(models.AdminAuditLog.admin)
+            )
+            .order_by(
+                models.AdminAuditLog.created_at.desc()
+            )
+        )
+
+        logs = result.scalars().all()
+
+        data = []
+
+        for log in logs:
+
+            data.append({
+                "id": log.id,
+
+                "admin_name": (
+                    log.admin.full_name
+                    if log.admin
+                    else "Unknown"
+                ),
+
+                "action_type": log.action_type,
+
+                "module": log.module,
+
+                "description": log.description,
+
+                "created_at": log.created_at
+            })
+
+        return data
+
+    except Exception as e:
+
+        raise HTTPException(
+            status_code=500,
+            detail=str(e)
+        )
+    

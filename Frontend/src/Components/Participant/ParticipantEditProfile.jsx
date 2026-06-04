@@ -9,6 +9,7 @@ import {
   Utensils,
   FileText,
   AlertCircle,
+  MapPin,
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import ParticipantEditProfileSkeleton from "./ParticipantEditProfileSkeleton";
@@ -31,12 +32,13 @@ const ParticipantEditProfile = () => {
     currentResponsibility: "",
     mobileNumber: "",
     whatsappNumber: "",
-    emergencyContactName: "",
-    emergencyMobileNumber: "",
-    emergencyRelation: "",
-    hasFoodPreference: "No",
-    foodPreference: "",
-    medicalNotes: "",
+    permanentAddress: "",
+    // emergencyContactName: "",
+    // emergencyMobileNumber: "",
+    // emergencyRelation: "",
+    // // hasFoodPreference: "No",
+    // foodPreference: "",
+    // medicalNotes: "",
   });
 
   const fetchUserData = async () => {
@@ -67,14 +69,15 @@ const ParticipantEditProfile = () => {
         currentResponsibility: data.currentResponsibility || "",
         mobileNumber: data.mobileNumber || "",
         whatsappNumber: data.whatsappNumber || "",
-        emergencyContactName: data.emergencyContactName || "",
-        emergencyMobileNumber: data.emergencyMobileNumber || "",
-        emergencyRelation: data.emergencyRelation || "",
-        hasFoodPreference:
-          data.foodPreference && data.foodPreference !== "None" ? "Yes" : "No",
-        foodPreference:
-          data.foodPreference === "None" ? "" : data.foodPreference,
-        medicalNotes: data.medicalNotes || "",
+        permanentAddress: data.permanentAddress || "",
+        // emergencyContactName: data.emergencyContactName || "",
+        // emergencyMobileNumber: data.emergencyMobileNumber || "",
+        // emergencyRelation: data.emergencyRelation || "",
+        // // hasFoodPreference:
+        // //   data.foodPreference && data.foodPreference !== "None" ? "Yes" : "No",
+        // foodPreference:
+        //   data.foodPreference === "None" ? "" : data.foodPreference,
+        // medicalNotes: data.medicalNotes || "",
       });
 
       if (data.profilePhoto) {
@@ -96,24 +99,25 @@ const ParticipantEditProfile = () => {
 
     if (name === "mobileNumber" || name === "whatsappNumber") {
       sanitizedValue = value.replace(/[^0-9]/g, "").slice(0, 15);
-    } else if (name === "emergencyMobileNumber") {
-      let temp = value.replace(/[^0-9+]/g, "");
-      if (temp.includes("+")) {
-        const hasLeadingPlus = temp.startsWith("+");
-        const digitsOnly = temp.replace(/\+/g, "");
-        temp = hasLeadingPlus ? "+" + digitsOnly : digitsOnly;
-      }
-      sanitizedValue = temp.slice(0, 16);
-    } else if (
-      [
-        "currentResponsibility",
-        "emergencyContactName",
-        "emergencyRelation",
-        "foodPreference",
-      ].includes(name)
-    ) {
-      sanitizedValue = value.replace(/[^a-zA-Z\s]/g, "");
     }
+    // else if (name === "emergencyMobileNumber") {
+    //   let temp = value.replace(/[^0-9+]/g, "");
+    //   if (temp.includes("+")) {
+    //     const hasLeadingPlus = temp.startsWith("+");
+    //     const digitsOnly = temp.replace(/\+/g, "");
+    //     temp = hasLeadingPlus ? "+" + digitsOnly : digitsOnly;
+    //   }
+    //   sanitizedValue = temp.slice(0, 16);
+    // } else if (
+    //   [
+    //     "currentResponsibility",
+    //     "emergencyContactName",
+    //     "emergencyRelation",
+    //     "foodPreference",
+    //   ].includes(name)
+    // ) {
+    //   sanitizedValue = value.replace(/[^a-zA-Z\s]/g, "");
+    // }
 
     setFormData((prev) => ({ ...prev, [name]: sanitizedValue }));
   };
@@ -139,16 +143,20 @@ const ParticipantEditProfile = () => {
       payload.append("mobileNumber", formData.mobileNumber);
       payload.append("whatsappNumber", formData.whatsappNumber);
       payload.append("currentResponsibility", formData.currentResponsibility);
-      payload.append("emergencyMobileNumber", formData.emergencyMobileNumber);
-      payload.append("emergencyContactName", formData.emergencyContactName);
-      payload.append("emergencyRelation", formData.emergencyRelation);
-      payload.append("hasFoodPreference", formData.hasFoodPreference);
+      payload.append("permanentAddress", formData.permanentAddress);
+      // payload.append("emergencyMobileNumber", formData.emergencyMobileNumber);
+      // payload.append("emergencyContactName", formData.emergencyContactName);
+      // payload.append("emergencyRelation", formData.emergencyRelation);
+      // payload.append("hasFoodPreference", formData.hasFoodPreference);
 
-      const foodVal =
-        formData.hasFoodPreference === "No" ? "None" : formData.foodPreference;
-      payload.append("foodPreference", foodVal);
+      // const foodVal =
+      //   formData.hasFoodPreference === "No" ? "None" : formData.foodPreference;
+      // payload.append("foodPreference", foodVal);
 
-      payload.append("medicalNotes", formData.medicalNotes);
+      // payload.append("medicalNotes", formData.medicalNotes);
+      for (let pair of payload.entries()) {
+        console.log(pair[0] + ": " + pair[1]);
+      }
 
       const response = await fetch(
         `${import.meta.env.VITE_BACKEND_URL}/participant/profile/update`,
@@ -358,114 +366,24 @@ const ParticipantEditProfile = () => {
               </div>
             </div>
 
-            <div className="bg-white rounded-2xl shadow-sm border border-slate-100 p-6 md:p-8">
+            <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
               <SectionHeader
-                icon={<ShieldAlert size={20} />}
-                title="Emergency Contact"
-                color="text-orange-600"
-                bg="bg-orange-50"
+                icon={<MapPin size={18} />}
+                title="Permanent Address"
+                color="text-emerald-600"
+                bg="bg-emerald-50"
               />
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <InputField
-                  label="Contact Name"
-                  name="emergencyContactName"
-                  value={formData.emergencyContactName}
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-slate-600">
+                  Full Residential Address
+                </label>
+                <textarea
+                  name="permanentAddress"
+                  value={formData.permanentAddress}
                   onChange={handleChange}
-                  placeholder="Name of relative/friend"
+                  placeholder="Enter your complete permanent address including city, state, and postal/zip code..."
+                  className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none text-xs min-h-[90px] resize-y placeholder:text-slate-400"
                 />
-                <InputField
-                  label="Relationship"
-                  name="emergencyRelation"
-                  value={formData.emergencyRelation}
-                  onChange={handleChange}
-                  placeholder="e.g. Spouse, Father"
-                />
-                <div className="md:col-span-2">
-                  <InputField
-                    label="Emergency Phone"
-                    name="emergencyMobileNumber"
-                    value={formData.emergencyMobileNumber}
-                    onChange={handleChange}
-                    placeholder="e.g. +919876543210"
-                    icon={<Phone size={16} />}
-                  />
-                </div>
-              </div>
-            </div>
-
-            <div className="bg-white rounded-2xl shadow-sm border border-slate-100 p-6 md:p-8">
-              <SectionHeader
-                icon={<HeartPulse size={20} />}
-                title="Health & Preferences"
-                color="text-rose-600"
-                bg="bg-rose-50"
-              />
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <div className="space-y-1.5">
-                  <label className="text-sm font-medium text-slate-700">
-                    Specific Food Preference?
-                  </label>
-                  <div className="relative">
-                    <Utensils
-                      className="absolute left-3 top-3 text-slate-400"
-                      size={16}
-                    />
-                    <select
-                      name="hasFoodPreference"
-                      value={formData.hasFoodPreference}
-                      onChange={handleChange}
-                      className="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all appearance-none"
-                    >
-                      <option value="No">No</option>
-                      <option value="Yes">Yes</option>
-                    </select>
-                  </div>
-                </div>
-
-                {formData.hasFoodPreference === "Yes" ? (
-                  <InputField
-                    label="Please Specify"
-                    name="foodPreference"
-                    value={formData.foodPreference}
-                    onChange={handleChange}
-                    icon={<Utensils size={16} />}
-                    placeholder="e.g. Jain, Vegan, Gluten-Free"
-                    required
-                  />
-                ) : (
-                  <div className="hidden md:block"></div>
-                )}
-
-                <div className="md:col-span-2 space-y-1.5 mt-1">
-                  <label className="text-sm font-medium text-slate-700">
-                    Medical Notes / Allergies
-                  </label>
-                  <textarea
-                    name="medicalNotes"
-                    value={formData.medicalNotes}
-                    onChange={handleChange}
-                    placeholder="Please list any specific food allergies, daily medications, or medical conditions..."
-                    className="w-full p-4 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none transition-all min-h-[100px] resize-y text-sm placeholder:text-slate-400"
-                  />
-                </div>
-
-                <div className="md:col-span-2 bg-rose-50 border border-rose-100 rounded-xl p-4 flex items-start gap-3 mt-2">
-                  <HeartPulse
-                    className="text-rose-500 shrink-0 mt-0.5"
-                    size={18}
-                  />
-                  <div>
-                    <h4 className="text-xs font-bold text-rose-800 uppercase tracking-wider mb-1">
-                      Your Wellbeing
-                    </h4>
-                    <p className="text-xs text-rose-700 leading-relaxed">
-                      Your dietary and health needs are important to us. Please
-                      be accurate so our event catering and medical teams can
-                      prepare accordingly in case of an emergency.
-                    </p>
-                  </div>
-                </div>
               </div>
             </div>
 

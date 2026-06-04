@@ -58,13 +58,14 @@ const UsersView = () => {
       Name: p.name || "",
       "Badge ID": p.badge_id || "",
       Pranth: p.pranth || "",
-      "Visa Status": p.visa_status || "Not Required",
+      "Permanent Address": p.permanent_address || "",
+      // "Visa Status": p.visa_status || "Not Required",
       "Registered Date": p.created_at
         ? new Date(p.created_at).toLocaleDateString("en-GB")
         : "--",
-      "Passport Expiry": p.passport_expiry
-        ? new Date(p.passport_expiry).toLocaleDateString("en-GB")
-        : "--",
+      // "Passport Expiry": p.passport_expiry
+      //   ? new Date(p.passport_expiry).toLocaleDateString("en-GB")
+      //   : "--",
     }));
     const worksheet = XLSX.utils.json_to_sheet(data);
     const workbook = XLSX.utils.book_new();
@@ -160,17 +161,17 @@ const UsersView = () => {
                 >
                   Pranth
                 </th>
-                <th
+                {/* <th
                   scope="col"
                   className="px-6 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider"
                 >
                   Visa Status
-                </th>
+                </th> */}
                 <th
                   scope="col"
                   className="px-6 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider"
                 >
-                  Passport Expiry
+                  Permanent Address
                 </th>
 
                 <th
@@ -228,6 +229,11 @@ const UsersView = () => {
                       </div>
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap">
+                      <div className="text-sm text-slate-600">
+                        {p.permanent_address || "N/A"}
+                      </div>
+                    </td>                    
+                    {/* <td className="px-6 py-4 whitespace-nowrap">
                       <span
                         className={`px-2.5 py-1 inline-flex text-xs leading-5 font-semibold rounded-full border ${getVisaStatusStyle(p.visa_status)}`}
                       >
@@ -240,7 +246,7 @@ const UsersView = () => {
                             "en-GB",
                           )
                         : "--"}
-                    </td>
+                    </td> */}
                     <td className="px-6 py-4 whitespace-nowrap text-sm text-slate-500">
                       {p.created_at
                         ? new Date(p.created_at).toLocaleDateString("en-GB")

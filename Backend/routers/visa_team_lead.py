@@ -173,6 +173,7 @@ async def get_team_members(
         .options(selectinload(models.Volunteer.user))
         .where(
             models.Volunteer.team_id == team_id,
+            models.Volunteer.approval_status == "Approved",
             models.Role.role_name == "Team Member"
         )
     )
@@ -247,7 +248,10 @@ async def visa_participants(
             selectinload(models.Participant.accompanying)
             .selectinload(models.Accompanying.passport)
         )
-        .where(models.Participant.visa_required == True)
+        .where(
+            models.Participant.visa_required == True,
+            models.Participant.approval_status == "Approved"
+        )
     )
 
     participants = result.scalars().all()
@@ -396,6 +400,7 @@ async def team_overview(
         .options(selectinload(models.Volunteer.user))
         .where(
             models.Volunteer.team_id == team_id,
+            models.Volunteer.approval_status == "Approved",
             models.Role.role_name == "Team Member"
         )
     )
@@ -418,7 +423,7 @@ async def team_overview(
             selectinload(models.VisaParticipantAssignment.participant)
             .selectinload(models.Participant.visa)
         )
-        .where(models.Volunteer.team_id == team_id)
+        .where(models.Volunteer.team_id == team_id )
     )
 
     p_assignments = p_assignments_result.scalars().all()

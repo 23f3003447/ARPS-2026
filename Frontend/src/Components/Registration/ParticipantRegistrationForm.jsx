@@ -111,12 +111,14 @@ const ParticipantRegistrationForm = () => {
 
     currentResponsibility: "",
     passportNumber: "",
-    dateOfIssue: "",
-    dateOfExpiry: "",
-    placeOfIssue: "",
-    passportFile: null,
+    // dateOfIssue: "",
+    // dateOfExpiry: "",
+    // placeOfIssue: "",
+    // passportFile: null,
     photoFile: null,
-    visaRequired: "No",
+    // visaRequired: "No",
+    // currentAddress: "",
+    permanentAddress: "",
   });
   const [errors, setErrors] = useState({});
   const [isRegionDisabled, setIsRegionDisabled] = useState(false);
@@ -181,11 +183,11 @@ const ParticipantRegistrationForm = () => {
       setFormData((prev) => ({
         ...prev,
         passportNumber: "",
-        dateOfIssue: "",
-        dateOfExpiry: "",
-        placeOfIssue: "",
-        passportFile: null,
-        visaRequired: "No"
+        // dateOfIssue: "",
+        // dateOfExpiry: "",
+        // placeOfIssue: "",
+        // passportFile: null,
+        // visaRequired: "No",
       }));
     }
   }, [formData.selectedCountry]);
@@ -203,11 +205,16 @@ const ParticipantRegistrationForm = () => {
     if (!formData.fullName.trim()) newErrors.fullName = "Full Name is required";
     if (!formData.dob) newErrors.dob = "Date of Birth is required";
     if (!formData.gender) newErrors.gender = "Gender is required";
-
-    // Email with Regex
+    // if (!formData.currentAddress.trim()) {
+    //   newErrors.currentAddress = "Current Address is required";
+    // }
+    if (!formData.permanentAddress.trim()) {
+      newErrors.permanentAddress = "Permanent Address is required";
+    }
+    const normalizedEmail = formData.email.trim().toLowerCase();
     if (!formData.email.trim()) {
       newErrors.email = "Email is required";
-    } else if (!emailRegex.test(formData.email)) {
+    } else if (!emailRegex.test(normalizedEmail)) {
       newErrors.email = "Invalid email format";
     }
 
@@ -249,62 +256,29 @@ const ParticipantRegistrationForm = () => {
       // Passport Details
       if (!formData.passportNumber.trim()) {
         newErrors.passportNumber = "Passport Number is required";
+      } else if (formData.passportNumber.trim().length < 8) {
+        newErrors.passportNumber =
+          "Passport number must be greater than 8 characters";
       } else if (!/^[A-Za-z0-9]+$/.test(formData.passportNumber)) {
         newErrors.passportNumber =
           "Passport number must contain only letters and numbers";
-      }
-
-      // --- Date Validation Logic ---
-      if (!formData.dateOfIssue) {
-        newErrors.dateOfIssue = "Date of Issue is required";
-      }
-      if (!formData.dateOfExpiry) {
-        newErrors.dateOfExpiry = "Date of Expiry is required";
-      } else if (formData.dateOfIssue && formData.dateOfExpiry) {
-        const issue = new Date(formData.dateOfIssue);
-        const expiry = new Date(formData.dateOfExpiry);
-        const today = new Date();
-        today.setHours(0, 0, 0, 0);
-
-        if (issue >= today) {
-          newErrors.dateOfIssue = "Date of issue must be before today";
-        }
-
-        if (expiry <= today) {
-          newErrors.dateOfExpiry = "Expiry date must be after today";
-        }
-
-        if (issue >= expiry) {
-          newErrors.dateOfExpiry = "Expiry date must be after Issue date";
-        }
-      }
-
-      if (!formData.placeOfIssue.trim())
-        newErrors.placeOfIssue = "Place of Issue is required";
-
-      if (!formData.passportFile) {
-        newErrors.passportFile = "Passport copy upload is required";
-      } else {
-        if (formData.passportFile.size > MAX_FILE_SIZE) {
-          newErrors.passportFile = "File size exceeds 2MB limit";
-        }
-        if (!allowedTypes.includes(formData.passportFile.type)) {
-          newErrors.passportFile = "Only PDF files are allowed";
-        }
       }
     }
     // --- File Validation ---
     if (!formData.photoFile) {
       newErrors.photoFile = "Passport size photo is required";
-    } else if (formData.photoFile.size > MAX_FILE_SIZE) {
-      newErrors.photoFile = "Photo exceeds 2MB limit";
-    }
-    if (
-      !["image/jpg", "image/jpeg", "image/png"].includes(
-        formData.photoFile.type,
-      )
-    ) {
-      newErrors.photoFile = "Only PDF, JPG, or PNG files are allowed";
+    } else {
+      if (formData.photoFile.size > MAX_FILE_SIZE) {
+        newErrors.photoFile = "Photo exceeds 2MB limit";
+      }
+
+      if (
+        !["image/jpg", "image/jpeg", "image/png"].includes(
+          formData.photoFile.type,
+        )
+      ) {
+        newErrors.photoFile = "Only JPG, JPEG, or PNG files are allowed";
+      }
     }
 
     if (Object.keys(newErrors).length > 0) {
@@ -321,6 +295,7 @@ const ParticipantRegistrationForm = () => {
     // Prevent spaces in email
     if (name === "email") {
       if (/\s/.test(value)) return;
+      finalValue = value.toLowerCase();
     }
 
     // 1. Force Uppercase & Allow ONLY Letters/Spaces for Full Name
@@ -328,6 +303,9 @@ const ParticipantRegistrationForm = () => {
       if (value !== "" && !/^[A-Za-z\s]*$/.test(value)) {
         return;
       }
+      finalValue = value.toUpperCase();
+    }
+    if (name === "passportNumber") {
       finalValue = value.toUpperCase();
     }
 
@@ -399,6 +377,9 @@ const ParticipantRegistrationForm = () => {
     if (formData.passportFile)
       dataToSend.append("passportFile", formData.passportFile);
     if (formData.photoFile) dataToSend.append("photoFile", formData.photoFile);
+    for (let pair of dataToSend.entries()) {
+      console.log(pair[0] + ": " + pair[1]);
+    }
 
     try {
       const response = await fetch(
@@ -619,6 +600,27 @@ const ParticipantRegistrationForm = () => {
                   </p>
                 )}
               </div>
+
+              <div className="col-span-1 md:col-span-2">
+                <InputGroup
+                  label="Permanent Address (Bharath)"
+                  icon={MapPin}
+                  required
+                  error={errors.permanentAddress}
+                >
+                  <textarea
+                    name="permanentAddress"
+                    value={formData.permanentAddress}
+                    onChange={handleChange}
+                    placeholder="Enter your full address"
+                    className={`${inputClasses(
+                      true,
+                      false,
+                      !!errors.permanentAddress,
+                    )} resize-none pt-3`}
+                  />
+                </InputGroup>
+              </div>
             </div>
           </div>
 
@@ -752,7 +754,7 @@ const ParticipantRegistrationForm = () => {
                         />
                       </InputGroup>
                     </div>
-                    <div className="md:col-span-1">
+                    {/* <div className="md:col-span-1">
                       <InputGroup
                         label="Date of Issue"
                         required
@@ -822,10 +824,10 @@ const ParticipantRegistrationForm = () => {
                           <option value="Yes">Yes</option>
                         </select>
                       </InputGroup>
-                    </div>
+                    </div> */}
 
                     {/* PASSPORT COPY UPLOAD */}
-                    <div className="col-span-1 md:col-span-3">
+                    {/* <div className="col-span-1 md:col-span-3">
                       <label className="block text-sm font-medium text-gray-700 mb-1">
                         Upload Passport Copy (.pdf){" "}
                         <span className="text-red-500">*</span>
@@ -853,7 +855,6 @@ const ParticipantRegistrationForm = () => {
                                 onChange={handleFileChange}
                               />
                             </label>
-                            {/* <p className="pl-1">or drag and drop</p> */}
                           </div>
                           <p className="text-xs text-gray-500">PDF up to 2MB</p>
                           {formData.passportFile && (
@@ -868,7 +869,7 @@ const ParticipantRegistrationForm = () => {
                           )}
                         </div>
                       </div>
-                    </div>
+                    </div> */}
                   </div>
                 </div>
               </div>
