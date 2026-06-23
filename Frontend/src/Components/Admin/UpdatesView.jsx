@@ -168,7 +168,7 @@ const UpdatesView = () => {
 
   if (isInitialLoading) {
     return (
-      <div className="max-w-4xl mx-auto flex flex-col items-center justify-center min-h-[400px] space-y-3">
+      <div className="max-w-4xl mx-auto flex flex-col items-center justify-center min-h-100 space-y-3">
         <Loader2 className="w-10 h-10 text-blue-600 animate-spin" />
         <p className="text-sm font-semibold text-slate-500">
           Synchronizing workspace components from system database...
@@ -178,13 +178,13 @@ const UpdatesView = () => {
   }
 
   return (
-    <div className="max-w-4xl mx-auto space-y-6 font-sans p-4">
+    <div className="max-w-4xl mx-auto space-y-4 sm:space-y-6 font-sans p-3 sm:p-4">
       {/* HEADER SECTION */}
-      <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
-        <h2 className="text-2xl font-bold text-slate-800 tracking-tight">
+      <div className="bg-white p-4 sm:p-6 rounded-2xl border border-slate-200 shadow-sm">
+        <h2 className="text-xl sm:text-2xl font-bold text-slate-800 tracking-tight">
           System Updates Center
         </h2>
-        <p className="text-sm text-slate-500 mt-1">
+        <p className="text-xs sm:text-sm text-slate-500 mt-1">
           Push global announcements, update remote check-in coordinate streams,
           or change schedule agenda matrices across participant feeds.
         </p>
@@ -192,49 +192,61 @@ const UpdatesView = () => {
 
       {/* NOTIFICATION BANNERS */}
       {message && (
-        <div className="flex items-center gap-3 bg-emerald-50 border border-emerald-200 text-emerald-800 px-5 py-4 rounded-xl shadow-sm text-sm font-semibold animate-fade-in">
+        <div className="flex items-center gap-3 bg-emerald-50 border border-emerald-200 text-emerald-800 px-4 sm:px-5 py-3 sm:py-4 rounded-xl shadow-sm text-sm font-semibold animate-fade-in">
           <CheckCircle size={18} className="text-emerald-600 shrink-0" />
           <p>{message}</p>
         </div>
       )}
       {error && (
-        <div className="flex items-center gap-3 bg-rose-50 border border-rose-200 text-rose-800 px-5 py-4 rounded-xl shadow-sm text-sm font-semibold animate-fade-in">
+        <div className="flex items-center gap-3 bg-rose-50 border border-rose-200 text-rose-800 px-4 sm:px-5 py-3 sm:py-4 rounded-xl shadow-sm text-sm font-semibold animate-fade-in">
           <AlertCircle size={18} className="text-rose-600 shrink-0" />
           <p>{error}</p>
         </div>
       )}
 
       {/* TAB NAVIGATION ROW */}
-      <div className="flex border-b border-slate-200 bg-white p-2 rounded-xl border gap-1.5 shadow-sm">
+      <div className="flex flex-col sm:flex-row border-b border-slate-200 bg-white p-1.5 sm:p-2 rounded-xl border gap-1.5 shadow-sm">
         <button
           onClick={() => setActiveTab("announcement")}
-          className={`flex-1 flex items-center justify-center gap-2 py-3 px-4 text-sm font-bold rounded-lg transition-all ${activeTab === "announcement" ? "bg-slate-900 text-white shadow-sm" : "text-slate-500 hover:bg-slate-50"}`}
+          className={`flex-1 flex items-center justify-center gap-2 py-2.5 sm:py-3 px-4 text-sm font-bold rounded-lg transition-all ${
+            activeTab === "announcement"
+              ? "bg-slate-900 text-white shadow-sm"
+              : "text-slate-500 hover:bg-slate-50"
+          }`}
         >
           <FileText size={16} /> Announcement
         </button>
         <button
           onClick={() => setActiveTab("meet")}
-          className={`flex-1 flex items-center justify-center gap-2 py-3 px-4 text-sm font-bold rounded-lg transition-all ${activeTab === "meet" ? "bg-slate-900 text-white shadow-sm" : "text-slate-500 hover:bg-slate-50"}`}
+          className={`flex-1 flex items-center justify-center gap-2 py-2.5 sm:py-3 px-4 text-sm font-bold rounded-lg transition-all ${
+            activeTab === "meet"
+              ? "bg-slate-900 text-white shadow-sm"
+              : "text-slate-500 hover:bg-slate-50"
+          }`}
         >
           <Video size={16} /> Google Meet Link
         </button>
         <button
           onClick={() => setActiveTab("agenda")}
-          className={`flex-1 flex items-center justify-center gap-2 py-3 px-4 text-sm font-bold rounded-lg transition-all ${activeTab === "agenda" ? "bg-slate-900 text-white shadow-sm" : "text-slate-500 hover:bg-slate-50"}`}
+          className={`flex-1 flex items-center justify-center gap-2 py-2.5 sm:py-3 px-4 text-sm font-bold rounded-lg transition-all ${
+            activeTab === "agenda"
+              ? "bg-slate-900 text-white shadow-sm"
+              : "text-slate-500 hover:bg-slate-50"
+          }`}
         >
           <Calendar size={16} /> Event Agenda
         </button>
       </div>
 
       {/* FORM INTERFACES DESK */}
-      <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
+      <div className="bg-white p-4 sm:p-6 rounded-2xl border border-slate-200 shadow-sm">
         {/* TAB 1: ANNOUNCEMENTS COMPILER */}
         {activeTab === "announcement" && (
           <form
             onSubmit={(e) =>
               handleUpdateAction(e, "update-announcement", announcementForm)
             }
-            className="space-y-5"
+            className="space-y-4 sm:space-y-5"
           >
             <div className="flex items-center gap-2.5 pb-3 border-b border-slate-100">
               <FileText size={18} className="text-blue-600" />
@@ -259,7 +271,7 @@ const UpdatesView = () => {
                     })
                   }
                   placeholder="e.g., Reporting Timings Updated"
-                  className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none text-sm transition-all text-slate-800"
+                  className="w-full px-3 sm:px-4 py-2.5 sm:py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none text-sm transition-all text-slate-800"
                 />
               </div>
 
@@ -278,16 +290,16 @@ const UpdatesView = () => {
                     })
                   }
                   placeholder="Type the full message context here for the user feeds logs... (Timestamp will be handled automatically)"
-                  className="w-full p-4 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none text-sm transition-all resize-y min-h-[120px] text-slate-800"
+                  className="w-full p-3 sm:p-4 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none text-sm transition-all resize-y min-h-30 text-slate-800"
                 />
               </div>
             </div>
 
-            <div className="flex justify-end pt-2">
+            <div className="flex justify-end pt-2 sm:pt-4">
               <button
                 type="submit"
                 disabled={isLoading}
-                className="bg-blue-600 hover:bg-blue-700 text-white px-6 py-3 text-sm font-bold rounded-xl shadow-md flex items-center gap-2 transition-all disabled:opacity-50 active:scale-[0.99]"
+                className="w-full sm:w-auto justify-center bg-blue-600 hover:bg-blue-700 text-white px-6 py-3 text-sm font-bold rounded-xl shadow-md flex items-center gap-2 transition-all disabled:opacity-50 active:scale-[0.99]"
               >
                 <Save size={16} />{" "}
                 {isLoading ? "Publishing..." : "Publish Announcement"}
@@ -300,7 +312,7 @@ const UpdatesView = () => {
         {activeTab === "meet" && (
           <form
             onSubmit={(e) => handleUpdateAction(e, "update-meet", meetForm)}
-            className="space-y-5"
+            className="space-y-4 sm:space-y-5"
           >
             <div className="flex items-center gap-2.5 pb-3 border-b border-slate-100">
               <Video size={18} className="text-emerald-600" />
@@ -323,8 +335,8 @@ const UpdatesView = () => {
                       google_meet_link: e.target.value,
                     })
                   }
-                  placeholder="https://meet.google.com/xyz-abc-def (Leave blank to hide link button)"
-                  className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none text-sm transition-all font-mono text-slate-800"
+                  placeholder="https://meet.google.com/... (Leave blank to hide)"
+                  className="w-full px-3 sm:px-4 py-2.5 sm:py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none text-sm transition-all font-mono text-slate-800"
                 />
               </div>
 
@@ -339,11 +351,10 @@ const UpdatesView = () => {
                     onChange={(e) =>
                       setMeetForm({ ...meetForm, meet_date: e.target.value })
                     }
-                    className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none text-sm transition-all font-mono text-slate-800"
+                    className="w-full px-3 sm:px-4 py-2.5 sm:py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none text-sm transition-all font-mono text-slate-800"
                   />
                 </div>
 
-                {/* UPGRADED NATIVE TIME SELECTOR BLOCK */}
                 <div className="space-y-1.5">
                   <label className="text-sm font-bold text-slate-700 flex items-center gap-1.5">
                     <Clock size={14} /> Session Scheduled Time
@@ -355,18 +366,18 @@ const UpdatesView = () => {
                       onChange={(e) =>
                         setMeetForm({ ...meetForm, meet_time: e.target.value })
                       }
-                      className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none text-sm transition-all font-mono text-slate-800 cursor-pointer"
+                      className="w-full px-3 sm:px-4 py-2.5 sm:py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none text-sm transition-all font-mono text-slate-800 cursor-pointer"
                     />
                   </div>
                 </div>
               </div>
             </div>
 
-            <div className="flex justify-end pt-2">
+            <div className="flex justify-end pt-2 sm:pt-4">
               <button
                 type="submit"
                 disabled={isLoading}
-                className="bg-emerald-600 hover:bg-emerald-700 text-white px-6 py-3 text-sm font-bold rounded-xl shadow-md flex items-center gap-2 transition-all disabled:opacity-50 active:scale-[0.99]"
+                className="w-full sm:w-auto justify-center bg-emerald-600 hover:bg-emerald-700 text-white px-6 py-3 text-sm font-bold rounded-xl shadow-md flex items-center gap-2 transition-all disabled:opacity-50 active:scale-[0.99]"
               >
                 <Save size={16} />{" "}
                 {isLoading ? "Updating..." : "Update Meet Target"}
@@ -379,7 +390,7 @@ const UpdatesView = () => {
         {activeTab === "agenda" && (
           <form
             onSubmit={(e) => handleUpdateAction(e, "update-agenda", agendaForm)}
-            className="space-y-5"
+            className="space-y-4 sm:space-y-5"
           >
             <div className="flex items-center gap-2.5 pb-3 border-b border-slate-100">
               <Calendar size={18} className="text-amber-600" />
@@ -403,8 +414,8 @@ const UpdatesView = () => {
                       agenda_title: e.target.value,
                     })
                   }
-                  placeholder="e.g., Day 1: Registration and Inauguration Track"
-                  className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-amber-500 outline-none text-sm transition-all text-slate-800"
+                  placeholder="e.g., Day 1: Registration and Inauguration"
+                  className="w-full px-3 sm:px-4 py-2.5 sm:py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-amber-500 outline-none text-sm transition-all text-slate-800"
                 />
               </div>
 
@@ -422,17 +433,17 @@ const UpdatesView = () => {
                       agenda_content: e.target.value,
                     })
                   }
-                  placeholder="Clarify timing slots, room paths, or session details here... (Timestamp will be handled automatically)"
-                  className="w-full p-4 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-amber-500 outline-none text-sm transition-all resize-y min-h-[120px] text-slate-800"
+                  placeholder="Clarify timing slots, room paths, or session details here..."
+                  className="w-full p-3 sm:p-4 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-amber-500 outline-none text-sm transition-all resize-y min-h-30 text-slate-800"
                 />
               </div>
             </div>
 
-            <div className="flex justify-end pt-2">
+            <div className="flex justify-end pt-2 sm:pt-4">
               <button
                 type="submit"
                 disabled={isLoading}
-                className="bg-amber-600 hover:bg-amber-700 text-white px-6 py-3 text-sm font-bold rounded-xl shadow-md flex items-center gap-2 transition-all disabled:opacity-50 active:scale-[0.99]"
+                className="w-full sm:w-auto justify-center bg-amber-600 hover:bg-amber-700 text-white px-6 py-3 text-sm font-bold rounded-xl shadow-md flex items-center gap-2 transition-all disabled:opacity-50 active:scale-[0.99]"
               >
                 <Save size={16} />{" "}
                 {isLoading ? "Updating..." : "Update Workspace Agenda"}

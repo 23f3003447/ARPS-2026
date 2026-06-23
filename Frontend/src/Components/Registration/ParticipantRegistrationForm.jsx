@@ -25,7 +25,7 @@ const PRANTH_TO_COUNTRY_MAP = {
   Egypt: "Egypt",
   "KSA Poorvam": "Kingdom of Saudi Arabia (KSA)",
   "KSA Madhyam": "Kingdom of Saudi Arabia (KSA)",
-  "KSA Utharam": "Kingdom of Saudi Arabia (KSA)",
+  "KSA Paschim": "Kingdom of Saudi Arabia (KSA)",
   Kuwait: "Kuwait",
   Muscat: "Oman",
   Salalah: "Oman",

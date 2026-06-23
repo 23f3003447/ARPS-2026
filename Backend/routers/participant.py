@@ -2,6 +2,9 @@ import models
 import magic
 import random
 import re
+import os
+import shutil
+import uuid
 
 from fastapi import APIRouter, Form, UploadFile, HTTPException, File, Depends, BackgroundTasks
 from fastapi.responses import FileResponse
@@ -23,6 +26,8 @@ UPLOAD_DIR1 = Path("uploads/visas")
 ALLOWED_MIME_TYPES = ["image/jpeg", "image/png", "application/pdf"]
 MAX_FILE_SIZE = 2 * 1024 * 1024
 
+PROFILE_UPLOAD_DIR = "uploads/participant/photos"
+
 def is_same_identity(user, email_hash, mobile_hash, whatsapp_hash,
                      mobileCode, whatsappCode):
     return (
@@ -34,7 +39,7 @@ def is_same_identity(user, email_hash, mobile_hash, whatsapp_hash,
     )
 
 def calculate_profile_completion(user, participant):
-    total_fields = 17
+    total_fields = 11
     filled = 0
 
     # USER
@@ -668,6 +673,7 @@ async def update_profile(
     whatsappNumber: str = Form(...),
     currentResponsibility: str = Form(...),
     permanentAddress: str = Form(...),
+    profilePhoto: UploadFile | None = File(None),
 
     # emergencyContactName: str = Form(...),
     # emergencyRelation: str = Form(...),
@@ -718,7 +724,7 @@ async def update_profile(
         if not re.match(r"^[A-Za-z\s]+$", currentResponsibility):
             raise HTTPException(status_code=400, detail="Invalid responsibility")
         
-        if not re.match(r"^[A-Za-z0-9\s,./#-]+$", permanentAddress):
+        if not re.match(r"^[A-Za-z0-9\s,./#()\-]+$", permanentAddress):
             raise HTTPException(status_code=400, detail="Invalid permanent address")
               
 
@@ -760,6 +766,51 @@ async def update_profile(
         # =========================
         participant.current_responsibility = currentResponsibility
         participant.permanent_address = permanentAddress
+        # =========================
+        # 📸 UPDATE PROFILE PHOTO
+        # =========================
+
+        if profilePhoto:
+
+            allowed_types = [
+                "image/jpeg",
+                "image/png",
+                "image/jpg"
+            ]
+
+            if profilePhoto.content_type not in allowed_types:
+                raise HTTPException(
+                    status_code=400,
+                    detail="Only JPG and PNG images allowed"
+                )
+
+
+            # delete old photo
+            if participant.photo_path:
+                old_path = participant.photo_path
+
+                if os.path.exists(old_path):
+                    os.remove(old_path)
+
+
+            extension = profilePhoto.filename.split(".")[-1]
+
+            filename = f"{uuid.uuid4()}.{extension}"
+
+            file_path = os.path.join(
+                PROFILE_UPLOAD_DIR,
+                filename
+            )
+
+
+            with open(file_path, "wb") as buffer:
+                shutil.copyfileobj(
+                    profilePhoto.file,
+                    buffer
+                )
+
+
+            participant.photo_path = file_path        
 
         # participant.emergency_contact_name = emergencyContactName
         # participant.emergency_relation = emergencyRelation

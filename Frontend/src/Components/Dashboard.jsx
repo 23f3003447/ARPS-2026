@@ -10,7 +10,6 @@ import VisaTeamMemberDashboard from "./VisaTeamMember/VisaTeamMemberDashboard";
 
 const Dashboard = () => {
   const { user, setUser } = useAuth();
-  console.log(user);
 
   const [showModal, setShowModal] = useState(false);
 

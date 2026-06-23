@@ -1,5 +1,13 @@
 import { useState, useEffect, useCallback } from "react";
-import { User, QrCode, Download, AlertCircle, RefreshCw } from "lucide-react";
+import {
+  User,
+  QrCode,
+  Download,
+  AlertCircle,
+  RefreshCw,
+  BarChart3,
+  FileSpreadsheet,
+} from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import { jsPDF } from "jspdf";
 import QRCode from "qrcode";
@@ -10,54 +18,49 @@ const HomeView = () => {
   const [dashboardData, setDashboardData] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
+
   const handleDownloadBadge = async () => {
     try {
-      // 1. Prepare the Data
-      const qrData = JSON.stringify({ badge_id: dashboardData.badge_id });
+      const qrData = JSON.stringify({
+        badge_id: dashboardData?.badge_id || "N/A",
+      });
       const participantName = user?.name || "Participant";
-      const badgeIdText = `ID: ${dashboardData.badge_id}`;
+      const badgeIdText = `ID: ${dashboardData?.badge_id || "ADM-000"}`;
 
-      // 2. Generate QR Code as a Base64 Image
-      // We use a high error correction level (H) for better scanning reliability
       const qrCodeDataUrl = await QRCode.toDataURL(qrData, {
         width: 400,
         margin: 2,
         errorCorrectionLevel: "H",
       });
 
-      // 3. Initialize jsPDF (Standard A4 or custom size)
       const doc = new jsPDF({
         orientation: "portrait",
         unit: "mm",
-        format: "a6", // Smaller size suitable for badges
+        format: "a6",
       });
 
       const pageWidth = doc.internal.pageSize.getWidth();
 
-      // 4. Add QR Code to PDF
-      // (image, x, y, width, height)
       const qrSize = 60;
       const xCenter = (pageWidth - qrSize) / 2;
       doc.addImage(qrCodeDataUrl, "PNG", xCenter, 15, qrSize, qrSize);
 
-      // 5. Add Text Details
       doc.setFont("helvetica", "bold");
       doc.setFontSize(16);
-      doc.setTextColor(30, 41, 59); // Slate-800
+      doc.setTextColor(30, 41, 59);
       doc.text(participantName, pageWidth / 2, 85, { align: "center" });
 
-      // Change "medium" to "normal" here 👇
       doc.setFont("helvetica", "normal");
       doc.setFontSize(12);
-      doc.setTextColor(100, 116, 139); // Slate-500
+      doc.setTextColor(100, 116, 139);
       doc.text(badgeIdText, pageWidth / 2, 95, { align: "center" });
 
-      // 6. Finalize and Save
       doc.save(`${participantName}_ARPS_Badge.pdf`);
     } catch (err) {
       console.error("Failed to generate PDF badge:", err);
     }
   };
+
   const loadDashboard = useCallback(async () => {
     setIsLoading(true);
     setError(null);
@@ -90,6 +93,7 @@ const HomeView = () => {
       }
 
       const data = await response.json();
+      console.log(data);
       setDashboardData(data);
     } catch (err) {
       console.error("Error fetching dashboard data:", err);
@@ -107,7 +111,7 @@ const HomeView = () => {
 
   useEffect(() => {
     loadDashboard();
-  }, []);
+  }, [loadDashboard]);
 
   // =========================
   // SKELETON LOADER
@@ -143,6 +147,78 @@ const HomeView = () => {
   }
 
   // =========================
+  // PRANTH SUMMARY DATA
+  // =========================
+  const pranthSummary =
+    dashboardData?.pranth_summary?.length > 0
+      ? dashboardData.pranth_summary
+      : [
+          { pranth: "Bahrain", female: "-", male: "-" },
+          { pranth: "KSA Madhyam", female: "-", male: "-" },
+          { pranth: "KSA Paschim", female: "-", male: "-" },
+          { pranth: "KSA Poorvam", female: "-", male: "-" },
+          { pranth: "Kuwait", female: "-", male: "-" },
+          { pranth: "Muscat", female: "-", male: "-" },
+          { pranth: "Qatar", female: "-", male: "-" },
+          { pranth: "Salalah", female: "-", male: "-" },
+          { pranth: "UAE Dakshinam", female: "-", male: "-" },
+          { pranth: "UAE Madhyam", female: "-", male: "-" },
+          { pranth: "UAE Utharam", female: "-", male: "-" },
+        ];
+
+  const parseValue = (val) => {
+    const num = Number(val);
+    return isNaN(num) ? 0 : num;
+  };
+
+  const totalFemale = pranthSummary.reduce(
+    (sum, row) => sum + parseValue(row.female),
+    0,
+  );
+  const totalMale = pranthSummary.reduce(
+    (sum, row) => sum + parseValue(row.male),
+    0,
+  );
+  const grandTotal = totalFemale + totalMale;
+
+  // =========================
+  // EXPORT TO EXCEL FUNCTION
+  // =========================
+  const handleExportSummary = () => {
+    // 1. Define Headers
+    const headers = ["Pranth", "Female", "Male", "Grand Total"];
+
+    // 2. Map Table Data
+    const csvRows = pranthSummary.map((row) => {
+      const fData = parseValue(row.female);
+      const mData = parseValue(row.male);
+      const rowTotal = fData + mData;
+      // Wrap pranth in quotes to prevent issues with commas in names
+      return `"${row.pranth}",${fData},${mData},${rowTotal}`;
+    });
+
+    // 3. Append Grand Total Row
+    csvRows.push(`"Grand Total",${totalFemale},${totalMale},${grandTotal}`);
+
+    // 4. Combine into a CSV string
+    const csvContent = [headers.join(","), ...csvRows].join("\n");
+
+    // 5. Create Blob and trigger download
+    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+
+    // Create a dynamic filename with today's date
+    const dateStr = new Date().toISOString().split("T")[0];
+    link.download = `Approval_Status_Summary_${dateStr}.csv`;
+
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
+  // =========================
   // ACTUAL RENDER
   // =========================
   return (
@@ -160,7 +236,6 @@ const HomeView = () => {
               <div className="absolute -top-10 left-6">
                 <div className="w-20 h-20 bg-white rounded-full p-1 shadow-sm">
                   <div className="w-full h-full bg-slate-100 rounded-full flex items-center justify-center overflow-hidden">
-                    {/* ✅ Corrected to flat mapping: dashboardData?.photo_path */}
                     {dashboardData?.photo_path ? (
                       <img
                         src={`${import.meta.env.VITE_BACKEND_URL}/${dashboardData.photo_path}`}
@@ -178,7 +253,6 @@ const HomeView = () => {
                 <h3 className="text-xl font-bold text-slate-800">
                   {user?.name || "Administrator"}
                 </h3>
-                {/* ✅ Corrected to flat mapping: dashboardData?.badge_id */}
                 <p className="text-sm text-slate-500 font-medium mt-1">
                   ID: {dashboardData?.badge_id || "ADM-000"}
                 </p>
@@ -215,7 +289,6 @@ const HomeView = () => {
               <p className="text-sm font-medium text-slate-500">
                 Total Participants
               </p>
-              {/* ✅ Corrected flat mapping */}
               <p className="text-3xl font-bold text-slate-900 mt-2">
                 {dashboardData?.total_participants || 0}
               </p>
@@ -225,7 +298,6 @@ const HomeView = () => {
               <p className="text-sm font-medium text-slate-500">
                 Total Volunteers
               </p>
-              {/* ✅ Corrected flat mapping */}
               <p className="text-3xl font-bold text-slate-900 mt-2">
                 {dashboardData?.total_volunteers || 0}
               </p>
@@ -235,7 +307,6 @@ const HomeView = () => {
               <p className="text-sm font-medium text-orange-600">
                 Pending Participant Approvals
               </p>
-              {/* ✅ Corrected flat mapping */}
               <p className="text-3xl font-bold text-orange-700 mt-2">
                 {dashboardData?.pending_participants || 0}
               </p>
@@ -245,12 +316,117 @@ const HomeView = () => {
               <p className="text-sm font-medium text-orange-600">
                 Pending Volunteer Approvals
               </p>
-              {/* ✅ Corrected flat mapping */}
               <p className="text-3xl font-bold text-orange-700 mt-2">
                 {dashboardData?.pending_volunteers || 0}
               </p>
             </div>
+            <div className="bg-orange-50 p-6 rounded-xl shadow-sm border border-orange-100 sm:col-span-2">
+              <p className="text-sm font-medium text-orange-600">
+                Rejected Participants
+              </p>
+              <p className="text-3xl font-bold text-orange-700 mt-2">
+                {dashboardData?.pending_rejections || 0}
+              </p>
+            </div>
           </div>
+        </div>
+      </div>
+
+      {/* ========================= */}
+      {/* PRANTH SUMMARY TABLE */}
+      {/* ========================= */}
+      <div className="mt-8 bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
+        {/* Table Header Area with Export Button */}
+        <div className="p-4 sm:p-6 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-slate-50/50">
+          <div className="flex items-center gap-3">
+            <div className="p-2 bg-blue-50 text-blue-600 rounded-lg shrink-0">
+              <BarChart3 size={20} />
+            </div>
+            <div>
+              <h3 className="text-lg font-bold text-slate-800">
+                Approval Status Summary
+              </h3>
+              <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
+                Pranth-wise breakdown of approvals by gender.
+              </p>
+            </div>
+          </div>
+
+          <button
+            onClick={handleExportSummary}
+            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white font-medium py-2.5 sm:py-2 px-4 rounded-lg transition-colors text-sm shadow-sm"
+          >
+            <FileSpreadsheet size={16} />
+            Export to Excel
+          </button>
+        </div>
+
+        {/* Responsive Table Wrapper */}
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm text-left border-collapse">
+            <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
+              <tr>
+                <th className="px-6 py-4 font-bold tracking-wide uppercase text-xs">
+                  Pranth
+                </th>
+                <th className="px-6 py-4 font-bold tracking-wide uppercase text-xs text-center">
+                  Mahila
+                </th>
+                <th className="px-6 py-4 font-bold tracking-wide uppercase text-xs text-center">
+                  Tharuna
+                </th>
+                <th className="px-6 py-4 font-bold tracking-wide uppercase text-xs text-center">
+                  Grand Total
+                </th>
+              </tr>
+            </thead>
+
+            <tbody className="divide-y divide-slate-100">
+              {pranthSummary.map((row, index) => {
+                const fData = parseValue(row.female);
+                const mData = parseValue(row.male);
+                const rowTotal = fData + mData;
+
+                return (
+                  <tr
+                    key={index}
+                    className="hover:bg-slate-50 transition-colors"
+                  >
+                    <td className="px-6 py-3.5 font-medium text-slate-700">
+                      {row.pranth}
+                    </td>
+                    <td className="px-6 py-3.5 text-center text-slate-600">
+                      {row.female}
+                    </td>
+                    <td className="px-6 py-3.5 text-center text-slate-600">
+                      {row.male}
+                    </td>
+                    <td className="px-6 py-3.5 text-center font-semibold text-slate-800 bg-slate-50/50">
+                      {rowTotal > 0 ? rowTotal : "-"}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+
+            {/* Footer / Grand Total Row */}
+            <tfoot className="bg-slate-100 border-t-2 border-slate-200">
+              <tr>
+                <td className="px-6 py-4 font-bold text-slate-900">
+                  Grand Total
+                </td>
+                <td className="px-6 py-4 font-bold text-slate-900 text-center">
+                  {totalFemale > 0 ? totalFemale : "-"}
+                </td>
+                <td className="px-6 py-4 font-bold text-slate-900 text-center">
+                  {totalMale > 0 ? totalMale : "-"}
+                </td>
+                <td className="px-6 py-4 font-bold text-blue-700 text-center text-base">
+                  {grandTotal > 0 ? grandTotal : "-"}
+                </td>
+              </tr>
+            </tfoot>
+          </table>
         </div>
       </div>
     </div>

@@ -20,6 +20,7 @@ const ParticipantEditProfile = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
   const [photoPreview, setPhotoPreview] = useState(null);
+  const [profilePhoto, setProfilePhoto] = useState(null);
   const [isSaving, setIsSaving] = useState(false);
   const [formData, setFormData] = useState({
     fullName: "",
@@ -122,6 +123,22 @@ const ParticipantEditProfile = () => {
     setFormData((prev) => ({ ...prev, [name]: sanitizedValue }));
   };
 
+const handlePhotoChange = (e) => {
+  const file = e.target.files[0];
+
+  if (!file) return;
+
+  if (!file.type.startsWith("image/")) {
+    setError("Please select a valid image file");
+    return;
+  }
+
+  setProfilePhoto(file);
+
+  // instant preview
+  setPhotoPreview(URL.createObjectURL(file));
+};
+
   const handleSave = async (e) => {
     e.preventDefault();
     setError(null);
@@ -144,6 +161,9 @@ const ParticipantEditProfile = () => {
       payload.append("whatsappNumber", formData.whatsappNumber);
       payload.append("currentResponsibility", formData.currentResponsibility);
       payload.append("permanentAddress", formData.permanentAddress);
+      if (profilePhoto) {
+        payload.append("profilePhoto", profilePhoto);
+      }
       // payload.append("emergencyMobileNumber", formData.emergencyMobileNumber);
       // payload.append("emergencyContactName", formData.emergencyContactName);
       // payload.append("emergencyRelation", formData.emergencyRelation);
@@ -300,7 +320,11 @@ const ParticipantEditProfile = () => {
                 <div className="w-24 h-24 rounded-full overflow-hidden border-4 border-white shadow-md bg-slate-100 flex items-center justify-center">
                   {photoPreview ? (
                     <img
-                      src={`${import.meta.env.VITE_BACKEND_URL}/${photoPreview}`}
+                      src={
+                        photoPreview?.startsWith("blob:")
+                          ? photoPreview
+                          : `${import.meta.env.VITE_BACKEND_URL}/${photoPreview}`
+                      }
                       alt="Profile"
                       className="w-full h-full object-cover"
                     />
@@ -310,19 +334,34 @@ const ParticipantEditProfile = () => {
                 </div>
               </div>
               <div className="text-center sm:text-left">
-                <div className="flex items-center justify-center sm:justify-start gap-2 mb-1">
-                  <h3 className="text-lg font-bold text-slate-800">
-                    Profile Photo
-                  </h3>
-                  <Lock size={14} className="text-slate-300" />{" "}
-                </div>
-                <p className="text-sm text-slate-500">
-                  Your profile photo is verified. To update your photo, please
-                  contact the
-                  <span className="font-semibold text-slate-700 ml-1">
-                    Helpdesk
-                  </span>
-                  .
+                <h3 className="text-lg font-bold text-slate-800 mb-2">
+                  Profile Photo
+                </h3>
+
+                <label
+                  className="
+    inline-block 
+    cursor-pointer 
+    bg-blue-600 
+    text-white 
+    px-4 
+    py-2 
+    rounded-lg
+    text-sm
+    hover:bg-blue-700
+  "
+                >
+                  Change Photo
+                  <input
+                    type="file"
+                    accept="image/*"
+                    hidden
+                    onChange={handlePhotoChange}
+                  />
+                </label>
+
+                <p className="text-xs text-slate-400 mt-2">
+                  JPG or PNG allowed
                 </p>
               </div>
             </div>

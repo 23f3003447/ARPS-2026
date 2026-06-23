@@ -274,6 +274,9 @@ async def send_bulk_email(
 ):
     try:
 
+        # Convert textarea new lines to HTML line breaks
+        formatted_message = message.replace("\n", "<br>")
+
         html_content = f"""
         <html>
         <body style="margin:0;padding:0;background:#f8fafc;font-family:Arial,sans-serif;">
@@ -303,22 +306,19 @@ async def send_bulk_email(
 
         <p style="
         font-size:15px;
-        line-height:1.7;
         color:#334155;
-        margin-bottom:20px;
         ">
         Dear {recipient_name},
         </p>
 
-        <p style="
+        <div style="
         font-size:15px;
         line-height:1.8;
         color:#475569;
         margin-bottom:30px;
-        white-space:pre-line;
         ">
-        {message}
-        </p>
+        {formatted_message}
+        </div>
 
         <hr style="
         border:none;
@@ -329,7 +329,6 @@ async def send_bulk_email(
         <p style="
         font-size:13px;
         color:#94a3b8;
-        line-height:1.6;
         ">
         ARPS 2026 Coordination Team
         </p>
@@ -349,14 +348,14 @@ async def send_bulk_email(
 
         fm = FastMail(conf)
 
-        message = MessageSchema(
+        email_message = MessageSchema(
             subject=subject,
             recipients=[recipient_email],
             body=html_content,
             subtype="html"
         )
 
-        await fm.send_message(message)
+        await fm.send_message(email_message)
 
         print(f"MAIL SENT TO: {recipient_email}")
 

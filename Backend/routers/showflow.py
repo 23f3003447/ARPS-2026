@@ -100,8 +100,8 @@ async def create_showflow_row(
             db=db,
             admin_user_id=current_user.id,
             action_type="CREATE",
-            module="SHOWFLOW",
-            description=f"Created new {day} showflow row"
+            module="Samayasarini",
+            description=f"Created new {day} Samayasarini row"
         )
 
         await db.commit()
@@ -153,8 +153,8 @@ async def update_showflow_row(
             db=db,
             admin_user_id=current_user.id,
             action_type="UPDATE",
-            module="SHOWFLOW",
-            description=f"Updated showflow row ID {row.id}"
+            module="Samayasarini",
+            description=f"Updated Samayasarini row ID {row.id}"
         )
 
         await db.commit()
@@ -202,8 +202,8 @@ async def delete_showflow_row(
             db=db,
             admin_user_id=current_user.id,
             action_type="DELETE",
-            module="SHOWFLOW",
-            description=f"Deleted showflow row ID {row.id}"
+            module="Samayasarini",
+            description=f"Deleted Samayasarini row ID {row.id}"
         )
 
         await db.commit()

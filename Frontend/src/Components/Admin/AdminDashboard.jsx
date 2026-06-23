@@ -9,6 +9,7 @@ import UpdatesView from "./UpdatesView";
 import ShowFlow from "./ShowFlow";
 import BulkMailView from "./BulkMailView";
 import AdminAuditLogs from "./AdminAuditLogs";
+import RejectionsView from "./RejectionsView";
 
 export default function AdminDashboard() {
   const [activeView, setActiveView] = useState("home");
@@ -28,6 +29,9 @@ export default function AdminDashboard() {
         break;
       case "approvals":
         return <ApprovalsView />;
+        break;
+      case "Rejections":
+        return <RejectionsView />;
         break;
       case "downloads":
         return <DownloadsView />;
@@ -90,6 +94,7 @@ function Sidebar({ activeView, setActiveView, isOpen, setIsOpen }) {
     { id: "users", label: "Participant Management" },
     { id: "volunteers", label: "Volunteer Management" },
     { id: "approvals", label: "Pending Approvals" },
+    { id: "Rejections", label: "Rejected Requests" },
     { id: "viewer-access", label: "Viewer Access" },
     { id: "Samayasarini", label: " Samayasarini" },
     { id: "updates", label: "Updates" },

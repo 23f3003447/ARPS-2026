@@ -4,10 +4,10 @@ import pandas as pd
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 from sqlalchemy.orm import selectinload,joinedload
-from sqlalchemy import desc, select, func
+from sqlalchemy import desc, select, func,  delete, case
 from utils.security import decrypt_data 
 from utils.dependencies import get_current_user
-from models import User, Participant, Volunteer
+from models import User, Participant, Volunteer, Pranth
 from schemas import VolunteerApproveRequest, BulkParticipantAccessUpdate, BulkMailSchema
 from database import get_db
 from email_utils import send_approval_email, send_rejection_email, send_bulk_email
@@ -80,62 +80,151 @@ async def get_admin_dashboard(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
+
     # =========================
     # 🔒 ADMIN CHECK
     # =========================
     if not is_admin(current_user):
-        raise HTTPException(status_code=403, detail="Admin access required")
+        raise HTTPException(
+            status_code=403,
+            detail="Admin access required"
+        )
 
     volunteer = current_user.volunteer
 
+
     # =========================
-    # 📊 TOTAL APPROVED PARTICIPANTS
+    # 📊 APPROVED PARTICIPANTS
     # =========================
     total_participants = await db.scalar(
         select(func.count(Participant.id))
-        .where(Participant.approval_status == "Approved")
+        .where(
+            Participant.approval_status == "Approved"
+        )
     )
 
+
     # =========================
-    # 📊 TOTAL APPROVED VOLUNTEERS
+    # 📊 APPROVED VOLUNTEERS
     # =========================
     total_volunteers = await db.scalar(
         select(func.count(Volunteer.id))
-        .where(Volunteer.approval_status == "Approved")
+        .where(
+            Volunteer.approval_status == "Approved"
+        )
     )
 
+
     # =========================
-    # ⏳ PENDING PARTICIPANTS (UNCHANGED)
+    # ⏳ PENDING PARTICIPANTS
     # =========================
     pending_participants = await db.scalar(
         select(func.count(Participant.id))
-        .where(Participant.approval_status == "Pending")
+        .where(
+            Participant.approval_status == "Pending"
+        )
     )
 
+
     # =========================
-    # ⏳ PENDING VOLUNTEERS (UNCHANGED)
+    # ⏳ PENDING VOLUNTEERS
     # =========================
     pending_volunteers = await db.scalar(
         select(func.count(Volunteer.id))
-        .where(Volunteer.approval_status == "Pending")
+        .where(
+            Volunteer.approval_status == "Pending"
+        )
     )
+
+
+    # =========================
+    # ❌ REJECTED COUNT
+    # =========================
+    pending_rejections = await db.scalar(
+        select(func.count(Participant.id))
+        .where(
+            Participant.approval_status == "Rejected"
+        )
+    )
+
+
+    # =========================
+    # 📊 PRANTH GENDER SUMMARY
+    # =========================
+
+    result = await db.execute(
+        select(
+            Pranth.name.label("pranth"),
+
+            func.sum(
+                case(
+                    (
+                        Participant.gender == "Female",
+                        1
+                    ),
+                    else_=0
+                )
+            ).label("female"),
+
+            func.sum(
+                case(
+                    (
+                        Participant.gender == "Male",
+                        1
+                    ),
+                    else_=0
+                )
+            ).label("male")
+
+        )
+        .join(
+            Participant,
+            Participant.pranth_id == Pranth.id
+        )
+        .where(
+            Participant.approval_status == "Approved"
+        )
+        .group_by(
+            Pranth.name
+        )
+        .order_by(
+            Pranth.name
+        )
+    )
+
+
+    pranth_summary = []
+
+    for row in result:
+        pranth_summary.append({
+            "pranth": row.pranth,
+            "female": row.female,
+            "male": row.male
+        })
+
 
     # =========================
     # 🪪 ADMIN INFO
     # =========================
-    badge_id = current_user.badge_id
-    photo_path = volunteer.photo_path
 
-    # =========================
-    # ✅ RESPONSE
-    # =========================
     return {
-        "badge_id": badge_id,
-        "photo_path": photo_path,
-        "total_participants": total_participants,   # now APPROVED only
-        "total_volunteers": total_volunteers,       # now APPROVED only
+        "badge_id": current_user.badge_id,
+
+        "photo_path": (
+            volunteer.photo_path 
+            if volunteer 
+            else None
+        ),
+
+        "total_participants": total_participants,
+        "total_volunteers": total_volunteers,
+
         "pending_participants": pending_participants,
         "pending_volunteers": pending_volunteers,
+
+        "pending_rejections": pending_rejections,
+
+        "pranth_summary": pranth_summary
     }
 
 @router.get("/pending-approvals")
@@ -161,6 +250,7 @@ async def get_pending_approvals(db: AsyncSession = Depends(get_db)):
             "name": p.user.full_name,
             "email": decrypt_data(p.user.email) if p.user.email else None,  # ✅ FIX
             "photo_path": p.photo_path,
+            "current_responsibility": p.current_responsibility,
             "pranth": p.pranth.name if p.pranth else None,
         }
         for p in participants
@@ -449,13 +539,13 @@ async def get_participants(db: AsyncSession = Depends(get_db)):
         user = p.user
 
         data.append({
+            "user_id": p.user_id,  # ✅ Added
             "name": user.full_name if user else None,
-            "badge_id": user.badge_id if user else None,  # ✅ FIXED
+            "badge_id": user.badge_id if user else None,
             "profile_photo": p.photo_path,
             "pranth": p.pranth.name if p.pranth else None,
-            # "passport_expiry": (p.passport.date_of_expiry.strftime("%Y-%m-%d") if p.passport and p.passport.date_of_expiry else None),
-            # "visa_status": visa_map.get(p.id),
             "permanent_address": p.permanent_address,
+            "current_responsibility": p.current_responsibility,
             "created_at": p.created_at.date() if p.created_at else None
         })
 
@@ -1129,6 +1219,7 @@ async def get_participant_access(
             "badge_id": u.badge_id if u else None,
             "photo": p.photo_path,
             "pranth": p.pranth.name if p.pranth else None,
+            "current_responsibility": p.current_responsibility,
             "pranth_viewer": p.pranth_viewer,
             "arab_viewer": p.arab_viewer
         })
@@ -1381,3 +1472,446 @@ async def get_audit_logs(
             detail=str(e)
         )
     
+@router.delete("/{user_id}")
+async def delete_user(
+    user_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: models.User = Depends(get_current_user)
+):
+    try:
+        # =========================
+        # 🔒 ADMIN CHECK
+        # =========================
+        if not is_admin(current_user):
+            raise HTTPException(
+                status_code=403,
+                detail="Admin access required"
+            )
+
+
+        # prevent admin deleting himself
+        if current_user.id == user_id:
+            raise HTTPException(
+                status_code=400,
+                detail="You cannot delete yourself"
+            )
+
+
+        # =========================
+        # FETCH USER
+        # =========================
+        result = await db.execute(
+            select(models.User)
+            .options(
+                selectinload(models.User.participant),
+                selectinload(models.User.volunteer)
+            )
+            .where(models.User.id == user_id)
+        )
+
+        user = result.scalars().first()
+
+
+        if not user:
+            raise HTTPException(
+                status_code=404,
+                detail="User not found"
+            )
+
+
+        # =========================
+        # DELETE PARTICIPANT DATA
+        # =========================
+        if user.participant:
+
+            participant_id = user.participant.id
+
+
+            # visa assignments
+            await db.execute(
+                delete(models.VisaParticipantAssignment)
+                .where(
+                    models.VisaParticipantAssignment.participant_id
+                    ==
+                    participant_id
+                )
+            )
+
+
+            # passport
+            await db.execute(
+                delete(models.PassportDetails)
+                .where(
+                    models.PassportDetails.participant_id
+                    ==
+                    participant_id
+                )
+            )
+
+
+            # visa details
+            await db.execute(
+                delete(models.VisaDetails)
+                .where(
+                    models.VisaDetails.participant_id
+                    ==
+                    participant_id
+                )
+            )
+
+
+            # accompanying
+            accompanyings = await db.execute(
+                select(models.Accompanying)
+                .where(
+                    models.Accompanying.participant_id
+                    ==
+                    participant_id
+                )
+            )
+
+            for acc in accompanyings.scalars().all():
+
+                await db.execute(
+                    delete(models.AccompanyingPassportDetails)
+                    .where(
+                        models.AccompanyingPassportDetails.accompanying_id
+                        ==
+                        acc.id
+                    )
+                )
+
+
+                await db.execute(
+                    delete(models.AccompanyingVisaDetails)
+                    .where(
+                        models.AccompanyingVisaDetails.accompanying_id
+                        ==
+                        acc.id
+                    )
+                )
+
+
+                await db.delete(acc)
+
+
+            await db.delete(user.participant)
+
+
+
+        # =========================
+        # DELETE VOLUNTEER DATA
+        # =========================
+        if user.volunteer:
+
+            volunteer_id = user.volunteer.id
+
+
+            await db.execute(
+                delete(models.VisaParticipantAssignment)
+                .where(
+                    models.VisaParticipantAssignment.volunteer_id
+                    ==
+                    volunteer_id
+                )
+            )
+
+
+            await db.execute(
+                delete(models.VisaAccompanyingAssignment)
+                .where(
+                    models.VisaAccompanyingAssignment.volunteer_id
+                    ==
+                    volunteer_id
+                )
+            )
+
+
+            await db.delete(user.volunteer)
+
+
+
+        # =========================
+        # DELETE USER
+        # =========================
+        await db.delete(user)
+
+
+        await create_audit_log(
+            db=db,
+            admin_user_id=current_user.id,
+            action_type="DELETE",
+            module="USER",
+            description=f"Deleted user {user.full_name}"
+        )
+
+
+        await db.commit()
+
+
+        return {
+            "message": "User deleted successfully"
+        }
+
+
+    except HTTPException:
+        await db.rollback()
+        raise
+
+
+    except Exception as e:
+        await db.rollback()
+
+        raise HTTPException(
+            status_code=500,
+            detail=str(e)
+        )
+    
+@router.get("/rejected-users")
+async def get_rejected_users(
+    db: AsyncSession = Depends(get_db),
+    current_user: models.User = Depends(get_current_user)
+):
+
+    # =========================
+    # ADMIN CHECK
+    # =========================
+
+    if not is_admin(current_user):
+        raise HTTPException(
+            status_code=403,
+            detail="Admin access required"
+        )
+
+
+    # =========================
+    # REJECTED PARTICIPANTS
+    # =========================
+
+    participant_result = await db.execute(
+        select(models.Participant)
+        .options(
+            selectinload(models.Participant.user),
+            selectinload(models.Participant.pranth)
+        )
+        .where(
+            models.Participant.approval_status == "Rejected"
+        )
+    )
+
+
+    participants = []
+
+    for p in participant_result.scalars().all():
+        participants.append({
+
+            "user_id": p.user.id,
+
+            "name": p.user.full_name,
+
+            "email": (
+                decrypt_data(p.user.email)
+                if p.user.email
+                else None
+            ),
+
+            "photo_path": p.photo_path,
+
+            "pranth": (
+                p.pranth.name
+                if p.pranth
+                else None
+            )
+        })
+
+
+
+    # =========================
+    # REJECTED VOLUNTEERS
+    # =========================
+
+    volunteer_result = await db.execute(
+        select(models.Volunteer)
+        .options(
+            selectinload(models.Volunteer.user),
+            selectinload(models.Volunteer.vibhag),
+            selectinload(models.Volunteer.bhag)
+        )
+        .where(
+            models.Volunteer.approval_status == "Rejected"
+        )
+    )
+
+
+    volunteers = []
+
+
+    for v in volunteer_result.scalars().all():
+
+        volunteers.append({
+
+            "user_id": v.user.id,
+
+            "name": v.user.full_name,
+
+            "email": v.user.email,
+
+            "photo_path": v.photo_path,
+
+            "vibhag": (
+                v.vibhag.name
+                if v.vibhag
+                else None
+            ),
+
+            "bhag": (
+                v.bhag.name
+                if v.bhag
+                else None
+            )
+        })
+
+
+    return {
+        "participants": participants,
+        "volunteers": volunteers
+    }
+
+@router.delete("/delete/participant/{user_id}")
+async def delete_rejected_participant(
+    user_id:int,
+    db:AsyncSession = Depends(get_db),
+    current_user:models.User = Depends(get_current_user)
+):
+
+    if not is_admin(current_user):
+        raise HTTPException(
+            status_code=403,
+            detail="Admin access required"
+        )
+
+
+    result = await db.execute(
+        select(models.User)
+        .options(
+            selectinload(models.User.participant)
+        )
+        .where(
+            models.User.id == user_id
+        )
+    )
+
+
+    user = result.scalars().first()
+
+
+    if not user:
+        raise HTTPException(
+            status_code=404,
+            detail="User not found"
+        )
+
+
+    if not user.participant:
+        raise HTTPException(
+            status_code=404,
+            detail="Participant not found"
+        )
+
+
+
+    participant_id = user.participant.id
+
+
+    # delete assignments
+    await db.execute(
+        delete(models.VisaParticipantAssignment)
+        .where(
+            models.VisaParticipantAssignment.participant_id
+            ==
+            participant_id
+        )
+    )
+
+
+    # delete passport
+    await db.execute(
+        delete(models.PassportDetails)
+        .where(
+            models.PassportDetails.participant_id
+            ==
+            participant_id
+        )
+    )
+
+
+    # delete visa
+    await db.execute(
+        delete(models.VisaDetails)
+        .where(
+            models.VisaDetails.participant_id
+            ==
+            participant_id
+        )
+    )
+
+
+    # accompanying people
+    acc_result = await db.execute(
+        select(models.Accompanying)
+        .where(
+            models.Accompanying.participant_id
+            ==
+            participant_id
+        )
+    )
+
+
+    for acc in acc_result.scalars().all():
+
+
+        await db.execute(
+            delete(models.AccompanyingPassportDetails)
+            .where(
+                models.AccompanyingPassportDetails.accompanying_id
+                ==
+                acc.id
+            )
+        )
+
+
+        await db.execute(
+            delete(models.AccompanyingVisaDetails)
+            .where(
+                models.AccompanyingVisaDetails.accompanying_id
+                ==
+                acc.id
+            )
+        )
+
+
+        await db.delete(acc)
+
+
+
+    await db.delete(user.participant)
+
+    await db.delete(user)
+
+
+    await create_audit_log(
+        db,
+        current_user.id,
+        "DELETE",
+        "PARTICIPANT",
+        f"Deleted rejected participant {user.full_name}"
+    )
+
+
+    await db.commit()
+
+
+    return {
+        "message":
+        "Participant deleted successfully"
+    }

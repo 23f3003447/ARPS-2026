@@ -7,6 +7,7 @@ import {
   AlertCircle,
   Loader2,
   MessageSquare,
+  Search,
 } from "lucide-react";
 import ApprovalSkeleton from "./ApprovalSkeleton";
 
@@ -16,7 +17,6 @@ const TEAMS = [
   { id: "Accommodation", name: "Accommodation" },
 ];
 
-// Helper to safely extract backend errors or fallback to HTTP status messages
 const extractErrorMessage = async (response, defaultMessage) => {
   try {
     const errorData = await response.json();
@@ -37,12 +37,14 @@ const ApprovalView = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
 
+  // New Search State
+  const [searchTerm, setSearchTerm] = useState("");
+
   const [processingState, setProcessingState] = useState({
     id: null,
     action: null,
   });
 
-  // Rejection Modal State
   const [rejectModal, setRejectModal] = useState({
     isOpen: false,
     userId: null,
@@ -150,7 +152,6 @@ const ApprovalView = () => {
         return newState;
       });
     } catch (err) {
-      console.log(err);
       alert(
         err.message === "Failed to fetch"
           ? "Network error: Check your connection."
@@ -161,7 +162,6 @@ const ApprovalView = () => {
     }
   };
 
-  // Opens the Rejection Modal
   const handleRejectClick = (userId, type) => {
     setRejectModal({
       isOpen: true,
@@ -171,12 +171,10 @@ const ApprovalView = () => {
     });
   };
 
-  // Closes the Rejection Modal
   const closeRejectModal = () => {
     setRejectModal({ isOpen: false, userId: null, type: null, reason: "" });
   };
 
-  // Submits the Rejection API Call
   const submitReject = async () => {
     const { userId, type, reason } = rejectModal;
 
@@ -184,7 +182,6 @@ const ApprovalView = () => {
 
     setProcessingState({ id: userId, action: "reject" });
     try {
-      // Append the reason as a URL parameter
       const encodedReason = encodeURIComponent(reason.trim());
       const endpoint =
         type === "participant"
@@ -223,6 +220,30 @@ const ApprovalView = () => {
     }
   };
 
+  // -------------------------
+  // Search Filtering Logic
+  // -------------------------
+  const searchLower = searchTerm.toLowerCase();
+
+  const filteredParticipants = participants.filter((p) => {
+    return (
+      (p.name && p.name.toLowerCase().includes(searchLower)) ||
+      (p.email && p.email.toLowerCase().includes(searchLower)) ||
+      (p.pranth && p.pranth.toLowerCase().includes(searchLower)) ||
+      (p.current_responsibility &&
+        p.current_responsibility.toLowerCase().includes(searchLower))
+    );
+  });
+
+  const filteredVolunteers = volunteers.filter((v) => {
+    return (
+      (v.name && v.name.toLowerCase().includes(searchLower)) ||
+      (v.email && v.email.toLowerCase().includes(searchLower)) ||
+      (v.vibhag && v.vibhag.toLowerCase().includes(searchLower)) ||
+      (v.bhag && v.bhag.toLowerCase().includes(searchLower))
+    );
+  });
+
   if (isLoading) return <ApprovalSkeleton />;
 
   if (error) {
@@ -236,11 +257,31 @@ const ApprovalView = () => {
 
   return (
     <div className="animate-fadeIn pb-10 font-sans relative">
-      <div className="mb-8">
-        <h2 className="text-2xl font-bold text-slate-900">Pending Approvals</h2>
-        <p className="text-slate-500 mt-1">
-          Review and assign roles to pending applications.
-        </p>
+      {/* Header and Search Container */}
+      <div className="mb-6 flex flex-col md:flex-row md:items-end justify-between gap-4">
+        <div>
+          <h2 className="text-2xl font-bold text-slate-900">
+            Pending Approvals
+          </h2>
+          <p className="text-slate-500 mt-1">
+            Review and assign roles to pending applications.
+          </p>
+        </div>
+
+        {/* Search Bar */}
+        <div className="relative w-full md:w-80">
+          <Search
+            className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+            size={18}
+          />
+          <input
+            type="text"
+            placeholder="Search name, email, region..."
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            className="w-full pl-10 pr-4 py-2 bg-white border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-colors shadow-sm"
+          />
+        </div>
       </div>
 
       <div className="flex gap-4 border-b border-slate-200 mb-6">
@@ -255,7 +296,7 @@ const ApprovalView = () => {
           <User size={16} />
           Participants
           <span className="bg-slate-100 text-slate-600 py-0.5 px-2 rounded-full text-xs ml-1">
-            {participants.length}
+            {filteredParticipants.length}
           </span>
         </button>
         <button
@@ -269,7 +310,7 @@ const ApprovalView = () => {
           <Shield size={16} />
           Volunteers
           <span className="bg-slate-100 text-slate-600 py-0.5 px-2 rounded-full text-xs ml-1">
-            {volunteers.length}
+            {filteredVolunteers.length}
           </span>
         </button>
       </div>
@@ -280,12 +321,14 @@ const ApprovalView = () => {
         {/* ========================= */}
         {activeTab === "participants" && (
           <div className="divide-y divide-slate-100">
-            {participants.length === 0 ? (
+            {filteredParticipants.length === 0 ? (
               <div className="p-8 text-center text-slate-500">
-                No pending participants.
+                {searchTerm
+                  ? `No participants found matching "${searchTerm}"`
+                  : "No pending participants."}
               </div>
             ) : (
-              participants.map((p) => (
+              filteredParticipants.map((p) => (
                 <div
                   key={p.user_id}
                   className="p-4 sm:p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4"
@@ -311,11 +354,14 @@ const ApprovalView = () => {
                             | Pranth: {p.pranth}
                           </span>
                         )}
+                        <span className="ml-2 text-slate-400">
+                          | Current Responsibility:{" "}
+                          {p.current_responsibility || "N/A"}
+                        </span>
                       </p>
                     </div>
                   </div>
 
-                  {/* Action Buttons */}
                   <div className="flex gap-2 w-full sm:w-auto mt-2 sm:mt-0">
                     <button
                       onClick={() => handleApproveParticipant(p.user_id)}
@@ -357,12 +403,14 @@ const ApprovalView = () => {
         {/* ========================= */}
         {activeTab === "volunteers" && (
           <div className="divide-y divide-slate-100">
-            {volunteers.length === 0 ? (
+            {filteredVolunteers.length === 0 ? (
               <div className="p-8 text-center text-slate-500">
-                No pending volunteers.
+                {searchTerm
+                  ? `No volunteers found matching "${searchTerm}"`
+                  : "No pending volunteers."}
               </div>
             ) : (
-              volunteers.map((v) => (
+              filteredVolunteers.map((v) => (
                 <div
                   key={v.user_id}
                   className="p-4 sm:p-6 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4"
@@ -399,7 +447,7 @@ const ApprovalView = () => {
                       onChange={(e) =>
                         handleTeamChange(v.user_id, e.target.value)
                       }
-                      className="bg-slate-50 border border-slate-200 text-slate-900 text-sm rounded-lg focus:ring-blue-500 focus:border-blue-500 block p-2.5 outline-none min-w-[160px]"
+                      className="bg-slate-50 border border-slate-200 text-slate-900 text-sm rounded-lg focus:ring-blue-500 focus:border-blue-500 block p-2.5 outline-none min-w-40"
                     >
                       <option value="" disabled>
                         Select a team...
@@ -458,7 +506,6 @@ const ApprovalView = () => {
       {rejectModal.isOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fadeIn">
           <div className="bg-white rounded-2xl shadow-xl w-full max-w-md overflow-hidden animate-slideUp">
-            {/* Modal Header */}
             <div className="bg-red-50 px-6 py-4 border-b border-red-100 flex items-center justify-between">
               <h3 className="font-bold text-red-800 flex items-center gap-2 text-lg">
                 <AlertCircle size={20} className="text-red-600" /> Confirm
@@ -472,7 +519,6 @@ const ApprovalView = () => {
               </button>
             </div>
 
-            {/* Modal Body */}
             <div className="p-6">
               <p className="text-sm text-slate-600 mb-4">
                 Please provide a reason for rejecting this application. This
@@ -500,7 +546,6 @@ const ApprovalView = () => {
               </div>
             </div>
 
-            {/* Modal Footer */}
             <div className="p-4 bg-slate-50 border-t border-slate-100 flex items-center justify-end gap-3">
               <button
                 onClick={closeRejectModal}
