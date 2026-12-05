@@ -115,7 +115,7 @@ function Sidebar({ activeView, setActiveView, isOpen, setIsOpen }) {
       }`}
     >
       <div className="flex items-center justify-between p-6 border-b border-slate-700">
-        <h2 className="text-xl font-bold tracking-wider">ARPS Admin</h2>
+        <h2 className="text-xl font-bold tracking-wider">AR Admin</h2>
         {/* Close button for mobile only */}
         <button
           className="md:hidden p-1 rounded hover:bg-slate-800"

@@ -1,0 +1,947 @@
+import models
+import magic
+import random
+import re
+import os
+import shutil
+import uuid
+
+from fastapi import APIRouter, Form, UploadFile, HTTPException, File, Depends, BackgroundTasks
+from fastapi.responses import FileResponse
+from utils.security import decrypt_data, encrypt_data, hash_for_search, hash_password
+from utils.dependencies import get_current_user
+from utils.file_handler import save_file
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.future import select
+from sqlalchemy.orm import selectinload
+from pydantic import EmailStr, TypeAdapter
+from email_utils import send_p_registration_email
+from database import get_db
+from datetime import date
+from pathlib import Path
+
+router = APIRouter(prefix="/participant", tags=["Participant"])
+
+UPLOAD_DIR1 = Path("uploads/visas")
+ALLOWED_MIME_TYPES = ["image/jpeg", "image/png", "application/pdf"]
+MAX_FILE_SIZE = 2 * 1024 * 1024
+
+PROFILE_UPLOAD_DIR = "uploads/participant/photos"
+
+def is_same_identity(user, email_hash, mobile_hash, whatsapp_hash,
+                     mobileCode, whatsappCode):
+    return (
+        user.email_hash == email_hash and
+        user.mobile_hash == mobile_hash and
+        user.whatsapp_hash == whatsapp_hash and
+        user.mobile_code == mobileCode and
+        user.whatsapp_code == whatsappCode
+    )
+
+def calculate_profile_completion(user, participant):
+    total_fields = 11
+    filled = 0
+
+    # USER
+    if user.full_name:
+        filled += 1
+    if user.email:
+        filled += 1
+    if user.mobile_number:
+        filled += 1
+    if user.whatsapp_number:
+        filled += 1
+
+    # PARTICIPANT
+    if participant.dob:
+        filled += 1
+    if participant.gender:
+        filled += 1
+    if participant.country_id:
+        filled += 1
+    if participant.pranth_id:
+        filled += 1
+    if participant.participant_category_id:
+        filled += 1
+    if participant.photo_path:
+        filled += 1
+    if participant.current_responsibility:
+        filled += 1
+    # if participant.emergency_contact_name:
+    #     filled += 1
+    # if participant.emergency_contact_number:
+    #     filled += 1
+    # if participant.emergency_relation:
+    #     filled += 1
+    # if participant.food_preferences:
+    #     filled += 1
+    # if participant.medical_notes:
+    #     filled += 1
+    # if participant.remarks:
+    #     filled += 1
+
+    percentage = int((filled / total_fields) * 100)
+    return percentage
+
+async def validate_file(file: UploadFile):
+    if not file:
+        return None
+
+    content = await file.read()
+
+    # Size check
+    if len(content) > MAX_FILE_SIZE:
+        raise HTTPException(status_code=400, detail="File too large (max 5MB)")
+
+    # MIME type check
+    mime = magic.from_buffer(content, mime=True)
+    if mime not in ALLOWED_MIME_TYPES:
+        raise HTTPException(status_code=400, detail=f"Invalid file type: {mime}")
+
+    await file.seek(0)
+    return content
+
+CATEGORY_CODE_MAP = {
+    "Viswa Vibhag": "VV",
+    "Bharat": "BH",
+    "Pranth": "PR",
+    "Arab Region": "AR"
+}
+
+async def generate_badge(db, category_name: str):
+    code = CATEGORY_CODE_MAP.get(category_name)
+
+    if not code:
+        raise Exception("Invalid category")
+
+    while True:
+        number = random.randint(1, 9999)
+        badge = f"AR2026{code}{number:04d}"
+        result = await db.execute(
+            select(models.Participant).where(models.Participant.badge_id == badge)
+        )
+
+        if not result.scalars().first():
+            return badge
+
+@router.post("/register")
+async def register_participant(
+    background_tasks: BackgroundTasks,
+
+    fullName: str = Form(...),
+    dob: date = Form(...),
+    gender: str = Form(...),
+    email: str = Form(...),
+
+    mobileCode: str = Form(...),
+    mobileNumber: str = Form(...),
+    whatsappCode: str = Form(...),
+    whatsappNumber: str = Form(...),
+    permanentAddress: str = Form(...),
+
+    participantCategory: str = Form(...),
+    selectedPranth: str = Form(...),
+    selectedCountry: str = Form(...),
+
+    currentResponsibility: str = Form(...),
+
+    passportNumber: str = Form(None),
+    # dateOfIssue: date = Form(None),
+    # dateOfExpiry: date = Form(None),
+    # placeOfIssue: str = Form(None),
+
+    # visaRequired: str = Form(...),
+
+    # passportFile: UploadFile = File(None),
+    photoFile: UploadFile = File(...),
+
+    db: AsyncSession = Depends(get_db)
+):
+    try:
+        TypeAdapter(EmailStr).validate_python(email)
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid email format")
+    # ✅ ADD THIS BLOCK HERE
+    if photoFile:
+        await validate_file(photoFile)
+
+    # if selectedCountry != "Oman" and passportFile:
+    #     await validate_file(passportFile)
+    
+
+    if not re.match(r"^[A-Z\s]+$", fullName):
+        raise HTTPException(400, "Full name must be uppercase letters only")
+    
+    if not re.match(r"^\d{7,15}$", mobileNumber):
+        raise HTTPException(400, "Invalid mobile number")
+
+    if not re.match(r"^\d{7,15}$", whatsappNumber):
+        raise HTTPException(400, "Invalid whatsapp number")
+    if selectedCountry != "Oman":
+        if not passportNumber or not re.match(r"^[A-Za-z0-9]+$", passportNumber):
+            raise HTTPException(400, "Invalid passport number")
+        
+    if not re.match(r"^[A-Za-z\s]+$", currentResponsibility):
+        raise HTTPException(400, "Invalid responsibility")
+    
+    # today = date.today()
+
+    # if selectedCountry != "Oman":
+    #     if dateOfIssue >= today:
+    #         raise HTTPException(400, "Date of issue must be before today")
+
+    #     if dateOfExpiry <= today:
+    #         raise HTTPException(400, "Expiry must be after today")
+
+    #     if dateOfIssue >= dateOfExpiry:
+    #         raise HTTPException(400, "Expiry must be after issue date")
+    try:
+        # =========================
+        # 🔐 HASH (FOR SEARCH)
+        # =========================
+        email_hash = hash_for_search(email)
+        mobile_hash = hash_for_search(mobileNumber)
+        whatsapp_hash = hash_for_search(whatsappNumber)
+        passport_hash = hash_for_search(passportNumber) if passportNumber else None
+
+        # =========================
+        # 🚫 DUPLICATE CHECKS
+        # =========================
+        existing_user = (await db.execute(
+            select(models.User).where(
+                (models.User.email_hash == email_hash) |
+                (models.User.mobile_hash == mobile_hash) |
+                (models.User.whatsapp_hash == whatsapp_hash)
+            )
+        )).scalars().first()
+
+        if existing_user:
+            # 🔴 Identity mismatch → reject
+            if not (
+                existing_user.email_hash == email_hash and
+                existing_user.mobile_hash == mobile_hash and
+                existing_user.whatsapp_hash == whatsapp_hash and
+                existing_user.mobile_code == mobileCode and
+                existing_user.whatsapp_code == whatsappCode
+            ):
+                if (await db.execute(
+                    select(models.User).where(models.User.email_hash == email_hash)
+                )).scalars().first():
+                    raise HTTPException(400, "Email already exists")
+
+                if (await db.execute(
+                    select(models.User).where(models.User.mobile_hash == mobile_hash)
+                )).scalars().first():
+                    raise HTTPException(400, "Mobile already exists")
+
+                if (await db.execute(
+                    select(models.User).where(models.User.whatsapp_hash == whatsapp_hash)
+                )).scalars().first():
+                    raise HTTPException(400, "Whatsapp already exists")                
+
+            # 🔴 Check if already participant (IMPORTANT: no lazy loading)
+            existing_participant = (await db.execute(
+                select(models.Participant).where(
+                    models.Participant.user_id == existing_user.id
+                )
+            )).scalars().first()
+
+            if existing_participant:
+                raise HTTPException(400, "Already registered as participant")
+
+            user = existing_user  # ✅ reuse user
+
+        else:
+            user = None        
+                
+        # if (await db.execute(
+        #     select(models.User).where(models.User.email_hash == email_hash)
+        # )).scalars().first():
+        #     raise HTTPException(400, "Email already exists")
+
+        # if (await db.execute(
+        #     select(models.User).where(models.User.mobile_hash == mobile_hash)
+        # )).scalars().first():
+        #     raise HTTPException(400, "Mobile already exists")
+
+        # if (await db.execute(
+        #     select(models.User).where(models.User.whatsapp_hash == whatsapp_hash)
+        # )).scalars().first():
+        #     raise HTTPException(400, "Whatsapp already exists")
+
+        if passport_hash:
+            if (await db.execute(
+                select(models.PassportDetails).where(
+                    models.PassportDetails.passport_hash == passport_hash
+                )
+            )).scalars().first():
+                raise HTTPException(400, "Passport already exists")
+
+        # =========================
+        # 🔐 ENCRYPT DATA
+        # =========================
+        encrypted_email = encrypt_data(email)
+        encrypted_mobile = encrypt_data(mobileNumber)
+        encrypted_whatsapp = encrypt_data(whatsappNumber)
+        encrypted_passport = encrypt_data(passportNumber) if passportNumber else None
+
+        # =========================
+        # 🔐 PASSWORD
+        # =========================
+        raw_password = passportNumber if selectedCountry != "Oman" else mobileNumber
+        hashed_password = hash_password(raw_password)
+
+        # =========================
+        # 👤 USER
+        # =========================
+        if not user:
+            user = models.User(
+                full_name=fullName,
+
+                email=encrypted_email,
+                email_hash=email_hash,
+
+                mobile_code=mobileCode,
+                mobile_number=encrypted_mobile,
+                mobile_hash=mobile_hash,
+
+                whatsapp_code=whatsappCode,
+                whatsapp_number=encrypted_whatsapp,
+                whatsapp_hash=whatsapp_hash,
+
+                password=hashed_password
+            )
+
+            db.add(user)
+            await db.flush()
+
+        # =========================
+        # MASTER DATA
+        # =========================
+        category = (await db.execute(
+            select(models.ParticipantCategory).where(
+                models.ParticipantCategory.name == participantCategory
+            )
+        )).scalars().first()
+
+        pranth = (await db.execute(
+            select(models.Pranth).where(models.Pranth.name == selectedPranth)
+        )).scalars().first()
+
+        country = (await db.execute(
+            select(models.Country).where(models.Country.name == selectedCountry)
+        )).scalars().first()
+        
+        # 🔥 FORCE RULE FOR OMAN
+        # if selectedCountry == "Oman":
+        #     final_visa_required = False
+        # else:
+        #     final_visa_required = True if visaRequired == "Yes" else False
+
+        # =========================
+        # PARTICIPANT
+        # =========================
+        participant = models.Participant(
+            user_id=user.id,
+            participant_category_id=category.id if category else None,
+            photo_path =await save_file(photoFile, "participant","photos"),
+            dob=dob,
+            gender=gender,
+            permanent_address=permanentAddress,
+            current_responsibility=currentResponsibility,
+            # visa_required=final_visa_required,
+            pranth_id=pranth.id if pranth else None,
+            country_id=country.id if country else None,
+            approval_status="Pending"
+        )
+
+        db.add(participant)
+        await db.flush()
+        # print(participant.visa_required)
+
+        # =========================
+        # 🔥 ADD THIS BLOCK HERE
+        # =========================
+        # if participant.visa_required:
+        #     visa_entry = models.VisaDetails(
+        #         participant_id=participant.id,
+        #         visa_status="Pending",
+        #         agency=None,
+        #         locality=None
+        #     )
+
+        #     db.add(visa_entry)
+
+        # =========================
+        # PASSPORT
+        # =========================
+        if selectedCountry != "Oman":
+            passport = models.PassportDetails(
+                participant_id=participant.id,
+                passport_number=encrypted_passport,
+                passport_hash=passport_hash,
+                # date_of_issue=dateOfIssue,
+                # date_of_expiry=dateOfExpiry,
+                # place_of_issue=placeOfIssue,
+                # file_path=await save_file(passportFile, "participant", "passports"),
+            )
+            db.add(passport)
+
+        # =========================
+        # COMMIT
+        # =========================
+        await db.commit()
+
+        # =========================
+        # EMAIL
+        # =========================
+        background_tasks.add_task(
+            send_p_registration_email,
+            email_to=email,  # RAW email here
+            full_name=fullName,
+            password=raw_password if not existing_user else "Use your existing login password"
+        )
+
+        return {"message": "Registration successful"}
+
+    except HTTPException as e:
+        await db.rollback()
+        raise e
+
+    except Exception as e:
+        await db.rollback()
+        raise HTTPException(500, str(e))
+
+@router.get("/dashboard")
+async def participant_dashboard(
+    user_data: models.User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db)
+):
+    try:
+
+        # =========================
+        # AUTH CHECK
+        # =========================
+        if not user_data:
+            raise HTTPException(
+                status_code=401,
+                detail="Not authenticated"
+            )
+
+        if not user_data.participant:
+            raise HTTPException(
+                status_code=403,
+                detail="Access denied"
+            )
+
+        user_id = user_data.id
+
+        # =========================
+        # FETCH USER
+        # =========================
+        result = await db.execute(
+            select(models.User)
+            .options(
+                selectinload(models.User.participant)
+                .selectinload(models.Participant.visa),
+
+                selectinload(models.User.participant)
+                .selectinload(models.Participant.accompanying)
+            )
+            .where(models.User.id == user_id)
+        )
+
+        user = result.scalars().first()
+
+        if not user or not user.participant:
+            raise HTTPException(
+                status_code=404,
+                detail="Participant not found"
+            )
+
+        participant = user.participant
+
+        # =========================
+        # ACCOMPANY COUNT
+        # =========================
+        accompany_count = (
+            len(participant.accompanying)
+            if participant.accompanying
+            else 0
+        )
+
+        # =========================
+        # PROFILE COMPLETION
+        # =========================
+        completion = calculate_profile_completion(
+            user,
+            participant
+        )
+
+        # =========================
+        # SYSTEM UPDATES
+        # =========================
+        updates_result = await db.execute(
+            select(models.SystemUpdates)
+        )
+
+        updates = updates_result.scalars().first()
+
+        # =========================
+        # DEFAULT FALLBACKS
+        # =========================
+        announcement_title = None
+        announcement_content = None
+        announcement_date = None
+
+        agenda_title = None
+        agenda_content = None
+        agenda_date = None
+
+        google_meet_link = None
+        meet_date = None
+        meet_time = None
+
+        # =========================
+        # LOAD UPDATE DATA
+        # =========================
+        if updates:
+
+            announcement_title = updates.announcement_title
+            announcement_content = updates.announcement_content
+
+            announcement_date = (
+                updates.updated_at
+                if updates.updated_at
+                else updates.created_at
+            )
+
+            agenda_title = updates.agenda_title
+            agenda_content = updates.agenda_content
+
+            agenda_date = (
+                updates.updated_at
+                if updates.updated_at
+                else updates.created_at
+            )
+
+            google_meet_link = updates.google_meet_link
+            meet_date = updates.meet_date
+            meet_time = updates.meet_time
+
+        # =========================
+        # RESPONSE
+        # =========================
+        return {
+
+            # USER
+            "badge_id": user.badge_id,
+            "photo_path": participant.photo_path,
+
+            # PROFILE
+            "profile_completion": completion,
+
+            # ACCOMPANY
+            "accompany": {
+                "count": accompany_count
+            },
+
+            # VIEWER ACCESS
+            "pranth_viewer": participant.pranth_viewer,
+            "arab_viewer": participant.arab_viewer,
+
+            # ANNOUNCEMENT
+            "announcement_title": announcement_title,
+            "announcement_content": announcement_content,
+            "announcement_date": announcement_date,
+
+            # AGENDA
+            "agenda_title": agenda_title,
+            "agenda_content": agenda_content,
+            "agenda_date": agenda_date,
+
+            # MEET
+            "google_meet_link": google_meet_link,
+            "meet_date": meet_date,
+            "meet_time": meet_time,
+
+            # PLACEHOLDERS
+            "travel": {},
+            "accommodation": {},
+            "transport": {}
+        }
+
+    except HTTPException:
+        raise
+
+    except Exception as e:
+
+        await db.rollback()
+
+        print("PARTICIPANT DASHBOARD ERROR:", str(e))
+
+        raise HTTPException(
+            status_code=500,
+            detail=str(e)
+        )
+    
+@router.get("/profile")
+async def get_profile(
+    user_data: models.User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db)
+):
+    from sqlalchemy.orm import selectinload
+
+    # =========================
+    # 🔐 AUTH CHECK
+    # =========================
+    if not user_data:
+        raise HTTPException(status_code=401, detail="Not authenticated")
+
+    # ✅ ROLE CHECK (based on your schema)
+    if not user_data.participant:
+        raise HTTPException(status_code=403, detail="Access denied")
+
+    user_id = user_data.id  # ✅ FIXED
+
+    # =========================
+    # 🔍 FETCH USER + RELATIONS
+    # =========================
+    result = await db.execute(
+        select(models.User)
+        .options(
+            selectinload(models.User.participant)
+            .selectinload(models.Participant.passport),
+
+            selectinload(models.User.participant)
+            .selectinload(models.Participant.category),
+
+            selectinload(models.User.participant)
+            .selectinload(models.Participant.country),
+
+            selectinload(models.User.participant)
+            .selectinload(models.Participant.pranth),
+        )
+        .where(models.User.id == user_id)
+    )
+
+    user = result.scalars().first()
+
+    if not user or not user.participant:
+        raise HTTPException(status_code=404, detail="Participant not found")
+
+    p = user.participant
+
+    # =========================
+    # 📤 RESPONSE
+    # =========================
+    return {
+        # --- NON EDITABLE ---
+        "fullName": user.full_name,
+        "email": decrypt_data(user.email),
+
+        "dob": p.dob,
+        "gender": p.gender,
+        "country": p.country.name if p.country else None,
+        "pranth": p.pranth.name if p.pranth else None,
+        "category": p.category.name if p.category else None,
+
+        "profilePhoto": p.photo_path,
+
+        # --- EDITABLE ---
+        "mobileNumber": decrypt_data(user.mobile_number),
+        "whatsappNumber": decrypt_data(user.whatsapp_number),
+
+        "currentResponsibility": p.current_responsibility,
+        "permanentAddress": p.permanent_address
+
+        # "emergencyContactName": p.emergency_contact_name,
+        # "emergencyRelation": p.emergency_relation,
+        # "emergencyMobileNumber": p.emergency_contact_number,
+
+        # "hasFoodPreference": p.food_preferences,
+        # "foodPreference": p.remarks,
+        # "medicalNotes": p.medical_notes
+    }
+
+@router.post("/profile/update")
+async def update_profile(
+    user_data: models.User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+
+    mobileNumber: str = Form(...),
+    whatsappNumber: str = Form(...),
+    currentResponsibility: str = Form(...),
+    permanentAddress: str = Form(...),
+    profilePhoto: UploadFile | None = File(None),
+
+    # emergencyContactName: str = Form(...),
+    # emergencyRelation: str = Form(...),
+    # emergencyMobileNumber: str = Form(...),
+
+    # hasFoodPreference: str = Form(...),
+    # foodPreference: str = Form(None),
+    # medicalNotes: str = Form(None),
+):
+    try:
+        # =========================
+        # 🔐 AUTH CHECK
+        # =========================
+        if not user_data:
+            raise HTTPException(status_code=401, detail="Not authenticated")
+
+        if not user_data.participant:
+            raise HTTPException(status_code=403, detail="Access denied")
+
+        user_id = user_data.id  # ✅ FIXED
+
+        # =========================
+        # 🔍 FETCH USER
+        # =========================
+        result = await db.execute(
+            select(models.User)
+            .options(selectinload(models.User.participant))
+            .where(models.User.id == user_id)
+        )
+
+        user = result.scalars().first()
+
+        if not user or not user.participant:
+            raise HTTPException(status_code=404, detail="Participant not found")
+
+        participant = user.participant
+
+        # =========================
+        # 🔐 VALIDATIONS
+        # =========================
+
+        if not re.match(r"^\d{7,15}$", mobileNumber):
+            raise HTTPException(status_code=400, detail="Invalid mobile number")
+
+        if not re.match(r"^\d{7,15}$", whatsappNumber):
+            raise HTTPException(status_code=400, detail="Invalid whatsapp number")
+
+        if not re.match(r"^[A-Za-z\s]+$", currentResponsibility):
+            raise HTTPException(status_code=400, detail="Invalid responsibility")
+        
+        if not re.match(r"^[A-Za-z0-9\s,./#()\-]+$", permanentAddress):
+            raise HTTPException(status_code=400, detail="Invalid permanent address")
+              
+
+        # =========================
+        # 🔐 HASH FOR DUPLICATE CHECK
+        # =========================
+        new_mobile_hash = hash_for_search(mobileNumber)
+        new_whatsapp_hash = hash_for_search(whatsappNumber)
+
+        # Mobile duplicate
+        existing_mobile = await db.execute(
+            select(models.User).where(models.User.mobile_hash == new_mobile_hash)
+        )
+        mobile_user = existing_mobile.scalars().first()
+
+        if mobile_user and mobile_user.id != user.id:
+            raise HTTPException(status_code=400, detail="Mobile number already exists")
+
+        # WhatsApp duplicate
+        existing_whatsapp = await db.execute(
+            select(models.User).where(models.User.whatsapp_hash == new_whatsapp_hash)
+        )
+        whatsapp_user = existing_whatsapp.scalars().first()
+
+        if whatsapp_user and whatsapp_user.id != user.id:
+            raise HTTPException(status_code=400, detail="WhatsApp number already exists")
+
+        # =========================
+        # 🔐 UPDATE USER
+        # =========================
+        user.mobile_number = encrypt_data(mobileNumber)
+        user.mobile_hash = new_mobile_hash
+
+        user.whatsapp_number = encrypt_data(whatsappNumber)
+        user.whatsapp_hash = new_whatsapp_hash
+
+        # =========================
+        # 🧾 UPDATE PARTICIPANT
+        # =========================
+        participant.current_responsibility = currentResponsibility
+        participant.permanent_address = permanentAddress
+        # =========================
+        # 📸 UPDATE PROFILE PHOTO
+        # =========================
+
+        if profilePhoto:
+
+            allowed_types = [
+                "image/jpeg",
+                "image/png",
+                "image/jpg"
+            ]
+
+            if profilePhoto.content_type not in allowed_types:
+                raise HTTPException(
+                    status_code=400,
+                    detail="Only JPG and PNG images allowed"
+                )
+
+
+            # delete old photo
+            if participant.photo_path:
+                old_path = participant.photo_path
+
+                if os.path.exists(old_path):
+                    os.remove(old_path)
+
+
+            extension = profilePhoto.filename.split(".")[-1]
+
+            filename = f"{uuid.uuid4()}.{extension}"
+
+            file_path = os.path.join(
+                PROFILE_UPLOAD_DIR,
+                filename
+            )
+
+
+            with open(file_path, "wb") as buffer:
+                shutil.copyfileobj(
+                    profilePhoto.file,
+                    buffer
+                )
+
+
+            participant.photo_path = file_path        
+
+        # participant.emergency_contact_name = emergencyContactName
+        # participant.emergency_relation = emergencyRelation
+        # participant.emergency_contact_number = emergencyMobileNumber
+
+        # participant.food_preferences = hasFoodPreference
+        # participant.remarks = foodPreference
+        # participant.medical_notes = medicalNotes
+
+        # =========================
+        # 💾 COMMIT
+        # =========================
+        await db.commit()
+
+        return {"message": "Profile updated successfully"}
+
+    except HTTPException as e:
+        await db.rollback()
+        raise e
+
+    except Exception as e:
+        await db.rollback()
+        raise HTTPException(status_code=500, detail=str(e))
+
+@router.get("/download-visa/{filename}")
+async def download_visa(filename: str):
+    # 1. Construct the full path
+    # Securely join paths to prevent "directory traversal" attacks
+    file_path = UPLOAD_DIR1 / filename
+
+    # 2. Check if the file exists on the server
+    if not file_path.is_file():
+        raise HTTPException(status_code=404, detail="File not found")
+
+    # 3. Return the FileResponse
+    return FileResponse(
+        path=file_path,
+        filename=f"Visa_{filename}", # The name the user sees in their browser
+        media_type="application/pdf" # Tells the browser it's a PDF
+    )
+
+@router.get("/view-access")
+async def view_participants_access(
+    db: AsyncSession = Depends(get_db),
+    current_user: models.User = Depends(get_current_user)
+):
+    # =========================
+    # 🔒 VALIDATE PARTICIPANT
+    # =========================
+    if not current_user or not current_user.participant:
+        raise HTTPException(403, "Participant access required")
+
+    result = await db.execute(
+    select(models.Participant)
+    .where(models.Participant.user_id == current_user.id)
+)
+
+    participant = result.scalars().first()
+
+    # =========================
+    # 🔍 CHECK ACCESS TYPE
+    # =========================
+    if not participant.pranth_viewer and not participant.arab_viewer:
+        raise HTTPException(403, "No viewing permissions assigned")
+
+    # =========================
+    # 📥 FETCH DATA
+    # =========================
+    query = (
+        select(models.Participant)
+        .options(
+            selectinload(models.Participant.user),
+            selectinload(models.Participant.pranth),
+            selectinload(models.Participant.visa),
+            selectinload(models.Participant.accompanying)
+        )
+        .where(models.Participant.approval_status == "Approved")
+    )
+
+    # 🔥 APPLY FILTER
+    if participant.pranth_viewer:
+        query = query.where(
+            models.Participant.pranth_id == participant.pranth_id
+        )
+
+    result = await db.execute(query)
+    participants = result.scalars().all()
+
+    # =========================
+    # 🔹 BUILD RESPONSE
+    # =========================
+    data = []
+
+    for p in participants:
+        u = p.user
+
+        data.append({
+            "full_name": u.full_name if u else None,
+            "profile_photo": p.photo_path,
+            "badge_id": u.badge_id if u else None,
+            "pranth": p.pranth.name if p.pranth else None,
+            "current_responsibility": p.current_responsibility if p.current_responsibility else None
+            # "visa_status": p.visa.visa_status if p.visa else "Pending",
+            # "accompany_count": len(p.accompanying) if p.accompanying else 0,
+            # "accommodation_status": None,  # ⚠️ not in DB yet
+            # "transportation_status": None  # ⚠️ not in DB yet
+        })
+
+    # =========================
+    # 🔥 GROUPING FOR ARAB VIEW
+    # =========================
+    if participant.arab_viewer:
+        grouped = {}
+
+        for item in data:
+            pranth = item["pranth"] or "Unknown"
+
+            if pranth not in grouped:
+                grouped[pranth] = []
+
+            grouped[pranth].append(item)
+
+        return {
+            "type": "arab_view",
+            "data": grouped
+        }
+
+    # =========================
+    # 🔥 PRANTH VIEW RESPONSE
+    # =========================
+    return {
+        "type": "pranth_view",
+        "data": data
+    }

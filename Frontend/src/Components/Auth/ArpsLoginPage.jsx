@@ -274,7 +274,7 @@ const ArpsLoginPage = () => {
         </div>
 
         <p className="mt-8 text-center text-xs text-gray-400">
-          &copy; 2026 ARPS Event. All rights reserved.
+          &copy; 2026 AR Event. All rights reserved.
         </p>
       </div>
     </div>

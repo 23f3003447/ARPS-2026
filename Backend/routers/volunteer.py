@@ -14,7 +14,7 @@ from database import get_db
 router = APIRouter(prefix="/volunteer", tags=["Volunteer"])
 
 async def generate_unique_badge_id(db: AsyncSession):
-    prefix = "AR2026VT"
+    prefix = "ARPS2026VT"
     
     while True:
         # 1. Generate a random 4-digit number (0001 to 9999)

@@ -5,18 +5,15 @@ Thumbs.db
 node_modules/
 
 # --- Backend (Python/FastAPI) ---
+backend/__pycache__/
+backend/*.py[cod]
 backend/.venv/
 backend/venv/
 backend/.env
 backend/*.db
 backend/*.sqlite3
 backend/uploads
-backend/alembic/README
-backend/alembic/script.py.mako
-
-# Python cache
-__pycache__/
-*.py[cod]
+backend/seed.py
 
 # --- Frontend (React/Vite/Node) ---
 frontend/node_modules/
@@ -35,6 +32,3 @@ frontend/yarn-error.log*
 .idea/
 *.swp
 *.swo
-
-backup.sql
-Login Passwords.txt

@@ -32,7 +32,7 @@ async def send_p_registration_email(
         <body style="font-family: Arial;">
             <div style="max-width:600px;margin:auto;padding:20px;border:1px solid #ddd;border-radius:10px;">
                 
-                <h2 style="color:#1e3a8a;">Welcome to ARPS Event 🎉</h2>
+                <h2 style="color:#1e3a8a;">Welcome to AR System 🙏</h2>
 
                 <p>Namaste <b>{full_name}</b>,</p>
 
@@ -54,14 +54,14 @@ async def send_p_registration_email(
                 <p>Thank you for your patience 🙏</p>
 
                 <hr>
-                <p style="font-size:12px;color:gray;">ARPS System</p>
+                <p style="font-size:12px;color:gray;">AR System</p>
             </div>
         </body>
     </html>
     """
 
     message = MessageSchema(
-        subject="ARPS Registration Received ⏳",
+        subject="AR Registration Received ⏳",
         recipients=[email_to],
         body=html,
         subtype=MessageType.html
@@ -103,14 +103,14 @@ async def send_recovery_email(
                 <p>If you did not request this, please ignore this email.</p>
 
                 <hr>
-                <p style="font-size:12px;color:gray;">ARPS System - Automated Email</p>
+                <p style="font-size:12px;color:gray;">AR System - Automated Email</p>
             </div>
         </body>
     </html>
     """
 
     message = MessageSchema(
-        subject="ARPS Password Reset",
+        subject="AR Password Reset",
         recipients=[email_to],
         body=html,
         subtype=MessageType.html
@@ -148,7 +148,7 @@ async def send_v_registration_email(
                 <p>You will be notified once your account is approved.</p>
 
                 <hr>
-                <p style="font-size:12px;color:gray;">ARPS System</p>
+                <p style="font-size:12px;color:gray;">AR System</p>
             </div>
         </body>
     </html>
@@ -194,14 +194,14 @@ async def send_approval_email(
                 <p>We look forward to your contribution 🙏</p>
 
                 <hr>
-                <p style="font-size:12px;color:gray;">ARPS System</p>
+                <p style="font-size:12px;color:gray;">AR System</p>
             </div>
         </body>
     </html>
     """
 
     message = MessageSchema(
-        subject="ARPS Registration Approved ✅",
+        subject="AR Registration Approved ✅",
         recipients=[email_to],
         body=html,
         subtype=MessageType.html
@@ -245,14 +245,14 @@ async def send_rejection_email(
                 <p>You may contact the admin for further clarification.</p>
 
                 <hr>
-                <p style="font-size:12px;color:gray;">ARPS System</p>
+                <p style="font-size:12px;color:gray;">AR System</p>
             </div>
         </body>
     </html>
     """
 
     message = MessageSchema(
-        subject="ARPS Registration Update",
+        subject="AR Registration Update",
         recipients=[email_to],
         body=html,
         subtype=MessageType.html
@@ -273,9 +273,6 @@ async def send_bulk_email(
     message: str
 ):
     try:
-
-        # Convert textarea new lines to HTML line breaks
-        formatted_message = message.replace("\n", "<br>")
 
         html_content = f"""
         <html>
@@ -301,24 +298,27 @@ async def send_bulk_email(
         font-size:24px;
         color:#0f172a;
         ">
-        ARPS 2026
+        AR 2026
         </h2>
 
         <p style="
         font-size:15px;
+        line-height:1.7;
         color:#334155;
+        margin-bottom:20px;
         ">
         Dear {recipient_name},
         </p>
 
-        <div style="
+        <p style="
         font-size:15px;
         line-height:1.8;
         color:#475569;
         margin-bottom:30px;
+        white-space:pre-line;
         ">
-        {formatted_message}
-        </div>
+        {message}
+        </p>
 
         <hr style="
         border:none;
@@ -329,8 +329,9 @@ async def send_bulk_email(
         <p style="
         font-size:13px;
         color:#94a3b8;
+        line-height:1.6;
         ">
-        ARPS 2026 Coordination Team
+        AR 2026 Coordination Team
         </p>
 
         </td>
@@ -348,14 +349,14 @@ async def send_bulk_email(
 
         fm = FastMail(conf)
 
-        email_message = MessageSchema(
+        message = MessageSchema(
             subject=subject,
             recipients=[recipient_email],
             body=html_content,
             subtype="html"
         )
 
-        await fm.send_message(email_message)
+        await fm.send_message(message)
 
         print(f"MAIL SENT TO: {recipient_email}")
 

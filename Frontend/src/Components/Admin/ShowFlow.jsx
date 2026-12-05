@@ -307,8 +307,8 @@ const ShowFlowAdmin = () => {
                       <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wide">
                         Column {num}
                       </label>
-                      <textarea
-                        rows={3}
+                      <input
+                        type="text"
                         value={row[`column${num}`] || ""}
                         onChange={(e) =>
                           handleInputChange(
@@ -317,27 +317,8 @@ const ShowFlowAdmin = () => {
                             e.target.value,
                           )
                         }
-                        className="
-    w-full
-    min-w-[160px]
-    px-3
-    py-2
-    border
-    border-slate-200
-    rounded-lg
-    bg-slate-50
-    focus:bg-white
-    focus:ring-2
-    focus:ring-blue-500
-    outline-none
-    text-sm
-    transition-all
-    resize-y
-    min-h-[80px]
-    max-h-[300px]
-    overflow-auto
-  "
-                        placeholder="Enter data..."
+                        className="w-full px-3 py-2.5 border border-slate-200 rounded-lg bg-slate-50 focus:ring-2 focus:ring-blue-500 outline-none text-sm transition-all"
+                        placeholder={`Enter data...`}
                       />
                     </div>
                   ))}
@@ -375,12 +356,12 @@ const ShowFlowAdmin = () => {
                 flowRows.map((row, index) => (
                   <tr
                     key={row.id}
-                    className="hover:bg-slate-50 transition-colors align-top"
+                    className="hover:bg-slate-50 transition-colors"
                   >
                     {[1, 2, 3, 4, 5].map((num) => (
                       <td key={num} className="px-4 py-3">
-                        <textarea
-                          rows={3}
+                        <input
+                          type="text"
                           value={row[`column${num}`] || ""}
                           onChange={(e) =>
                             handleInputChange(
@@ -389,27 +370,7 @@ const ShowFlowAdmin = () => {
                               e.target.value,
                             )
                           }
-                          className="
-    w-full
-    min-w-[160px]
-    px-3
-    py-2
-    border
-    border-slate-200
-    rounded-lg
-    bg-slate-50
-    focus:bg-white
-    focus:ring-2
-    focus:ring-blue-500
-    outline-none
-    text-sm
-    transition-all
-    resize-y
-    min-h-[80px]
-    max-h-[300px]
-    overflow-auto
-  "
-                          placeholder="Enter data..."
+                          className="w-full px-3 py-2 border border-slate-200 rounded-lg bg-slate-50 focus:bg-white focus:ring-2 focus:ring-blue-500 outline-none text-sm transition-all"
                         />
                       </td>
                     ))}

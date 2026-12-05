@@ -38,7 +38,7 @@ const Header = () => {
           />
 
           <span className="hidden sm:block text-lg font-semibold tracking-wide">
-            ARPS Portal
+            AR Portal
           </span>
         </Link>
 

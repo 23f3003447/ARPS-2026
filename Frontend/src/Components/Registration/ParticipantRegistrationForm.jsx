@@ -432,7 +432,7 @@ const ParticipantRegistrationForm = () => {
             className="h-16 w-auto mx-auto mb-4 rounded-full"
           />
           <h1 className="text-3xl font-bold tracking-wide uppercase">
-            ARPS Registration
+            AR Registration
           </h1>
         </div>
 
@@ -469,7 +469,7 @@ const ParticipantRegistrationForm = () => {
                     value={formData.fullName}
                     onChange={handleChange}
                     className={inputClasses(true, false, !!errors.fullName)}
-                    placeholder="JOHN DOE"
+                    placeholder="AMAL DEV"
                   />
                 </InputGroup>
               </div>
@@ -633,7 +633,7 @@ const ParticipantRegistrationForm = () => {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <div className="col-span-1 md:col-span-2">
                 <InputGroup
-                  label="Sibirarthi Category"
+                  label="Category"
                   icon={Layers}
                   required
                   error={errors.participantCategory}

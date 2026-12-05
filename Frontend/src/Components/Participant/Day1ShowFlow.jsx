@@ -173,7 +173,7 @@ const Day1ShowFlow = () => {
                   <span className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-0.5">
                     Description
                   </span>
-                  <p className="text-sm text-slate-600 leading-relaxed whitespace-pre-wrap break-words">
+                  <p className="text-sm text-slate-600 leading-relaxed">
                     {row.column4 || "-"}
                   </p>
                 </div>
@@ -192,8 +192,8 @@ const Day1ShowFlow = () => {
           </div>
 
           {/* --- DESKTOP VIEW: Traditional Table --- */}
-          <div className="hidden md:block w-full overflow-x-auto rounded-2xl border border-slate-200 shadow-sm bg-white">
-            <table className="w-full min-w-[1000px] text-sm text-left border-collapse table-auto">
+          <div className="hidden md:block w-full overflow-x-auto rounded-2xl border border-slate-200/80 shadow-sm bg-white">
+            <table className="w-full text-sm text-left border-collapse">
               {/* TABLE HEADER */}
               <thead className="bg-slate-900 text-white">
                 <tr>
@@ -214,40 +214,35 @@ const Day1ShowFlow = () => {
               </thead>
 
               {/* TABLE BODY */}
-              <tbody className="divide-y divide-slate-200">
+              <tbody className="divide-y divide-slate-200 bg-white">
                 {flowData.map((row, index) => (
                   <tr
                     key={row.id || index}
-                    className="hover:bg-slate-50 transition-colors align-top"
+                    className="hover:bg-slate-50 transition-colors"
                   >
-                    <td className="px-6 py-4 text-slate-700 font-medium">
-                      <div className="whitespace-pre-wrap break-words min-w-[180px]">
-                        {row.column1 || "-"}
-                      </div>
+                    {/* COLUMN 1 */}
+                    <td className="px-6 py-4 text-slate-700 font-medium whitespace-nowrap">
+                      {row.column1 || "-"}
                     </td>
 
-                    <td className="px-6 py-4 text-slate-700">
-                      <div className="whitespace-pre-wrap break-words min-w-[180px]">
-                        {row.column2 || "-"}
-                      </div>
+                    {/* COLUMN 2 */}
+                    <td className="px-6 py-4 text-slate-700 whitespace-nowrap">
+                      {row.column2 || "-"}
                     </td>
 
-                    <td className="px-6 py-4 text-slate-700">
-                      <div className="whitespace-pre-wrap break-words min-w-[120px]">
-                        {row.column3 || "-"}
-                      </div>
+                    {/* COLUMN 3 */}
+                    <td className="px-6 py-4 text-slate-700 whitespace-nowrap">
+                      {row.column3 || "-"}
                     </td>
 
-                    <td className="px-6 py-4 text-slate-700">
-                      <div className="whitespace-pre-wrap break-words max-w-[500px]">
-                        {row.column4 || "-"}
-                      </div>
+                    {/* COLUMN 4 */}
+                    <td className="px-6 py-4 text-slate-700 min-w-[250px]">
+                      {row.column4 || "-"}
                     </td>
 
-                    <td className="px-6 py-4 text-slate-700">
-                      <div className="whitespace-pre-wrap break-words max-w-[250px]">
-                        {row.column5 || "-"}
-                      </div>
+                    {/* COLUMN 5 */}
+                    <td className="px-6 py-4 text-slate-700 whitespace-nowrap">
+                      {row.column5 || "-"}
                     </td>
                   </tr>
                 ))}
