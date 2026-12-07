@@ -25,10 +25,9 @@ const Dashboard = () => {
     setUser({
       ...user,
       role: selectedRole,
-      team:
-        selectedRole === "participant" || selectedRole === "Admin"
-          ? null
-          : user.team,
+      team: ["participant", "Admin", "Master"].includes(selectedRole)
+        ? null
+        : user.team,
     });
 
     setShowModal(false);
@@ -39,7 +38,7 @@ const Dashboard = () => {
     const team = user.team;
 
     // ✅ ADMIN
-    if (role === "Admin") {
+    if (role === "Master" || role === "Admin") {
       return <AdminDashboard />;
     }
 

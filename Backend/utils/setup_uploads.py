@@ -7,7 +7,7 @@ def setup_uploads():
     # CREATE ALL REQUIRED DIRS
     # =========================
     paths = [
-        "uploads/participant/passports",
+        "private_uploads/participant/passports",
         "uploads/participant/photos",
         "uploads/participant/visas",
         "uploads/volunteer/passports",

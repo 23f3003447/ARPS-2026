@@ -1,4 +1,4 @@
-from pydantic import BaseModel, EmailStr
+from pydantic import BaseModel, EmailStr, Field, StrictBool
 from typing import List, Optional
 
 class LoginRequest(BaseModel):
@@ -63,3 +63,37 @@ class BulkMailSchema(BaseModel):
     message: str
 
     target: str = "participants"
+
+class AdminCreateRequest(BaseModel):
+
+    full_name: str = Field(
+        min_length=2,
+        max_length=200
+    )
+
+    email: EmailStr
+
+    mobile_code: str = Field(
+        default="+968",
+        pattern=r"^\+\d{1,4}$"
+    )
+
+    mobile_number: str = Field(
+        pattern=r"^\d{7,15}$"
+    )
+
+    whatsapp_code: str = Field(
+        default="+968",
+        pattern=r"^\+\d{1,4}$"
+    )
+
+    whatsapp_number: str = Field(
+        pattern=r"^\d{7,15}$"
+    )
+
+    password: str = Field(
+        min_length=12,
+        max_length=72
+    )
+class AdminStatusUpdate(BaseModel):
+    is_active: StrictBool

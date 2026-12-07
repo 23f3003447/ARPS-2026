@@ -79,3 +79,69 @@ async def get_current_user(
 
     # ✅ RETURN USER OBJECT
     return user
+
+async def require_master(
+    current_user: models.User = Depends(get_current_user)
+):
+    volunteer = current_user.volunteer
+
+    if (
+        not volunteer
+        or not volunteer.role
+        or volunteer.role.role_name != "Master"
+        or volunteer.approval_status != "Approved"
+        or volunteer.team_id is not None
+    ):
+        raise HTTPException(
+            status_code=403,
+            detail="Master access required"
+        )
+
+    return current_user
+
+async def require_admin(
+    current_user: models.User = Depends(get_current_user)
+):
+    volunteer = current_user.volunteer
+
+    if (
+        not volunteer
+        or not volunteer.role
+        or volunteer.role.role_name not in ["Master", "Admin"]
+        or volunteer.approval_status != "Approved"
+        or volunteer.team_id is not None
+    ):
+        raise HTTPException(
+            status_code=403,
+            detail="Admin access required"
+        )
+
+    return current_user
+
+
+async def protect_privileged_user(
+    user_id: int,
+    db: AsyncSession
+):
+    result = await db.execute(
+        select(models.Role.role_name)
+        .join(
+            models.Volunteer,
+            models.Volunteer.role_id == models.Role.id
+        )
+        .where(
+            models.Volunteer.user_id == user_id,
+            models.Role.role_name.in_(["Master", "Admin"])
+        )
+    )
+
+    privileged_role = result.scalars().first()
+
+    if privileged_role:
+        raise HTTPException(
+            status_code=403,
+            detail=(
+                "Privileged accounts must be managed "
+                "through Master Admin Management"
+            )
+        )

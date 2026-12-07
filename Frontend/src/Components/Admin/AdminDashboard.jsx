@@ -10,14 +10,20 @@ import ShowFlow from "./ShowFlow";
 import BulkMailView from "./BulkMailView";
 import AdminAuditLogs from "./AdminAuditLogs";
 import RejectionsView from "./RejectionsView";
+import AdminManagement from "./AdminManagement";
+import { useAuth } from "../../context/AuthContext";
 
 export default function AdminDashboard() {
+  const { user } = useAuth();
+  const isMaster = user?.role === "Master";
   const [activeView, setActiveView] = useState("home");
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
 
   // Conditional Rendering Logic
   const renderContent = () => {
     switch (activeView) {
+      case "admin-management":
+        return isMaster ? <AdminManagement /> : <HomeView />;
       case "home":
         return <HomeView />;
         break;
@@ -72,6 +78,7 @@ export default function AdminDashboard() {
         setActiveView={setActiveView}
         isOpen={isSidebarOpen}
         setIsOpen={setIsSidebarOpen}
+        isMaster={isMaster}
       />
 
       {/* Main Content Area */}
@@ -88,19 +95,62 @@ export default function AdminDashboard() {
   );
 }
 
-function Sidebar({ activeView, setActiveView, isOpen, setIsOpen }) {
+function Sidebar({ activeView, setActiveView, isOpen, setIsOpen, isMaster }) {
   const navItems = [
-    { id: "home", label: "Home Dashboard" },
-    { id: "users", label: "Participant Management" },
-    { id: "volunteers", label: "Volunteer Management" },
-    { id: "approvals", label: "Pending Approvals" },
-    { id: "Rejections", label: "Rejected Requests" },
-    { id: "viewer-access", label: "Viewer Access" },
-    { id: "Samayasarini", label: " Samayasarini" },
-    { id: "updates", label: "Updates" },
-    { id: "Bulk Mail", label: "Bulk Mail" },
-    { id: "Logs", label: "Admin Logs" },
-    { id: "downloads", label: "Downloads" },
+    {
+      id: "home",
+      label: "Home Dashboard",
+    },
+
+    ...(isMaster
+      ? [
+          {
+            id: "admin-management",
+            label: "Admin Management",
+          },
+        ]
+      : []),
+
+    {
+      id: "users",
+      label: "Participant Management",
+    },
+    {
+      id: "volunteers",
+      label: "Volunteer Management",
+    },
+    {
+      id: "approvals",
+      label: "Pending Approvals",
+    },
+    {
+      id: "Rejections",
+      label: "Rejected Requests",
+    },
+    {
+      id: "viewer-access",
+      label: "Viewer Access",
+    },
+    {
+      id: "Samayasarini",
+      label: "Samayasarini",
+    },
+    {
+      id: "updates",
+      label: "Updates",
+    },
+    {
+      id: "Bulk Mail",
+      label: "Bulk Mail",
+    },
+    {
+      id: "Logs",
+      label: "Admin Logs",
+    },
+    {
+      id: "downloads",
+      label: "Downloads",
+    },
   ];
 
   const handleNavClick = (id) => {
@@ -115,7 +165,9 @@ function Sidebar({ activeView, setActiveView, isOpen, setIsOpen }) {
       }`}
     >
       <div className="flex items-center justify-between p-6 border-b border-slate-700">
-        <h2 className="text-xl font-bold tracking-wider">AR Admin</h2>
+        <h2 className="text-xl font-bold tracking-wider">
+          {isMaster ? "AR Master" : "AR Admin"}
+        </h2>
         {/* Close button for mobile only */}
         <button
           className="md:hidden p-1 rounded hover:bg-slate-800"
@@ -138,7 +190,7 @@ function Sidebar({ activeView, setActiveView, isOpen, setIsOpen }) {
         </button>
       </div>
 
-      <nav className="p-4 space-y-2">
+      <nav className="p-4 space-y-2 overflow-y-auto max-h-[calc(100vh-90px)]">
         {navItems.map((item) => (
           <button
             key={item.id}

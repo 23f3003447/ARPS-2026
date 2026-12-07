@@ -86,8 +86,8 @@ async def login_user(
         if volunteer:
             v_role = volunteer.role.role_name if volunteer.role else None
 
-            if v_role == "Admin":
-                roles.append("Admin")
+            if v_role in ["Master", "Admin"]:
+                roles.append(v_role)
                 team = None
 
             elif v_role == "Team Lead":
@@ -109,7 +109,7 @@ async def login_user(
             role_output = roles[0]
 
             # Admin & participant → no team
-            if role_output in ["Admin", "participant"]:
+            if role_output in ["Master", "Admin", "participant"]:
                 team = None
 
         else:
@@ -324,8 +324,8 @@ async def get_me(
         if volunteer:
             v_role = volunteer.role.role_name if volunteer.role else None
 
-            if v_role == "Admin":
-                roles.append("Admin")
+            if v_role in ["Master", "Admin"]:
+                roles.append(v_role)
                 team = None
 
             elif v_role == "Team Lead":
@@ -350,7 +350,7 @@ async def get_me(
             role_output = roles[0]
 
             # team null for participant/admin
-            if role_output in ["participant", "Admin"]:
+            if role_output in ["participant", "Admin", "Master"]:
                 team = None
 
         else:

@@ -110,16 +110,19 @@ const ParticipantRegistrationForm = () => {
     selectedCountry: "",
 
     currentResponsibility: "",
-    passportNumber: "",
-    // dateOfIssue: "",
-    // dateOfExpiry: "",
-    // placeOfIssue: "",
-    // passportFile: null,
-    photoFile: null,
-    // visaRequired: "No",
-    // currentAddress: "",
     permanentAddress: "",
+
+    passportNumber: "",
+    dateOfIssue: "",
+    dateOfExpiry: "",
+    placeOfIssue: "",
+    passportFile: null,
+
+    visaRequired: "",
+
+    photoFile: null,
   });
+
   const [errors, setErrors] = useState({});
   const [isRegionDisabled, setIsRegionDisabled] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -183,11 +186,21 @@ const ParticipantRegistrationForm = () => {
       setFormData((prev) => ({
         ...prev,
         passportNumber: "",
-        // dateOfIssue: "",
-        // dateOfExpiry: "",
-        // placeOfIssue: "",
-        // passportFile: null,
-        // visaRequired: "No",
+        dateOfIssue: "",
+        dateOfExpiry: "",
+        placeOfIssue: "",
+        passportFile: null,
+        visaRequired: "",
+      }));
+
+      setErrors((prev) => ({
+        ...prev,
+        passportNumber: null,
+        dateOfIssue: null,
+        dateOfExpiry: null,
+        placeOfIssue: null,
+        passportFile: null,
+        visaRequired: null,
       }));
     }
   }, [formData.selectedCountry]);
@@ -195,98 +208,176 @@ const ParticipantRegistrationForm = () => {
   // --- Handlers ---
 
   const validateForm = () => {
-    let newErrors = {};
-    let isValid = true;
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    const MAX_FILE_SIZE = 2 * 1024 * 1024; // 2MB
-    const allowedTypes = ["application/pdf"];
+    const newErrors = {};
 
-    // Personal Details
-    if (!formData.fullName.trim()) newErrors.fullName = "Full Name is required";
-    if (!formData.dob) newErrors.dob = "Date of Birth is required";
-    if (!formData.gender) newErrors.gender = "Gender is required";
-    // if (!formData.currentAddress.trim()) {
-    //   newErrors.currentAddress = "Current Address is required";
-    // }
-    if (!formData.permanentAddress.trim()) {
-      newErrors.permanentAddress = "Permanent Address is required";
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+    const MAX_FILE_SIZE = 2 * 1024 * 1024;
+
+    const PHOTO_TYPES = ["image/jpeg", "image/jpg", "image/png"];
+
+    const DOCUMENT_TYPES = [
+      "application/pdf",
+      "image/jpeg",
+      "image/jpg",
+      "image/png",
+    ];
+
+    const now = new Date();
+
+    const today = [
+      now.getFullYear(),
+      String(now.getMonth() + 1).padStart(2, "0"),
+      String(now.getDate()).padStart(2, "0"),
+    ].join("-");
+
+    // ==========================================
+    // PERSONAL DETAILS
+    // ==========================================
+
+    if (!formData.fullName.trim()) {
+      newErrors.fullName = "Full Name is required";
+    } else if (!/^[A-Z\s]+$/.test(formData.fullName)) {
+      newErrors.fullName = "Only uppercase letters and spaces are allowed";
+    } else if (formData.fullName.length > 200) {
+      newErrors.fullName = "Full name cannot exceed 200 characters";
     }
-    const normalizedEmail = formData.email.trim().toLowerCase();
+
+    if (!formData.dob) {
+      newErrors.dob = "Date of Birth is required";
+    } else if (formData.dob >= today) {
+      newErrors.dob = "Invalid date of birth";
+    }
+
+    if (!formData.gender) {
+      newErrors.gender = "Gender is required";
+    }
+
+    // ==========================================
+    // CONTACT DETAILS
+    // ==========================================
+
     if (!formData.email.trim()) {
       newErrors.email = "Email is required";
-    } else if (!emailRegex.test(normalizedEmail)) {
+    } else if (!emailRegex.test(formData.email.trim())) {
       newErrors.email = "Invalid email format";
     }
 
-    // Mobile validation
-    if (!formData.mobileNumber.trim()) {
-      newErrors.mobileNumber = "Mobile Number is required";
-    } else if (
-      formData.mobileNumber.length < 7 ||
-      formData.mobileNumber.length > 15
-    ) {
-      newErrors.mobileNumber = "Mobile number must be between 7 and 15 digits";
+    if (!/^\d{7,15}$/.test(formData.mobileNumber)) {
+      newErrors.mobileNumber = "Mobile number must contain 7 to 15 digits";
     }
 
-    // WhatsApp (Checking length)
-    if (!formData.whatsappNumber.trim()) {
-      newErrors.whatsappNumber = "WhatsApp Number is required";
-    } else if (
-      formData.whatsappNumber.length < 7 ||
-      formData.whatsappNumber.length > 15
-    ) {
-      newErrors.whatsappNumber =
-        "WhatsApp number must be between 7 and 15 digits";
+    if (!/^\d{7,15}$/.test(formData.whatsappNumber)) {
+      newErrors.whatsappNumber = "WhatsApp number must contain 7 to 15 digits";
     }
 
-    // Region
-    if (!formData.participantCategory)
-      newErrors.participantCategory = "Category is required";
+    // ==========================================
+    // PERMANENT ADDRESS
+    // ==========================================
+
+    if (!formData.permanentAddress.trim()) {
+      newErrors.permanentAddress = "Permanent Address is required";
+    } else if (formData.permanentAddress.length > 500) {
+      newErrors.permanentAddress = "Address cannot exceed 500 characters";
+    }
+
+    // ==========================================
+    // ORGANIZATIONAL DETAILS
+    // ==========================================
+
+    if (!formData.participantCategory) {
+      newErrors.participantCategory = "Participant category is required";
+    }
+
     if (!isRegionDisabled && !formData.selectedPranth) {
       newErrors.selectedPranth = "Pranth is required";
     }
 
-    // Responsibility
+    if (!formData.selectedCountry) {
+      newErrors.selectedCountry = "Country is required";
+    }
+
     if (!formData.currentResponsibility.trim()) {
       newErrors.currentResponsibility = "Current Responsibility is required";
     } else if (!/^[A-Za-z\s]+$/.test(formData.currentResponsibility)) {
       newErrors.currentResponsibility = "Only letters and spaces are allowed";
+    } else if (formData.currentResponsibility.length > 200) {
+      newErrors.currentResponsibility =
+        "Responsibility cannot exceed 200 characters";
     }
-    if (formData.selectedCountry !== "Oman") {
-      // Passport Details
+
+    // ==========================================
+    // PASSPORT DETAILS - NON-OMAN ONLY
+    // ==========================================
+
+    if (formData.selectedCountry && formData.selectedCountry !== "Oman") {
       if (!formData.passportNumber.trim()) {
         newErrors.passportNumber = "Passport Number is required";
-      } else if (formData.passportNumber.trim().length < 8) {
-        newErrors.passportNumber =
-          "Passport number must be greater than 8 characters";
       } else if (!/^[A-Za-z0-9]+$/.test(formData.passportNumber)) {
         newErrors.passportNumber =
           "Passport number must contain only letters and numbers";
       }
+
+      // Date of Issue
+      if (!formData.dateOfIssue) {
+        newErrors.dateOfIssue = "Passport issue date is required";
+      } else if (formData.dateOfIssue >= today) {
+        newErrors.dateOfIssue = "Issue date must be before today";
+      }
+
+      // Date of Expiry
+      if (!formData.dateOfExpiry) {
+        newErrors.dateOfExpiry = "Passport expiry date is required";
+      } else if (formData.dateOfExpiry <= today) {
+        newErrors.dateOfExpiry = "Passport must not be expired";
+      } else if (
+        formData.dateOfIssue &&
+        formData.dateOfExpiry <= formData.dateOfIssue
+      ) {
+        newErrors.dateOfExpiry = "Expiry date must be after issue date";
+      }
+
+      // Place of Issue
+      if (!formData.placeOfIssue.trim()) {
+        newErrors.placeOfIssue = "Passport place of issue is required";
+      } else if (formData.placeOfIssue.length > 100) {
+        newErrors.placeOfIssue = "Place of issue cannot exceed 100 characters";
+      }
+
+      // Visa Requirement
+      if (!["Yes", "No"].includes(formData.visaRequired)) {
+        newErrors.visaRequired = "Please select whether a visa is required";
+      }
+
+      // Passport Document
+      if (!formData.passportFile) {
+        newErrors.passportFile = "Passport document is required";
+      } else if (formData.passportFile.size === 0) {
+        newErrors.passportFile = "Passport document is empty";
+      } else if (formData.passportFile.size > MAX_FILE_SIZE) {
+        newErrors.passportFile = "Passport document exceeds 2MB";
+      } else if (!DOCUMENT_TYPES.includes(formData.passportFile.type)) {
+        newErrors.passportFile = "Only PDF, JPG, JPEG or PNG files are allowed";
+      }
     }
-    // --- File Validation ---
+
+    // ==========================================
+    // PARTICIPANT PHOTOGRAPH
+    // ==========================================
+
     if (!formData.photoFile) {
       newErrors.photoFile = "Passport size photo is required";
-    } else {
-      if (formData.photoFile.size > MAX_FILE_SIZE) {
-        newErrors.photoFile = "Photo exceeds 2MB limit";
-      }
-
-      if (
-        !["image/jpg", "image/jpeg", "image/png"].includes(
-          formData.photoFile.type,
-        )
-      ) {
-        newErrors.photoFile = "Only JPG, JPEG, or PNG files are allowed";
-      }
+    } else if (formData.photoFile.size === 0) {
+      newErrors.photoFile = "Photo is empty";
+    } else if (formData.photoFile.size > MAX_FILE_SIZE) {
+      newErrors.photoFile = "Photo exceeds 2MB limit";
+    } else if (!PHOTO_TYPES.includes(formData.photoFile.type)) {
+      newErrors.photoFile = "Only JPG, JPEG or PNG files are allowed";
     }
 
-    if (Object.keys(newErrors).length > 0) {
-      setErrors(newErrors);
-      isValid = false;
-    }
+    setErrors(newErrors);
 
-    return isValid;
+    return Object.keys(newErrors).length === 0;
   };
 
   const handleChange = (e) => {
@@ -332,54 +423,145 @@ const ParticipantRegistrationForm = () => {
 
   const handleFileChange = (e) => {
     const { name, files } = e.target;
-    const file = files[0];
-    const MAX_FILE_SIZE = 2 * 1024 * 1024; // 2MB
 
-    const stateKey =
-      name === "photoFile" || e.target.id === "photoFile"
-        ? "photoFile"
-        : "passportFile";
+    const file = files?.[0] || null;
 
-    setFormData((prev) => ({ ...prev, [stateKey]: file }));
+    const MAX_FILE_SIZE = 2 * 1024 * 1024;
 
-    if (file && file.size > MAX_FILE_SIZE) {
-      setErrors((prev) => ({
-        ...prev,
-        [stateKey]: "File size exceeds 2MB limit",
-      }));
-    } else {
-      setErrors((prev) => ({ ...prev, [stateKey]: null }));
+    const stateKey = name === "photoFile" ? "photoFile" : "passportFile";
+
+    const allowedTypes =
+      stateKey === "photoFile"
+        ? ["image/jpeg", "image/jpg", "image/png"]
+        : ["application/pdf", "image/jpeg", "image/jpg", "image/png"];
+
+    let errorMessage = null;
+
+    if (file) {
+      if (file.size === 0) {
+        errorMessage = "Selected file is empty";
+      } else if (file.size > MAX_FILE_SIZE) {
+        errorMessage = "File size exceeds 2MB limit";
+      } else if (!allowedTypes.includes(file.type)) {
+        errorMessage =
+          stateKey === "photoFile"
+            ? "Only JPG, JPEG or PNG files are allowed"
+            : "Only PDF, JPG, JPEG or PNG files are allowed";
+      }
+    }
+
+    setFormData((prev) => ({
+      ...prev,
+      [stateKey]: errorMessage ? null : file,
+    }));
+
+    setErrors((prev) => ({
+      ...prev,
+      [stateKey]: errorMessage,
+    }));
+
+    if (errorMessage) {
+      e.target.value = "";
     }
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+
     setStatusMessage(null);
-    setErrors({});
+
+    if (isSubmitting) return;
 
     if (!validateForm()) {
       setStatusMessage({
         type: "error",
         text: "Please fill in all required fields correctly.",
       });
-      window.scrollTo({ top: 0, behavior: "smooth" });
+
+      window.scrollTo({
+        top: 0,
+        behavior: "smooth",
+      });
+
       return;
     }
 
     setIsSubmitting(true);
 
     const dataToSend = new FormData();
-    Object.keys(formData).forEach((key) => {
-      if (key !== "passportFile" && key !== "photoFile") {
-        dataToSend.append(key, formData[key]);
-      }
-    });
-    if (formData.passportFile)
+
+    // ==========================================
+    // PERSONAL DETAILS
+    // ==========================================
+
+    dataToSend.append("fullName", formData.fullName.trim());
+
+    dataToSend.append("dob", formData.dob);
+    dataToSend.append("gender", formData.gender);
+
+    dataToSend.append("email", formData.email.trim().toLowerCase());
+
+    // ==========================================
+    // CONTACT DETAILS
+    // ==========================================
+
+    dataToSend.append("mobileCode", formData.mobileCode);
+
+    dataToSend.append("mobileNumber", formData.mobileNumber);
+
+    dataToSend.append("whatsappCode", formData.whatsappCode);
+
+    dataToSend.append("whatsappNumber", formData.whatsappNumber);
+
+    dataToSend.append("permanentAddress", formData.permanentAddress.trim());
+
+    // ==========================================
+    // ORGANIZATIONAL DETAILS
+    // ==========================================
+
+    dataToSend.append("participantCategory", formData.participantCategory);
+
+    dataToSend.append("selectedPranth", formData.selectedPranth);
+
+    dataToSend.append("selectedCountry", formData.selectedCountry);
+
+    dataToSend.append(
+      "currentResponsibility",
+      formData.currentResponsibility.trim(),
+    );
+
+    // ==========================================
+    // PASSPORT DETAILS - NON-OMAN ONLY
+    // ==========================================
+
+    if (formData.selectedCountry !== "Oman") {
+      dataToSend.append(
+        "passportNumber",
+        formData.passportNumber.trim().toUpperCase(),
+      );
+
+      dataToSend.append("dateOfIssue", formData.dateOfIssue);
+
+      dataToSend.append("dateOfExpiry", formData.dateOfExpiry);
+
+      dataToSend.append("placeOfIssue", formData.placeOfIssue.trim());
+
+      dataToSend.append("visaRequired", formData.visaRequired);
+
       dataToSend.append("passportFile", formData.passportFile);
-    if (formData.photoFile) dataToSend.append("photoFile", formData.photoFile);
-    for (let pair of dataToSend.entries()) {
-      console.log(pair[0] + ": " + pair[1]);
     }
+
+    // ==========================================
+    // PHOTOGRAPH
+    // ==========================================
+
+    dataToSend.append("photoFile", formData.photoFile);
+
+    // ==========================================
+    // API REQUEST
+    // ==========================================
+
+    let registrationSucceeded = false;
 
     try {
       const response = await fetch(
@@ -387,38 +569,77 @@ const ParticipantRegistrationForm = () => {
         {
           method: "POST",
           body: dataToSend,
-          credentials: "include", // Include cookies if your backend uses them for sessions
+          credentials: "include",
         },
       );
 
-      const result = await response.json();
+      const result = await response.json().catch(() => ({}));
 
       if (response.ok) {
-        setStatusMessage({ type: "success", text: "Registration successful!" });
-        window.scrollTo({ top: 0, behavior: "smooth" });
+        registrationSucceeded = true;
+
+        setStatusMessage({
+          type: "success",
+          text: "Registration successful! Your application is pending admin approval.",
+        });
+
+        window.scrollTo({
+          top: 0,
+          behavior: "smooth",
+        });
+
         setTimeout(() => {
           navigate("/login");
         }, 2000);
       } else {
-        if (result.errors) {
-          setErrors(result.errors);
-          setStatusMessage({
-            type: "error",
-            text: result.detail || "Please fix the errors below.",
+        let errorMessage = "Registration failed.";
+
+        if (typeof result.detail === "string") {
+          errorMessage = result.detail;
+        } else if (Array.isArray(result.detail)) {
+          errorMessage = result.detail.map((error) => error.msg).join(", ");
+
+          const fieldErrors = {};
+
+          result.detail.forEach((error) => {
+            const field = error.loc?.at(-1);
+
+            if (field) {
+              fieldErrors[field] = error.msg;
+            }
           });
-        } else {
-          setStatusMessage({
-            type: "error",
-            text: result.detail || "Registration failed.",
-          });
+
+          setErrors(fieldErrors);
         }
-        window.scrollTo({ top: 0, behavior: "smooth" });
+
+        if (result.errors && typeof result.errors === "object") {
+          setErrors(result.errors);
+        }
+
+        setStatusMessage({
+          type: "error",
+          text: errorMessage,
+        });
+
+        window.scrollTo({
+          top: 0,
+          behavior: "smooth",
+        });
       }
-    } catch (error) {
-      setStatusMessage({ type: "error", text: "Network connection failed." });
-      window.scrollTo({ top: 0, behavior: "smooth" });
+    } catch {
+      setStatusMessage({
+        type: "error",
+        text: "Network connection failed. Please try again.",
+      });
+
+      window.scrollTo({
+        top: 0,
+        behavior: "smooth",
+      });
     } finally {
-      setIsSubmitting(false);
+      if (!registrationSucceeded) {
+        setIsSubmitting(false);
+      }
     }
   };
 
@@ -725,155 +946,182 @@ const ParticipantRegistrationForm = () => {
           </div>
 
           {/* --- Section 3: Passport Details --- */}
+
+          {/* --- Section 3: Passport Details --- */}
+
           {formData.selectedCountry && formData.selectedCountry !== "Oman" && (
-            <>
-              <div>
-                <div>
-                  <h3 className="text-xl font-semibold text-gray-800 border-b pb-2 mb-6 flex items-center gap-2">
-                    <FileText className="w-5 h-5 text-blue-600" /> Passport
-                    Information
-                  </h3>
+            <div>
+              <h3 className="text-xl font-semibold text-gray-800 border-b pb-2 mb-6 flex items-center gap-2">
+                <FileText className="w-5 h-5 text-blue-600" />
+                Passport Information
+              </h3>
 
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                    <div className="md:col-span-1">
-                      <InputGroup
-                        label="Passport Number"
-                        required
-                        error={errors.passportNumber}
-                      >
-                        <input
-                          type="text"
-                          name="passportNumber"
-                          value={formData.passportNumber}
-                          onChange={handleChange}
-                          className={inputClasses(
-                            false,
-                            false,
-                            !!errors.passportNumber,
-                          )}
-                        />
-                      </InputGroup>
-                    </div>
-                    {/* <div className="md:col-span-1">
-                      <InputGroup
-                        label="Date of Issue"
-                        required
-                        error={errors.dateOfIssue}
-                      >
-                        <input
-                          type="date"
-                          name="dateOfIssue"
-                          value={formData.dateOfIssue}
-                          onChange={handleChange}
-                          className={inputClasses(
-                            false,
-                            false,
-                            !!errors.dateOfIssue,
-                          )}
-                        />
-                      </InputGroup>
-                    </div>
-                    <div className="md:col-span-1">
-                      <InputGroup
-                        label="Date of Expiry"
-                        required
-                        error={errors.dateOfExpiry}
-                      >
-                        <input
-                          type="date"
-                          name="dateOfExpiry"
-                          value={formData.dateOfExpiry}
-                          onChange={handleChange}
-                          className={inputClasses(
-                            false,
-                            false,
-                            !!errors.dateOfExpiry,
-                          )}
-                        />
-                      </InputGroup>
-                    </div>
-                    <div className="md:col-span-2">
-                      <InputGroup
-                        label="Place of Issue"
-                        required
-                        error={errors.placeOfIssue}
-                      >
-                        <input
-                          type="text"
-                          name="placeOfIssue"
-                          value={formData.placeOfIssue}
-                          onChange={handleChange}
-                          className={inputClasses(
-                            false,
-                            false,
-                            !!errors.placeOfIssue,
-                          )}
-                        />
-                      </InputGroup>
-                    </div>
-                    <div className="md:col-span-1">
-                      <InputGroup label="Visa Required?" required>
-                        <select
-                          name="visaRequired"
-                          value={formData.visaRequired}
-                          onChange={handleChange}
-                          className={inputClasses(false)}
-                          disabled={formData.selectedCountry === "Oman"}
-                        >
-                          <option value="No">No</option>
-                          <option value="Yes">Yes</option>
-                        </select>
-                      </InputGroup>
-                    </div> */}
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                {/* PASSPORT NUMBER */}
 
-                    {/* PASSPORT COPY UPLOAD */}
-                    {/* <div className="col-span-1 md:col-span-3">
-                      <label className="block text-sm font-medium text-gray-700 mb-1">
-                        Upload Passport Copy (.pdf){" "}
-                        <span className="text-red-500">*</span>
-                      </label>
-                      <div
-                        className={`mt-1 flex justify-center px-6 pt-5 pb-6 border-2 border-dashed rounded-lg transition-colors cursor-pointer
-                         ${errors.passportFile ? "border-red-500 bg-red-50" : "border-gray-300 bg-gray-50 hover:bg-gray-100"}`}
-                      >
-                        <div className="space-y-1 text-center">
-                          <Upload
-                            className={`mx-auto h-12 w-12 ${errors.passportFile ? "text-red-400" : "text-gray-400"}`}
-                          />
-                          <div className="flex text-sm text-gray-600 justify-center">
-                            <label
-                              htmlFor="file-upload"
-                              className="relative cursor-pointer rounded-md font-medium text-blue-600 hover:text-blue-500"
-                            >
-                              <span>Upload a file</span>
-                              <input
-                                id="file-upload"
-                                name="file-upload"
-                                type="file"
-                                className="sr-only"
-                                accept=".pdf"
-                                onChange={handleFileChange}
-                              />
-                            </label>
-                          </div>
-                          <p className="text-xs text-gray-500">PDF up to 2MB</p>
-                          {formData.passportFile && (
-                            <p className="text-sm text-green-600 font-semibold mt-2">
-                              Selected: {formData.passportFile.name}
-                            </p>
-                          )}
-                          {errors.passportFile && (
-                            <p className="text-sm text-red-600 font-semibold mt-2 animate-pulse">
-                              {errors.passportFile}
-                            </p>
-                          )}
-                        </div>
-                      </div>
-                    </div> */}
-                  </div>
+                <InputGroup
+                  label="Passport Number"
+                  required
+                  error={errors.passportNumber}
+                >
+                  <input
+                    type="text"
+                    name="passportNumber"
+                    value={formData.passportNumber}
+                    onChange={handleChange}
+                    className={inputClasses(
+                      false,
+                      false,
+                      !!errors.passportNumber,
+                    )}
+                    placeholder="Enter passport number"
+                  />
+                </InputGroup>
+
+                {/* DATE OF ISSUE */}
+
+                <InputGroup
+                  label="Date of Issue"
+                  required
+                  error={errors.dateOfIssue}
+                >
+                  <input
+                    type="date"
+                    name="dateOfIssue"
+                    value={formData.dateOfIssue}
+                    onChange={handleChange}
+                    className={inputClasses(false, false, !!errors.dateOfIssue)}
+                  />
+                </InputGroup>
+
+                {/* DATE OF EXPIRY */}
+
+                <InputGroup
+                  label="Date of Expiry"
+                  required
+                  error={errors.dateOfExpiry}
+                >
+                  <input
+                    type="date"
+                    name="dateOfExpiry"
+                    value={formData.dateOfExpiry}
+                    onChange={handleChange}
+                    className={inputClasses(
+                      false,
+                      false,
+                      !!errors.dateOfExpiry,
+                    )}
+                  />
+                </InputGroup>
+
+                {/* PLACE OF ISSUE */}
+
+                <div className="md:col-span-2">
+                  <InputGroup
+                    label="Place of Issue"
+                    required
+                    error={errors.placeOfIssue}
+                  >
+                    <input
+                      type="text"
+                      name="placeOfIssue"
+                      value={formData.placeOfIssue}
+                      onChange={handleChange}
+                      maxLength={100}
+                      className={inputClasses(
+                        false,
+                        false,
+                        !!errors.placeOfIssue,
+                      )}
+                      placeholder="Enter place of issue"
+                    />
+                  </InputGroup>
+                </div>
+
+                {/* VISA REQUIREMENT */}
+
+                <InputGroup
+                  label="Visa Required?"
+                  required
+                  error={errors.visaRequired}
+                >
+                  <select
+                    name="visaRequired"
+                    value={formData.visaRequired}
+                    onChange={handleChange}
+                    className={inputClasses(
+                      false,
+                      false,
+                      !!errors.visaRequired,
+                    )}
+                  >
+                    <option value="">-- Select --</option>
+                    <option value="Yes">Yes</option>
+                    <option value="No">No</option>
+                  </select>
+                </InputGroup>
+
+                {/* PASSPORT DOCUMENT UPLOAD */}
+
+                <div className="col-span-1 md:col-span-3">
+                  <label
+                    htmlFor="passportFile"
+                    className="block text-sm font-medium text-gray-700 mb-1"
+                  >
+                    Upload Passport Copy <span className="text-red-500">*</span>
+                  </label>
+
+                  <label
+                    htmlFor="passportFile"
+                    className={`mt-1 flex justify-center px-6 pt-5 pb-6
+              border-2 border-dashed rounded-lg
+              transition-colors cursor-pointer
+              ${
+                errors.passportFile
+                  ? "border-red-500 bg-red-50"
+                  : "border-gray-300 bg-gray-50 hover:bg-gray-100"
+              }`}
+                  >
+                    <div className="space-y-2 text-center">
+                      <Upload
+                        className={`mx-auto h-12 w-12 ${
+                          errors.passportFile ? "text-red-400" : "text-gray-400"
+                        }`}
+                      />
+
+                      <span className="text-sm font-medium text-blue-600">
+                        Upload passport document
+                      </span>
+
+                      <input
+                        id="passportFile"
+                        name="passportFile"
+                        type="file"
+                        accept=".pdf,.jpg,.jpeg,.png"
+                        className="sr-only"
+                        onChange={handleFileChange}
+                      />
+
+                      <p className="text-xs text-gray-500">
+                        PDF, JPG, JPEG or PNG up to 2MB
+                      </p>
+
+                      {formData.passportFile && (
+                        <p className="text-sm text-green-600 font-semibold">
+                          Selected: {formData.passportFile.name}
+                        </p>
+                      )}
+                    </div>
+                  </label>
+
+                  {errors.passportFile && (
+                    <p className="mt-2 text-sm text-red-600">
+                      {errors.passportFile}
+                    </p>
+                  )}
                 </div>
               </div>
-            </>
+            </div>
           )}
           {/* PASSPORT SIZE PHOTO */}
           <div className="col-span-1 md:col-span-3">

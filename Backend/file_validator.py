@@ -1,43 +1,65 @@
-import magic  
+
+import magic
 
 from fastapi import UploadFile, HTTPException
 
-MAX_FILE_SIZE = 2 * 1024 * 1024 
+MAX_FILE_SIZE = 2 * 1024 * 1024
 
-ALLOWED_MIME_TYPES = [
-    "application/pdf", 
-    "image/jpeg", 
-    "image/jpg", 
-    "image/png"
-]
+ALLOWED_PHOTO_TYPES = {
+    "image/jpeg",
+    "image/png",
+}
 
-async def validate_file(file: UploadFile):
-    """
-    Validates file size and real file type (Magic Numbers).
-    """
-    
-    # --- 1. CHECK FILE SIZE ---
-    # We read the file to check its size. 
-    # Note: This loads the file into RAM. For very large files, we'd chunk it.
-    file.file.seek(0, 2) # Move cursor to end
-    file_size = file.file.tell() # Get position (size)
-    await file.seek(0) # Reset cursor to start
-    
+ALLOWED_DOCUMENT_TYPES = {
+    "application/pdf",
+    "image/jpeg",
+    "image/png",
+}
+
+ALLOWED_MIME_TYPES = ALLOWED_DOCUMENT_TYPES
+
+
+async def validate_file(
+    file: UploadFile,
+    allowed_types=None
+):
+    if allowed_types is None:
+        allowed_types = ALLOWED_MIME_TYPES
+
+    if not file or not file.filename:
+        raise HTTPException(
+            status_code=400,
+            detail="File is required"
+        )
+
+    # Check file size
+    await file.seek(0)
+    file.file.seek(0, 2)
+    file_size = file.file.tell()
+    await file.seek(0)
+
+    if file_size == 0:
+        raise HTTPException(
+            status_code=400,
+            detail="Uploaded file is empty"
+        )
+
     if file_size > MAX_FILE_SIZE:
-        raise HTTPException(status_code=400, detail=f"File too large. Max size is 2MB. Your file is {file_size / 1024 / 1024:.2f}MB")
+        raise HTTPException(
+            status_code=400,
+            detail="File too large. Maximum size is 2MB"
+        )
 
-    # --- 2. CHECK REAL FILE TYPE (Magic Numbers) ---
-    # We read the first 2KB (header) to identify the real file type
+    # Validate actual file content
     header = await file.read(2048)
-    await file.seek(0) # Reset cursor again so we can save it later!
+    await file.seek(0)
 
-    # Identify MIME type from the header bytes
     mime = magic.from_buffer(header, mime=True)
 
-    if mime not in ALLOWED_MIME_TYPES:
+    if mime not in allowed_types:
         raise HTTPException(
-            status_code=400, 
-            detail=f"Invalid file type ({mime}). Only PDF, JPG, and JPEG are allowed."
+            status_code=400,
+            detail=f"Invalid file type: {mime}"
         )
 
     return True

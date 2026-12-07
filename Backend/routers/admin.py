@@ -6,7 +6,7 @@ from sqlalchemy.future import select
 from sqlalchemy.orm import selectinload,joinedload
 from sqlalchemy import desc, select, func,  delete, case
 from utils.security import decrypt_data 
-from utils.dependencies import get_current_user
+from utils.dependencies import get_current_user, require_admin, protect_privileged_user
 from models import User, Participant, Volunteer, Pranth
 from schemas import VolunteerApproveRequest, BulkParticipantAccessUpdate, BulkMailSchema
 from database import get_db
@@ -68,11 +68,18 @@ async def generate_badge(db, entity_type: str, prefix: str):
     return badge_id
 
 def is_admin(user: User):
-    v = user.volunteer
-    return (
-        v and
-        v.team_id is None and
-        v.role.role_name == "Admin"
+
+    if not user or user.is_blacklisted:
+        return False
+
+    volunteer = user.volunteer
+
+    return bool(
+        volunteer
+        and volunteer.role
+        and volunteer.team_id is None
+        and volunteer.approval_status == "Approved"
+        and volunteer.role.role_name in ["Master", "Admin"]
     )
 
 @router.get("/dashboard")
@@ -227,7 +234,7 @@ async def get_admin_dashboard(
         "pranth_summary": pranth_summary
     }
 
-@router.get("/pending-approvals")
+@router.get("/pending-approvals", dependencies=[Depends(require_admin)])
 async def get_pending_approvals(db: AsyncSession = Depends(get_db)):
 
     # =========================
@@ -289,13 +296,14 @@ async def get_pending_approvals(db: AsyncSession = Depends(get_db)):
         "volunteers": volunteer_data,
     }
 
-@router.post("/approve/participant/{user_id}")
+@router.post("/approve/participant/{user_id}", dependencies=[Depends(require_admin)])
 async def approve_participant(
     user_id: int,
     background_tasks: BackgroundTasks,
     db: AsyncSession = Depends(get_db),
 ):
 
+    await protect_privileged_user(user_id, db)
     result = await db.execute(
         select(models.Participant)
         .where(models.Participant.user_id == user_id)
@@ -360,7 +368,7 @@ async def approve_participant(
 
     return {"message": "Participant approved + badge assigned"}
 
-@router.post("/approve/volunteer/{user_id}")
+@router.post("/approve/volunteer/{user_id}", dependencies=[Depends(require_admin)])
 async def approve_volunteer(
     user_id: int,
     background_tasks: BackgroundTasks,
@@ -368,6 +376,7 @@ async def approve_volunteer(
     db: AsyncSession = Depends(get_db),
 ):
 
+    await protect_privileged_user(user_id, db)
     result = await db.execute(
         select(models.Volunteer)
         .where(models.Volunteer.user_id == user_id)
@@ -427,13 +436,14 @@ async def approve_volunteer(
 
     return {"message": "Volunteer approved + badge assigned"}
 
-@router.post("/reject/participant/{user_id}")
+@router.post("/reject/participant/{user_id}", dependencies=[Depends(require_admin)])
 async def reject_participant(
     user_id: int,
     reason: str = Query(...),  # 👈 GET reason from query params
     background_tasks: BackgroundTasks = BackgroundTasks(),
     db: AsyncSession = Depends(get_db),
 ):
+    await protect_privileged_user(user_id, db)
     result = await db.execute(
         select(models.Participant)
         .where(models.Participant.user_id == user_id)
@@ -463,7 +473,7 @@ async def reject_participant(
 
     return {"message": "Participant rejected + email sent"}
 
-@router.post("/reject/volunteer/{user_id}")
+@router.post("/reject/volunteer/{user_id}", dependencies=[Depends(require_admin)])
 async def reject_volunteer(
     user_id: int,
     reason: str = Query(...),
@@ -471,6 +481,7 @@ async def reject_volunteer(
     db: AsyncSession = Depends(get_db),
 ):
 
+    await protect_privileged_user(user_id, db)
     result = await db.execute(
         select(models.Volunteer)
         .where(models.Volunteer.user_id == user_id)
@@ -502,7 +513,7 @@ async def reject_volunteer(
 
     return {"message": "Volunteer rejected + email sent"}
 
-@router.get("/participants")
+@router.get("/participants", dependencies=[Depends(require_admin)])
 async def get_participants(db: AsyncSession = Depends(get_db)):
 
     result = await db.execute(
@@ -551,7 +562,7 @@ async def get_participants(db: AsyncSession = Depends(get_db)):
 
     return data
 
-@router.get("/volunteer-management")
+@router.get("/volunteer-management", dependencies=[Depends(require_admin)])
 async def volunteer_management(
     db: AsyncSession = Depends(get_db)
 ):
@@ -597,7 +608,7 @@ async def volunteer_management(
         print("ERROR:", e)
         raise HTTPException(500, str(e))
 
-@router.get("/team-overview")
+@router.get("/team-overview", dependencies=[Depends(require_admin)])
 async def admin_team_overview(
     name: str = Query(...),
     db: AsyncSession = Depends(get_db)
@@ -780,7 +791,7 @@ async def export_participants_excel(
         # =========================
         # 🔒 ADMIN CHECK
         # =========================
-        if not user or not user.volunteer or user.volunteer.role.role_name != "Admin":
+        if not is_admin(user):
             raise HTTPException(403, "Only admin can export data")
 
         # =========================
@@ -901,7 +912,7 @@ async def export_volunteers(
         )
 
         # Admin → all
-        if role.role_name == "Admin":
+        if role.role_name in ["Master", "Admin"]:
             pass
 
         # Team Lead → only team
@@ -993,7 +1004,7 @@ async def export_accompanying(
         )
         role = role_result.scalars().first()
 
-        if not role or role.role_name != "Admin":
+        if not role or role.role_name not in ["Master", "Admin"]:
             raise HTTPException(403, "Only admin can export")
 
         # =========================
@@ -1495,7 +1506,7 @@ async def delete_user(
                 status_code=400,
                 detail="You cannot delete yourself"
             )
-
+        await protect_privileged_user(user_id, db)
 
         # =========================
         # FETCH USER
@@ -1784,6 +1795,7 @@ async def delete_rejected_participant(
     current_user:models.User = Depends(get_current_user)
 ):
 
+    await protect_privileged_user(user_id, db)
     if not is_admin(current_user):
         raise HTTPException(
             status_code=403,

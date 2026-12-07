@@ -19,14 +19,25 @@ from email_utils import send_p_registration_email
 from database import get_db
 from datetime import date
 from pathlib import Path
+import logging
 
+from sqlalchemy.exc import IntegrityError
+
+from file_validator import (
+    validate_file as validate_registration_file,
+    ALLOWED_PHOTO_TYPES,
+    ALLOWED_DOCUMENT_TYPES
+)
 router = APIRouter(prefix="/participant", tags=["Participant"])
+logger = logging.getLogger(__name__)
 
 UPLOAD_DIR1 = Path("uploads/visas")
 ALLOWED_MIME_TYPES = ["image/jpeg", "image/png", "application/pdf"]
 MAX_FILE_SIZE = 2 * 1024 * 1024
 
 PROFILE_UPLOAD_DIR = "uploads/participant/photos"
+
+
 
 def is_same_identity(user, email_hash, mobile_hash, whatsapp_hash,
                      mobileCode, whatsappCode):
@@ -124,6 +135,7 @@ async def generate_badge(db, category_name: str):
         if not result.scalars().first():
             return badge
 
+
 @router.post("/register")
 async def register_participant(
     background_tasks: BackgroundTasks,
@@ -146,271 +158,620 @@ async def register_participant(
     currentResponsibility: str = Form(...),
 
     passportNumber: str = Form(None),
-    # dateOfIssue: date = Form(None),
-    # dateOfExpiry: date = Form(None),
-    # placeOfIssue: str = Form(None),
+    dateOfIssue: date = Form(None),
+    dateOfExpiry: date = Form(None),
+    placeOfIssue: str = Form(None),
 
-    # visaRequired: str = Form(...),
+    visaRequired: str = Form(None),
 
-    # passportFile: UploadFile = File(None),
+    passportFile: UploadFile = File(None),
     photoFile: UploadFile = File(...),
 
     db: AsyncSession = Depends(get_db)
-):
+    ):
+
+    saved_files = []
+
+    # ==========================================
+    # NORMALIZE INPUTS
+    # ==========================================
+
+    fullName = fullName.strip()
+    email = email.strip()
+    mobileNumber = mobileNumber.strip()
+    whatsappNumber = whatsappNumber.strip()
+    permanentAddress = permanentAddress.strip()
+    currentResponsibility = currentResponsibility.strip()
+
+    if passportNumber:
+        passportNumber = passportNumber.strip()
+
+    if placeOfIssue:
+        placeOfIssue = placeOfIssue.strip()
+
+    today = date.today()
+
+    # ==========================================
+    # PERSONAL DETAILS VALIDATION
+    # ==========================================
+
     try:
         TypeAdapter(EmailStr).validate_python(email)
     except Exception:
-        raise HTTPException(status_code=400, detail="Invalid email format")
-    # ✅ ADD THIS BLOCK HERE
-    if photoFile:
-        await validate_file(photoFile)
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid email format"
+        )
 
-    # if selectedCountry != "Oman" and passportFile:
-    #     await validate_file(passportFile)
-    
+    if not fullName or not re.fullmatch(
+        r"[A-Z\s]+", fullName
+    ):
+        raise HTTPException(
+            400,
+            "Full name must contain uppercase letters only"
+        )
 
-    if not re.match(r"^[A-Z\s]+$", fullName):
-        raise HTTPException(400, "Full name must be uppercase letters only")
-    
-    if not re.match(r"^\d{7,15}$", mobileNumber):
-        raise HTTPException(400, "Invalid mobile number")
+    if len(fullName) > 200:
+        raise HTTPException(
+            400,
+            "Full name cannot exceed 200 characters"
+        )
 
-    if not re.match(r"^\d{7,15}$", whatsappNumber):
-        raise HTTPException(400, "Invalid whatsapp number")
-    if selectedCountry != "Oman":
-        if not passportNumber or not re.match(r"^[A-Za-z0-9]+$", passportNumber):
-            raise HTTPException(400, "Invalid passport number")
-        
-    if not re.match(r"^[A-Za-z\s]+$", currentResponsibility):
-        raise HTTPException(400, "Invalid responsibility")
-    
-    # today = date.today()
+    if dob >= today:
+        raise HTTPException(
+            400,
+            "Invalid date of birth"
+        )
 
-    # if selectedCountry != "Oman":
-    #     if dateOfIssue >= today:
-    #         raise HTTPException(400, "Date of issue must be before today")
+    if not gender.strip() or len(gender) > 20:
+        raise HTTPException(
+            400,
+            "Invalid gender"
+        )
 
-    #     if dateOfExpiry <= today:
-    #         raise HTTPException(400, "Expiry must be after today")
+    if not re.fullmatch(r"\d{7,15}", mobileNumber):
+        raise HTTPException(
+            400,
+            "Invalid mobile number"
+        )
 
-    #     if dateOfIssue >= dateOfExpiry:
-    #         raise HTTPException(400, "Expiry must be after issue date")
-    try:
-        # =========================
-        # 🔐 HASH (FOR SEARCH)
-        # =========================
-        email_hash = hash_for_search(email)
-        mobile_hash = hash_for_search(mobileNumber)
-        whatsapp_hash = hash_for_search(whatsappNumber)
-        passport_hash = hash_for_search(passportNumber) if passportNumber else None
+    if not re.fullmatch(r"\d{7,15}", whatsappNumber):
+        raise HTTPException(
+            400,
+            "Invalid WhatsApp number"
+        )
 
-        # =========================
-        # 🚫 DUPLICATE CHECKS
-        # =========================
-        existing_user = (await db.execute(
-            select(models.User).where(
-                (models.User.email_hash == email_hash) |
-                (models.User.mobile_hash == mobile_hash) |
-                (models.User.whatsapp_hash == whatsapp_hash)
+    if not re.fullmatch(r"\+\d{1,4}", mobileCode):
+        raise HTTPException(
+            400,
+            "Invalid mobile country code"
+        )
+
+    if not re.fullmatch(r"\+\d{1,4}", whatsappCode):
+        raise HTTPException(
+            400,
+            "Invalid WhatsApp country code"
+        )
+
+    if not permanentAddress:
+        raise HTTPException(
+            400,
+            "Permanent address is required"
+        )
+
+    if len(permanentAddress) > 500:
+        raise HTTPException(
+            400,
+            "Permanent address cannot exceed 500 characters"
+        )
+
+    if not currentResponsibility or not re.fullmatch(
+        r"[A-Za-z\s]+", currentResponsibility
+    ):
+        raise HTTPException(
+            400,
+            "Invalid current responsibility"
+        )
+
+    if len(currentResponsibility) > 200:
+        raise HTTPException(
+            400,
+            "Current responsibility is too long"
+        )
+
+    # ==========================================
+    # PARTICIPANT CATEGORY VALIDATION
+    # ==========================================
+
+    allowed_categories = {
+        "Pranth",
+        "Arab Region",
+        "Viswa Vibhag",
+        "Bharat"
+    }
+
+    if participantCategory not in allowed_categories:
+        raise HTTPException(
+            400,
+            "Invalid participant category"
+        )
+
+    if participantCategory in {"Viswa Vibhag", "Bharat"}:
+        selectedPranth = "NA"
+        selectedCountry = "NA"
+
+    elif selectedPranth == "NA" or selectedCountry == "NA":
+        raise HTTPException(
+            400,
+            "Pranth and country are required"
+        )
+
+    # ==========================================
+    # PHOTOGRAPH VALIDATION
+    # ==========================================
+
+    await validate_registration_file(
+        photoFile,
+        ALLOWED_PHOTO_TYPES
+    )
+
+    # ==========================================
+    # PASSPORT AND VISA VALIDATION
+    # ==========================================
+
+    is_oman = selectedCountry == "Oman"
+
+    if is_oman:
+
+        # Oman participants do not require
+        # passport or visa details.
+
+        passportNumber = None
+        dateOfIssue = None
+        dateOfExpiry = None
+        placeOfIssue = None
+        passportFile = None
+
+        final_visa_required = False
+
+    else:
+
+        if not passportNumber:
+            raise HTTPException(
+                400,
+                "Passport number is required"
             )
-        )).scalars().first()
 
-        if existing_user:
-            # 🔴 Identity mismatch → reject
-            if not (
-                existing_user.email_hash == email_hash and
-                existing_user.mobile_hash == mobile_hash and
-                existing_user.whatsapp_hash == whatsapp_hash and
-                existing_user.mobile_code == mobileCode and
-                existing_user.whatsapp_code == whatsappCode
-            ):
-                if (await db.execute(
-                    select(models.User).where(models.User.email_hash == email_hash)
-                )).scalars().first():
-                    raise HTTPException(400, "Email already exists")
+        if not re.fullmatch(
+            r"[A-Za-z0-9]+", passportNumber
+        ):
+            raise HTTPException(
+                400,
+                "Invalid passport number"
+            )
 
-                if (await db.execute(
-                    select(models.User).where(models.User.mobile_hash == mobile_hash)
-                )).scalars().first():
-                    raise HTTPException(400, "Mobile already exists")
+        if not dateOfIssue:
+            raise HTTPException(
+                400,
+                "Passport issue date is required"
+            )
 
-                if (await db.execute(
-                    select(models.User).where(models.User.whatsapp_hash == whatsapp_hash)
-                )).scalars().first():
-                    raise HTTPException(400, "Whatsapp already exists")                
+        if not dateOfExpiry:
+            raise HTTPException(
+                400,
+                "Passport expiry date is required"
+            )
 
-            # 🔴 Check if already participant (IMPORTANT: no lazy loading)
-            existing_participant = (await db.execute(
-                select(models.Participant).where(
-                    models.Participant.user_id == existing_user.id
+        if not placeOfIssue:
+            raise HTTPException(
+                400,
+                "Passport place of issue is required"
+            )
+
+        if len(placeOfIssue) > 100:
+            raise HTTPException(
+                400,
+                "Passport place of issue is too long"
+            )
+
+        if dateOfIssue >= today:
+            raise HTTPException(
+                400,
+                "Passport issue date must be before today"
+            )
+
+        if dateOfExpiry <= today:
+            raise HTTPException(
+                400,
+                "Passport must not be expired"
+            )
+
+        if dateOfIssue >= dateOfExpiry:
+            raise HTTPException(
+                400,
+                "Passport expiry must be after issue date"
+            )
+
+        if not passportFile:
+            raise HTTPException(
+                400,
+                "Passport document is required"
+            )
+
+        await validate_registration_file(
+            passportFile,
+            ALLOWED_DOCUMENT_TYPES
+        )
+
+        if visaRequired not in {"Yes", "No"}:
+            raise HTTPException(
+                400,
+                "Please specify whether a visa is required"
+            )
+
+        final_visa_required = visaRequired == "Yes"
+
+    try:
+
+        # ==========================================
+        # MASTER DATA VALIDATION
+        # ==========================================
+
+        category = (
+            await db.execute(
+                select(models.ParticipantCategory).where(
+                    models.ParticipantCategory.name
+                    == participantCategory
                 )
-            )).scalars().first()
+            )
+        ).scalars().first()
+
+        pranth = (
+            await db.execute(
+                select(models.Pranth).where(
+                    models.Pranth.name == selectedPranth
+                )
+            )
+        ).scalars().first()
+
+        country = (
+            await db.execute(
+                select(models.Country).where(
+                    models.Country.name == selectedCountry
+                )
+            )
+        ).scalars().first()
+
+        if not category:
+            raise HTTPException(
+                400,
+                "Participant category not found"
+            )
+
+        if not pranth:
+            raise HTTPException(
+                400,
+                "Invalid Pranth"
+            )
+
+        if not country:
+            raise HTTPException(
+                400,
+                "Invalid country"
+            )
+
+        if pranth.country_id != country.id:
+            raise HTTPException(
+                400,
+                "Selected Pranth does not belong to the country"
+            )
+
+        # ==========================================
+        # HASH SENSITIVE INFORMATION
+        # ==========================================
+
+        email_hash = hash_for_search(email)
+
+        mobile_hash = hash_for_search(
+            mobileNumber
+        )
+
+        whatsapp_hash = hash_for_search(
+            whatsappNumber
+        )
+
+        passport_hash = (
+            hash_for_search(passportNumber.upper())
+            if passportNumber else None
+        )
+
+        # ==========================================
+        # EXISTING USER CHECK
+        # ==========================================
+
+        existing_users = (
+            await db.execute(
+                select(models.User).where(
+                    (models.User.email_hash == email_hash)
+                    |
+                    (models.User.mobile_hash == mobile_hash)
+                    |
+                    (models.User.whatsapp_hash == whatsapp_hash)
+                )
+            )
+        ).scalars().all()
+
+        existing_user = None
+
+        if existing_users:
+
+            if len(existing_users) > 1:
+                raise HTTPException(
+                    400,
+                    "Contact details conflict with existing accounts"
+                )
+
+            existing_user = existing_users[0]
+
+            if not is_same_identity(
+                existing_user,
+                email_hash,
+                mobile_hash,
+                whatsapp_hash,
+                mobileCode,
+                whatsappCode
+            ):
+                raise HTTPException(
+                    400,
+                    "Email, mobile or WhatsApp number already exists"
+                )
+
+            if existing_user.is_blacklisted:
+                raise HTTPException(
+                    403,
+                    "Registration is not permitted for this account"
+                )
+
+            existing_participant = (
+                await db.execute(
+                    select(models.Participant).where(
+                        models.Participant.user_id
+                        == existing_user.id
+                    )
+                )
+            ).scalars().first()
 
             if existing_participant:
-                raise HTTPException(400, "Already registered as participant")
+                raise HTTPException(
+                    400,
+                    "Already registered as participant"
+                )
 
-            user = existing_user  # ✅ reuse user
+            user = existing_user
 
         else:
-            user = None        
-                
-        # if (await db.execute(
-        #     select(models.User).where(models.User.email_hash == email_hash)
-        # )).scalars().first():
-        #     raise HTTPException(400, "Email already exists")
+            user = None
 
-        # if (await db.execute(
-        #     select(models.User).where(models.User.mobile_hash == mobile_hash)
-        # )).scalars().first():
-        #     raise HTTPException(400, "Mobile already exists")
-
-        # if (await db.execute(
-        #     select(models.User).where(models.User.whatsapp_hash == whatsapp_hash)
-        # )).scalars().first():
-        #     raise HTTPException(400, "Whatsapp already exists")
+        # ==========================================
+        # DUPLICATE PASSPORT CHECK
+        # ==========================================
 
         if passport_hash:
-            if (await db.execute(
-                select(models.PassportDetails).where(
-                    models.PassportDetails.passport_hash == passport_hash
+
+            existing_passport = (
+                await db.execute(
+                    select(models.PassportDetails).where(
+                        models.PassportDetails.passport_hash
+                        == passport_hash
+                    )
                 )
-            )).scalars().first():
-                raise HTTPException(400, "Passport already exists")
+            ).scalars().first()
 
-        # =========================
-        # 🔐 ENCRYPT DATA
-        # =========================
-        encrypted_email = encrypt_data(email)
-        encrypted_mobile = encrypt_data(mobileNumber)
-        encrypted_whatsapp = encrypt_data(whatsappNumber)
-        encrypted_passport = encrypt_data(passportNumber) if passportNumber else None
+            if existing_passport:
+                raise HTTPException(
+                    400,
+                    "Passport already exists"
+                )
 
-        # =========================
-        # 🔐 PASSWORD
-        # =========================
-        raw_password = passportNumber if selectedCountry != "Oman" else mobileNumber
-        hashed_password = hash_password(raw_password)
+        # ==========================================
+        # PASSWORD AND USER CREATION
+        # ==========================================
 
-        # =========================
-        # 👤 USER
-        # =========================
-        if not user:
+        raw_password = (
+            mobileNumber
+            if is_oman
+            else passportNumber
+        )
+
+        if user is None:
+
             user = models.User(
                 full_name=fullName,
 
-                email=encrypted_email,
+                email=encrypt_data(email),
                 email_hash=email_hash,
 
                 mobile_code=mobileCode,
-                mobile_number=encrypted_mobile,
+                mobile_number=encrypt_data(
+                    mobileNumber
+                ),
                 mobile_hash=mobile_hash,
 
                 whatsapp_code=whatsappCode,
-                whatsapp_number=encrypted_whatsapp,
+                whatsapp_number=encrypt_data(
+                    whatsappNumber
+                ),
                 whatsapp_hash=whatsapp_hash,
 
-                password=hashed_password
+                password=hash_password(raw_password)
             )
 
             db.add(user)
             await db.flush()
 
-        # =========================
-        # MASTER DATA
-        # =========================
-        category = (await db.execute(
-            select(models.ParticipantCategory).where(
-                models.ParticipantCategory.name == participantCategory
-            )
-        )).scalars().first()
+        # ==========================================
+        # SAVE PARTICIPANT PHOTOGRAPH
+        # ==========================================
 
-        pranth = (await db.execute(
-            select(models.Pranth).where(models.Pranth.name == selectedPranth)
-        )).scalars().first()
+        photo_path = await save_file(
+            photoFile,
+            "participant",
+            "photos"
+        )
 
-        country = (await db.execute(
-            select(models.Country).where(models.Country.name == selectedCountry)
-        )).scalars().first()
-        
-        # 🔥 FORCE RULE FOR OMAN
-        # if selectedCountry == "Oman":
-        #     final_visa_required = False
-        # else:
-        #     final_visa_required = True if visaRequired == "Yes" else False
+        saved_files.append(photo_path)
 
-        # =========================
-        # PARTICIPANT
-        # =========================
+        # ==========================================
+        # CREATE PARTICIPANT
+        # ==========================================
+
         participant = models.Participant(
+
             user_id=user.id,
-            participant_category_id=category.id if category else None,
-            photo_path =await save_file(photoFile, "participant","photos"),
+
+            participant_category_id=category.id,
+
+            photo_path=photo_path,
+
             dob=dob,
             gender=gender,
+
             permanent_address=permanentAddress,
+
             current_responsibility=currentResponsibility,
-            # visa_required=final_visa_required,
-            pranth_id=pranth.id if pranth else None,
-            country_id=country.id if country else None,
+
+            pranth_id=pranth.id,
+            country_id=country.id,
+
+            visa_required=final_visa_required,
+
             approval_status="Pending"
         )
 
         db.add(participant)
         await db.flush()
-        # print(participant.visa_required)
 
-        # =========================
-        # 🔥 ADD THIS BLOCK HERE
-        # =========================
-        # if participant.visa_required:
-        #     visa_entry = models.VisaDetails(
-        #         participant_id=participant.id,
-        #         visa_status="Pending",
-        #         agency=None,
-        #         locality=None
-        #     )
+        # ==========================================
+        # CREATE PASSPORT DETAILS
+        # ==========================================
 
-        #     db.add(visa_entry)
+        if not is_oman:
 
-        # =========================
-        # PASSPORT
-        # =========================
-        if selectedCountry != "Oman":
-            passport = models.PassportDetails(
-                participant_id=participant.id,
-                passport_number=encrypted_passport,
-                passport_hash=passport_hash,
-                # date_of_issue=dateOfIssue,
-                # date_of_expiry=dateOfExpiry,
-                # place_of_issue=placeOfIssue,
-                # file_path=await save_file(passportFile, "participant", "passports"),
+            passport_path = await save_file(
+                passportFile,
+                "participant",
+                "passports"
             )
+
+            saved_files.append(passport_path)
+
+            passport = models.PassportDetails(
+
+                participant_id=participant.id,
+
+                passport_number=encrypt_data(
+                    passportNumber
+                ),
+
+                passport_hash=passport_hash,
+
+                date_of_issue=dateOfIssue,
+
+                date_of_expiry=dateOfExpiry,
+
+                place_of_issue=placeOfIssue,
+
+                file_path=passport_path
+            )
+
             db.add(passport)
 
-        # =========================
-        # COMMIT
-        # =========================
+        # ==========================================
+        # CREATE PENDING VISA RECORD
+        # ==========================================
+
+        if final_visa_required:
+
+            visa_entry = models.VisaDetails(
+
+                participant_id=participant.id,
+
+                visa_status="Pending",
+
+                file_path=None,
+
+                agency=None,
+
+                locality=None
+            )
+
+            db.add(visa_entry)
+
+        # ==========================================
+        # COMMIT TRANSACTION
+        # ==========================================
+
         await db.commit()
 
-        # =========================
-        # EMAIL
-        # =========================
-        background_tasks.add_task(
-            send_p_registration_email,
-            email_to=email,  # RAW email here
-            full_name=fullName,
-            password=raw_password if not existing_user else "Use your existing login password"
+    except Exception as exc:
+
+        await db.rollback()
+
+        # Delete uploaded files if registration fails
+
+        for file_path in saved_files:
+
+            if file_path:
+                try:
+                    Path(file_path).unlink(
+                        missing_ok=True
+                    )
+                except OSError:
+                    logger.exception(
+                        "Failed to clean up registration file"
+                    )
+
+        if isinstance(exc, HTTPException):
+            raise
+
+        if isinstance(exc, IntegrityError):
+            raise HTTPException(
+                409,
+                "Registration conflicts with an existing record"
+            ) from exc
+
+        logger.exception(
+            "Participant registration failed"
         )
 
-        return {"message": "Registration successful"}
+        raise HTTPException(
+            500,
+            "Registration failed. Please try again."
+        ) from exc
 
-    except HTTPException as e:
-        await db.rollback()
-        raise e
+    # ==========================================
+    # SEND REGISTRATION EMAIL AFTER COMMIT
+    # ==========================================
 
-    except Exception as e:
-        await db.rollback()
-        raise HTTPException(500, str(e))
+    background_tasks.add_task(
+
+        send_p_registration_email,
+
+        email_to=email,
+
+        full_name=fullName,
+
+        password=(
+            raw_password
+            if not existing_user
+            else "Use your existing login password"
+        )
+    )
+
+    return {
+        "message": "Registration successful",
+        "approval_status": "Pending"
+    }
 
 @router.get("/dashboard")
 async def participant_dashboard(

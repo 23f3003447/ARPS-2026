@@ -1,5 +1,5 @@
 import models
-
+import os
 from sqlalchemy import select, func, Integer
 from sqlalchemy.future import select
 from sqlalchemy.sql import cast
@@ -76,7 +76,7 @@ async def seed_master_data():
             # =========================
             # 1. ROLES
             # =========================
-            roles = ["Admin", "Team Lead", "Team Member"]
+            roles = ["Master", "Admin", "Team Lead", "Team Member"]
 
             role_map = {}
 
@@ -222,111 +222,156 @@ async def seed_master_data():
                         )
 
             # =========================
-            # 7. PREFILL ADMIN & TEAM LEADS
+            # 7. CREATE MASTER ADMIN
             # =========================
-            users = [
-                {
-                    "name": "ADMIN 1",
-                    "email": "admin1@arps.com",
-                    "mobile": "1234567891",
-                    "password": "admin1$123",
-                    "role": "Admin",
-                    "team": None,
-                    "photo_path": "uploads/volunteer/photos/admin1_photo.jpg",
-                    "badge_id": "AR2026AD0001"
-                },
-                {
-                    "name": "ADMIN 2",
-                    "email": "admin2@arps.com",
-                    "mobile": "1234567892",
-                    "password": "admin2$123",
-                    "role": "Admin",
-                    "team": None,
-                    "photo_path": "uploads/volunteer/photos/admin2_photo.jpg",
-                    "badge_id": "AR2026AD0002"
-                },
 
-                                {
-                    "name": "ADMIN 3",
-                    "email": "admin3@arps.com",
-                    "mobile": "1234567893",
-                    "password": "admin3$123",
-                    "role": "Admin",
-                    "team": None,
-                    "photo_path": "uploads/volunteer/photos/admin2_photo.jpg",
-                    "badge_id": "AR2026AD0003"
-                },
-                                {
-                    "name": "ADMIN 4",
-                    "email": "admin4@arps.com",
-                    "mobile": "1234567894",
-                    "password": "admin4$123",
-                    "role": "Admin",
-                    "team": None,
-                    "photo_path": "uploads/volunteer/photos/admin2_photo.jpg",
-                    "badge_id": "AR2026AD0004"
-                },
-                {
-                    "name": "ADMIN 5",
-                    "email": "admin5@arps.com",
-                    "mobile": "1234567895",
-                    "password": "admin5$123",
-                    "role": "Admin",
-                    "team": None,
-                    "photo_path": "uploads/volunteer/photos/admin2_photo.jpg",
-                    "badge_id": "AR2026AD0005"
-                },
-                {
-                    "name": "Abhinav Makkoottan",
-                    "email": "visa@arps.com",
-                    "mobile": "1234567890",
-                    "password": "visalead$123",
-                    "role": "Team Lead",
-                    "team": "Visa",
-                    "photo_path": "uploads/volunteer/photos/visa_lead_photo.jpg",
-                    "badge_id": "ARPS2026VL0003"
-                }
-            ]
-
-            for u in users:
-                email_hash = hash_for_search(u["email"])
-
-                res = await db.execute(
-                    select(models.User).where(models.User.email_hash == email_hash)
+            master_result = await db.execute(
+                select(models.Volunteer)
+                .where(
+                    models.Volunteer.role_id
+                    == role_map["Master"]
                 )
-                if res.scalars().first():
-                    continue
+            )
 
-                user = models.User(
-                    full_name=u["name"],
-                    email=encrypt_data(u["email"]),
+            existing_master = master_result.scalars().first()
+
+            if not existing_master:
+
+                master_name = os.getenv(
+                    "MASTER_ADMIN_NAME",
+                    "MASTER ADMIN"
+                ).strip().upper()
+
+                master_email = os.getenv(
+                    "MASTER_ADMIN_EMAIL",
+                    ""
+                ).strip().lower()
+
+                master_mobile = os.getenv(
+                    "MASTER_ADMIN_MOBILE",
+                    ""
+                ).strip()
+
+                master_mobile_code = os.getenv(
+                    "MASTER_ADMIN_MOBILE_CODE",
+                    "+968"
+                )
+
+                master_password = os.getenv(
+                    "MASTER_ADMIN_PASSWORD"
+                )
+
+                if not all([
+                    master_email,
+                    master_mobile,
+                    master_password
+                ]):
+                    raise ValueError(
+                        "Master Admin credentials are missing in .env"
+                    )
+
+                if len(master_password) < 10:
+                    raise ValueError(
+                        "Master Admin password must be at least 10 characters"
+                    )
+
+                # =========================
+                # HASH CONTACT DETAILS
+                # =========================
+
+                email_hash = hash_for_search(master_email)
+
+                mobile_hash = hash_for_search(master_mobile)
+
+                # =========================
+                # DUPLICATE CHECK
+                # =========================
+
+                result = await db.execute(
+                    select(models.User).where(
+                        (models.User.email_hash == email_hash)
+                        |
+                        (models.User.mobile_hash == mobile_hash)
+                        |
+                        (models.User.whatsapp_hash == mobile_hash)
+                    )
+                )
+
+                if result.scalars().first():
+                    raise ValueError(
+                        "Master Admin contact details already belong to another account"
+                    )
+
+                # =========================
+                # CREATE MASTER USER
+                # =========================
+
+                master_user = models.User(
+
+                    full_name=master_name,
+
+                    email=encrypt_data(master_email),
+
                     email_hash=email_hash,
-                    mobile_number=encrypt_data(u["mobile"]),
-                    mobile_hash=hash_for_search(u["mobile"]),
-                    whatsapp_number=encrypt_data(u["mobile"]),
-                    whatsapp_hash=hash_for_search(u["mobile"]),
-                    password=hash_password(u["password"]),
-                    badge_id=u.get("badge_id")
+
+                    mobile_code=master_mobile_code,
+
+                    mobile_number=encrypt_data(
+                        master_mobile
+                    ),
+
+                    mobile_hash=mobile_hash,
+
+                    whatsapp_code=master_mobile_code,
+
+                    whatsapp_number=encrypt_data(
+                        master_mobile
+                    ),
+
+                    whatsapp_hash=mobile_hash,
+
+                    password=hash_password(
+                        master_password
+                    ),
+
+                    badge_id="AR2026MA0001",
+
+                    is_blacklisted=False
                 )
 
-                db.add(user)
+                db.add(master_user)
+
                 await db.flush()
 
-                volunteer = models.Volunteer(
-                    user_id=user.id,
-                    role_id=role_map[u["role"]],
-                    team_id=team_map.get(u["team"]) if u["team"] else None,
-                    approval_status="Approved",
-                    photo_path=u.get("photo_path"),
-                    # badge_id=u.get("badge_id"),
+                # =========================
+                # CREATE MASTER VOLUNTEER
+                # =========================
 
-                    # rest NULL (as per your requirement)
+                master_volunteer = models.Volunteer(
+
+                    user_id=master_user.id,
+
+                    role_id=role_map["Master"],
+
+                    team_id=None,
+
+                    approval_status="Approved",
+
+                    photo_path=None,
+
                     vibhag_id=None,
+
                     bhag_id=None,
-                    yoga=None,
+
+                    yoga=None
                 )
 
-                db.add(volunteer)
+                db.add(master_volunteer)
+
+                print("Master Admin account created")
+
+            else:
+                print("Master Admin already exists")
 
             # =========================
             # COMMIT

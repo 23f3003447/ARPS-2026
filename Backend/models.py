@@ -78,7 +78,7 @@ class Participant(Base):
     # food_preferences = Column(String(200))
     # remarks = Column(Text)
 
-    # visa_required = Column(Boolean, default=False)
+    visa_required = Column(Boolean, nullable=True)
 
     pranth_id = Column(Integer, ForeignKey("pranth.id"))
     country_id = Column(Integer, ForeignKey("country.id"))
@@ -141,21 +141,23 @@ class PassportDetails(Base):
 
     id = Column(Integer, primary_key=True, index=True)
 
-    participant_id = Column(Integer, ForeignKey("participant.id"))
+    participant_id = Column(
+        Integer, ForeignKey("participant.id")
+    )
 
     passport_number = Column(Text)  # encrypted
     passport_hash = Column(String, unique=True)
 
-    # date_of_issue = Column(Date)
-    # date_of_expiry = Column(Date)
-    # place_of_issue = Column(String(100))
+    date_of_issue = Column(Date, nullable=True)
+    date_of_expiry = Column(Date, nullable=True)
+    place_of_issue = Column(String(100), nullable=True)
+    file_path = Column(Text, nullable=True)
 
-    # file_path = Column(Text)
-    created_at = Column(DateTime(timezone=True), default=oman_time)
-    updated_at = Column(DateTime(timezone=True), default=oman_time, onupdate=oman_time)
+    created_at = Column(DateTime(timezone=True),default=oman_time)
+    updated_at = Column(DateTime(timezone=True),default=oman_time,onupdate=oman_time)
 
     # relationships
-    participant = relationship("Participant", back_populates="passport")
+    participant = relationship("Participant",back_populates="passport")
 
 # =========================
 # ACCOMPANYING
