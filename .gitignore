@@ -13,7 +13,6 @@ backend/.env
 backend/*.db
 backend/*.sqlite3
 backend/uploads
-backend/seed.py
 
 # --- Frontend (React/Vite/Node) ---
 frontend/node_modules/
@@ -32,3 +31,14 @@ frontend/yarn-error.log*
 .idea/
 *.swp
 *.swo
+
+backend/alembic/README
+backend/alembic/script.py.mako
+
+# Python cache
+_pycache_/
+*.py[cod]
+*.swo
+
+backup.sql
+Login Passwords.txt
