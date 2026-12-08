@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Text, Boolean, Date, ForeignKey, DateTime, Enum
+from sqlalchemy import Column, Integer, String, Text, Boolean, Date, ForeignKey, DateTime, Enum, CheckConstraint
 from sqlalchemy.orm import relationship
 from database import Base
 from datetime import datetime
@@ -296,6 +296,8 @@ class Bhag(Base):
     name = Column(String(100))
 
     vibhag_id = Column(Integer, ForeignKey("vibhag.id"))
+    is_active = Column(Boolean, default=True, nullable=False)
+    vibhag = relationship("Vibhag")
 
 
 class Vibhag(Base):
@@ -303,6 +305,7 @@ class Vibhag(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     name = Column(String(100))
+    is_active = Column(Boolean, default=True, nullable=False)
 
 
 class ParticipantCategory(Base):
@@ -310,6 +313,9 @@ class ParticipantCategory(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     name = Column(String(100))
+    badge_code = Column(String(2),unique=True,nullable=False)
+    requires_region = Column(Boolean,default=True,nullable=False)
+    is_active = Column(Boolean,default=True,nullable=False)
 
 
 class Role(Base):
@@ -324,6 +330,7 @@ class Country(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     name = Column(String(100))
+    is_active = Column(Boolean, default=True, nullable=False)
 
 
 class Team(Base):
@@ -340,6 +347,8 @@ class Pranth(Base):
     name = Column(String(100))
 
     country_id = Column(Integer, ForeignKey("country.id"))
+    is_active = Column(Boolean, default=True, nullable=False)
+    country = relationship("Country")
 
 
 class BadgeCounter(Base):
@@ -525,3 +534,81 @@ class AdminAuditLog(Base):
     )
 
     admin = relationship("User")
+
+
+class CountryCode(Base):
+    __tablename__ = "country_code"
+
+    id = Column(
+        Integer,
+        primary_key=True,
+        index=True
+    )
+
+    country_name = Column(
+        String(100),
+        unique=True,
+        nullable=False
+    )
+
+    dial_code = Column(
+        String(10),
+        nullable=False
+    )
+
+    is_active = Column(
+        Boolean,
+        default=True,
+        nullable=False
+    )
+
+    created_at = Column(
+        DateTime(timezone=True),
+        default=oman_time
+    )
+
+    updated_at = Column(
+        DateTime(timezone=True),
+        default=oman_time,
+        onupdate=oman_time
+    )
+
+
+class RegistrationSettings(Base):
+    __tablename__ = "registration_settings"
+
+    __table_args__ = (
+        CheckConstraint(
+            "id = 1",
+            name="single_registration_settings"
+        ),
+    )
+
+    id = Column(
+        Integer,
+        primary_key=True,
+        default=1,
+        autoincrement=False
+    )
+
+    master_country_id = Column(
+        Integer,
+        ForeignKey("country.id"),
+        nullable=False
+    )
+
+    updated_by = Column(
+        Integer,
+        ForeignKey("users.id"),
+        nullable=True
+    )
+
+    updated_at = Column(
+        DateTime(timezone=True),
+        default=oman_time,
+        onupdate=oman_time
+    )
+
+    master_country = relationship("Country")
+
+    updated_by_user = relationship("User")

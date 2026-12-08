@@ -1,4 +1,4 @@
-from pydantic import BaseModel, EmailStr, Field, StrictBool
+from pydantic import BaseModel, EmailStr, Field, StrictBool, ConfigDict, field_validator
 from typing import List, Optional
 
 class LoginRequest(BaseModel):
@@ -97,3 +97,167 @@ class AdminCreateRequest(BaseModel):
     )
 class AdminStatusUpdate(BaseModel):
     is_active: StrictBool
+
+
+# ==========================================
+# MASTER DATA MANAGEMENT SCHEMAS
+# ==========================================
+
+class MasterDataBase(BaseModel):
+
+    model_config = ConfigDict(
+        extra="forbid",
+        str_strip_whitespace=True
+    )
+
+
+# ==========================================
+# 1. COUNTRY
+# ==========================================
+
+class CountryCreateRequest(MasterDataBase):
+
+    name: str = Field(
+        min_length=2,
+        max_length=100
+    )
+
+
+class CountryUpdateRequest(CountryCreateRequest):
+    pass
+
+
+# ==========================================
+# 2. PRANTH
+# ==========================================
+
+class PranthCreateRequest(MasterDataBase):
+
+    name: str = Field(
+        min_length=2,
+        max_length=100
+    )
+
+    country_id: int = Field(gt=0)
+
+
+class PranthUpdateRequest(PranthCreateRequest):
+    pass
+
+
+# ==========================================
+# 3. VIBHAG
+# ==========================================
+
+class VibhagCreateRequest(MasterDataBase):
+
+    name: str = Field(
+        min_length=2,
+        max_length=100
+    )
+
+
+class VibhagUpdateRequest(VibhagCreateRequest):
+    pass
+
+
+# ==========================================
+# 4. BHAG
+# ==========================================
+
+class BhagCreateRequest(MasterDataBase):
+
+    name: str = Field(
+        min_length=2,
+        max_length=100
+    )
+
+    vibhag_id: int = Field(gt=0)
+
+
+class BhagUpdateRequest(BhagCreateRequest):
+    pass
+
+
+# ==========================================
+# 5. COUNTRY CALLING CODE
+# ==========================================
+
+class CountryCodeCreateRequest(MasterDataBase):
+
+    country_name: str = Field(
+        min_length=2,
+        max_length=100
+    )
+
+    dial_code: str = Field(
+        pattern=r"^\+[1-9]\d{0,2}$"
+    )
+
+
+class CountryCodeUpdateRequest(
+    CountryCodeCreateRequest
+):
+    pass
+
+
+# ==========================================
+# 6. PARTICIPANT CATEGORY
+# ==========================================
+
+
+# ==========================================
+# PARTICIPANT CATEGORY
+# ==========================================
+
+class ParticipantCategoryCreateRequest(
+    MasterDataBase
+):
+
+    name: str = Field(
+        min_length=2,
+        max_length=100
+    )
+
+    badge_code: str = Field(
+        min_length=2,
+        max_length=2,
+        pattern=r"^[A-Z]{2}$"
+    )
+
+    requires_region: StrictBool = True
+
+    @field_validator("badge_code", mode="before")
+    @classmethod
+    def normalize_badge_code(cls, value):
+
+        if isinstance(value, str):
+
+            return value.strip().upper()
+
+        return value
+
+
+class ParticipantCategoryUpdateRequest(
+    ParticipantCategoryCreateRequest
+):
+    pass
+
+
+
+# ==========================================
+# 7. ACTIVATE / DEACTIVATE MASTER DATA
+# ==========================================
+
+class MasterDataStatusUpdate(MasterDataBase):
+
+    is_active: StrictBool
+
+
+# ==========================================
+# 8. MASTER COUNTRY CONFIGURATION
+# ==========================================
+
+class MasterCountryUpdateRequest(MasterDataBase):
+
+    master_country_id: int = Field(gt=0)

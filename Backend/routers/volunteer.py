@@ -1,185 +1,670 @@
 import re
+import logging
 import models
-import random
 
+from pathlib import Path
+
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.future import select
-from utils.security import encrypt_data, hash_for_search, hash_password
+
+from pydantic import EmailStr, TypeAdapter
+
+from fastapi import (
+    APIRouter,
+    Depends,
+    HTTPException,
+    Form,
+    File,
+    UploadFile,
+    BackgroundTasks
+)
+
+from utils.security import (
+    encrypt_data,
+    hash_for_search,
+    hash_password
+)
+
 from utils.file_handler import save_file
+
+from file_validator import (
+    validate_file,
+    ALLOWED_PHOTO_TYPES
+)
+
+from routers.master_data import get_settings
+
 from email_utils import send_v_registration_email
-from fastapi import APIRouter, Depends, HTTPException, Form, File, UploadFile, BackgroundTasks
-from routers.participant import validate_file
+
 from database import get_db
 
-router = APIRouter(prefix="/volunteer", tags=["Volunteer"])
 
-async def generate_unique_badge_id(db: AsyncSession):
-    prefix = "ARPS2026VT"
-    
-    while True:
-        # 1. Generate a random 4-digit number (0001 to 9999)
-        random_num = f"{random.randint(1, 9999):04d}"
-        potential_id = f"{prefix}{random_num}"
-        
-        # 2. Check if this Badge ID already exists in the Volunteer table
-        result = await db.execute(
-            select(models.Volunteer).where(models.Volunteer.badge_id == potential_id)
-        )
-        exists = result.scalars().first()
-        
-        # 3. If it doesn't exist, it's unique! Return it.
-        if not exists:
-            return potential_id
+router = APIRouter(
+    prefix="/volunteer",
+    tags=["Volunteer"]
+)
 
-def is_same_identity(user, email_hash, mobile_hash, whatsapp_hash,
-                     mobileCode, whatsappCode):
+logger = logging.getLogger(__name__)
+
+
+# ==========================================
+# CHECK EXISTING USER IDENTITY
+# ==========================================
+
+def is_same_identity(
+    user,
+    email_hash,
+    mobile_hash,
+    whatsapp_hash,
+    mobileCode,
+    whatsappCode
+):
+
     return (
-        user.email_hash == email_hash and
-        user.mobile_hash == mobile_hash and
-        user.whatsapp_hash == whatsapp_hash and
-        user.mobile_code == mobileCode and
-        user.whatsapp_code == whatsappCode
+
+        user.email_hash == email_hash
+
+        and user.mobile_hash == mobile_hash
+
+        and user.whatsapp_hash == whatsapp_hash
+
+        and user.mobile_code == mobileCode
+
+        and user.whatsapp_code == whatsappCode
     )
+
+
+# ==========================================
+# VOLUNTEER REGISTRATION
+# ==========================================
 
 @router.post("/register")
 async def register_volunteer(
+
     background_tasks: BackgroundTasks,
+
     fullName: str = Form(...),
+
     email: str = Form(...),
+
     password: str = Form(...),
+
     mobileCode: str = Form(...),
+
     mobileNumber: str = Form(...),
+
     whatsappCode: str = Form(...),
+
     whatsappNumber: str = Form(...),
+
     bhag: str = Form(...),
+
     vibhag: str = Form(...),
+
     yoga: str = Form(...),
+
     photo: UploadFile = File(...),
+
     db: AsyncSession = Depends(get_db)
 ):
-    # =========================
-    # 🔍 1. SERVER-SIDE VALIDATION
-    # =========================
-    if not re.match(r"^[A-Z\s]+$", fullName):
-        raise HTTPException(400, "Full name must be uppercase letters only")
-    
-    if not re.match(r"^\d{7,15}$", mobileNumber):
-        raise HTTPException(400, "Mobile number must be 7-15 digits")
 
-    if not re.match(r"^[a-zA-Z\s]+$", yoga):
-        raise HTTPException(400, "Yoga must contain only letters and spaces")
+    saved_files = []
 
-    # Validate Photo (Size and Type)
-    await validate_file(photo)
+    # ==========================================
+    # 1. NORMALIZE INPUTS
+    # ==========================================
+
+    fullName = fullName.strip().upper()
+
+    email = email.strip().lower()
+
+    mobileCode = mobileCode.strip()
+
+    mobileNumber = mobileNumber.strip()
+
+    whatsappCode = whatsappCode.strip()
+
+    whatsappNumber = whatsappNumber.strip()
+
+    vibhag = vibhag.strip()
+
+    bhag = bhag.strip()
+
+    yoga = yoga.strip()
+
+    # ==========================================
+    # 2. PERSONAL DETAILS VALIDATION
+    # ==========================================
+
+    if not fullName or not re.fullmatch(
+        r"[A-Z\s]+",
+        fullName
+    ):
+
+        raise HTTPException(
+            400,
+            "Full name must contain letters only"
+        )
+
+    if len(fullName) > 200:
+
+        raise HTTPException(
+            400,
+            "Full name cannot exceed 200 characters"
+        )
+
+    # Validate email
 
     try:
-        # =========================
-        # 🔐 2. HASH & DUPLICATE CHECKS
-        # =========================
-        email_hash = hash_for_search(email)
-        mobile_hash = hash_for_search(mobileNumber)
-        whatsapp_hash = hash_for_search(whatsappNumber)
 
-        # Check existing User
-        existing_user = (await db.execute(
-            select(models.User).where(
-                (models.User.email_hash == email_hash) |
-                (models.User.mobile_hash == mobile_hash) |
-                (models.User.whatsapp_hash == whatsapp_hash)
+        TypeAdapter(EmailStr).validate_python(email)
+
+    except Exception:
+
+        raise HTTPException(
+            400,
+            "Invalid email address"
+        )
+
+    # Validate mobile number
+
+    if not re.fullmatch(
+        r"\d{7,15}",
+        mobileNumber
+    ):
+
+        raise HTTPException(
+            400,
+            "Mobile number must contain 7-15 digits"
+        )
+
+    # Validate WhatsApp number
+
+    if not re.fullmatch(
+        r"\d{7,15}",
+        whatsappNumber
+    ):
+
+        raise HTTPException(
+            400,
+            "WhatsApp number must contain 7-15 digits"
+        )
+
+    # Validate calling code format
+
+    if not re.fullmatch(
+        r"\+[1-9]\d{0,2}",
+        mobileCode
+    ):
+
+        raise HTTPException(
+            400,
+            "Invalid mobile country code"
+        )
+
+    if not re.fullmatch(
+        r"\+[1-9]\d{0,2}",
+        whatsappCode
+    ):
+
+        raise HTTPException(
+            400,
+            "Invalid WhatsApp country code"
+        )
+
+    # Validate Yoga
+
+    if not yoga or not re.fullmatch(
+        r"[A-Za-z\s]+",
+        yoga
+    ):
+
+        raise HTTPException(
+            400,
+            "Yoga must contain only letters and spaces"
+        )
+
+    if len(yoga) > 50:
+
+        raise HTTPException(
+            400,
+            "Yoga cannot exceed 50 characters"
+        )
+
+    # Validate password
+
+    if not password or len(password) < 8:
+
+        raise HTTPException(
+            400,
+            "Password must contain at least 8 characters"
+        )
+
+    if len(password.encode("utf-8")) > 72:
+
+        raise HTTPException(
+            400,
+            "Password cannot exceed 72 bytes"
+        )
+
+    # ==========================================
+    # 3. VALIDATE PHOTOGRAPH
+    # ==========================================
+
+    await validate_file(
+
+        photo,
+
+        ALLOWED_PHOTO_TYPES
+    )
+
+    try:
+
+        # ==========================================
+        # 4. LOCK REGISTRATION CONFIGURATION
+        # ==========================================
+
+        await get_settings(
+            db,
+            lock=True
+        )
+
+        # ==========================================
+        # 5. VALIDATE ACTIVE VIBHAG
+        # ==========================================
+
+        vibhag_obj = (
+
+            await db.execute(
+
+                select(models.Vibhag)
+
+                .where(
+
+                    models.Vibhag.name == vibhag,
+
+                    models.Vibhag.is_active.is_(True)
+                )
             )
-        )).scalars().first()
 
-        if existing_user:
-            # 🔴 Check full identity match
+        ).scalars().first()
+
+        if not vibhag_obj:
+
+            raise HTTPException(
+                400,
+                "Invalid or inactive Vibhag"
+            )
+
+        # ==========================================
+        # 6. VALIDATE ACTIVE BHAG
+        # ==========================================
+
+        bhag_obj = (
+
+            await db.execute(
+
+                select(models.Bhag)
+
+                .where(
+
+                    models.Bhag.name == bhag,
+
+                    models.Bhag.is_active.is_(True)
+                )
+            )
+
+        ).scalars().first()
+
+        if not bhag_obj:
+
+            raise HTTPException(
+                400,
+                "Invalid or inactive Bhag"
+            )
+
+        # ==========================================
+        # 7. VERIFY VIBHAG-BHAG RELATIONSHIP
+        # ==========================================
+
+        if bhag_obj.vibhag_id != vibhag_obj.id:
+
+            raise HTTPException(
+
+                400,
+
+                "Selected Bhag does not belong "
+                "to the selected Vibhag"
+            )
+
+        # ==========================================
+        # 8. VALIDATE ACTIVE COUNTRY CALLING CODES
+        # ==========================================
+
+        result = await db.execute(
+
+            select(models.CountryCode.dial_code)
+
+            .where(
+
+                models.CountryCode.is_active.is_(True),
+
+                models.CountryCode.dial_code.in_([
+                    mobileCode,
+                    whatsappCode
+                ])
+            )
+        )
+
+        active_codes = set(
+            result.scalars().all()
+        )
+
+        if mobileCode not in active_codes:
+
+            raise HTTPException(
+                400,
+                "Invalid or inactive mobile country code"
+            )
+
+        if whatsappCode not in active_codes:
+
+            raise HTTPException(
+                400,
+                "Invalid or inactive WhatsApp country code"
+            )
+
+        # ==========================================
+        # 9. FETCH DEFAULT VOLUNTEER ROLE
+        # ==========================================
+
+        role_obj = (
+
+            await db.execute(
+
+                select(models.Role)
+
+                .where(
+
+                    models.Role.role_name == "Team Member"
+                )
+            )
+
+        ).scalars().first()
+
+        if not role_obj:
+
+            raise HTTPException(
+                503,
+                "Volunteer role is not configured"
+            )
+
+        # ==========================================
+        # 10. HASH CONTACT INFORMATION
+        # ==========================================
+
+        email_hash = hash_for_search(email)
+
+        mobile_hash = hash_for_search(
+            mobileNumber
+        )
+
+        whatsapp_hash = hash_for_search(
+            whatsappNumber
+        )
+
+        # ==========================================
+        # 11. CHECK EXISTING USERS
+        # ==========================================
+
+        existing_users = (
+
+            await db.execute(
+
+                select(models.User)
+
+                .where(
+
+                    (models.User.email_hash == email_hash)
+
+                    |
+
+                    (models.User.mobile_hash == mobile_hash)
+
+                    |
+
+                    (models.User.whatsapp_hash == whatsapp_hash)
+                )
+            )
+
+        ).scalars().all()
+
+        existing_user = None
+
+        if existing_users:
+
+            if len(existing_users) > 1:
+
+                raise HTTPException(
+
+                    409,
+
+                    "Contact details conflict with "
+                    "existing accounts"
+                )
+
+            existing_user = existing_users[0]
+
             if not is_same_identity(
+
                 existing_user,
+
                 email_hash,
+
                 mobile_hash,
+
                 whatsapp_hash,
+
                 mobileCode,
+
                 whatsappCode
             ):
-                raise HTTPException(400, "User with this email or mobile already exists")
 
-            # 🔴 Already volunteer?
-            existing_volunteer = (await db.execute(
-                select(models.Volunteer).where(models.Volunteer.user_id == existing_user.id)
-            )).scalars().first()
+                raise HTTPException(
+                    409,
+                    "Email, mobile or WhatsApp number "
+                    "already exists"
+                )
+
+            if existing_user.is_blacklisted:
+
+                raise HTTPException(
+                    403,
+                    "Registration is not permitted "
+                    "for this account"
+                )
+
+            # Check existing volunteer registration
+
+            existing_volunteer = (
+
+                await db.execute(
+
+                    select(models.Volunteer)
+
+                    .where(
+
+                        models.Volunteer.user_id
+                        == existing_user.id
+                    )
+                )
+
+            ).scalars().first()
 
             if existing_volunteer:
-                raise HTTPException(400, "Already registered as volunteer")
 
-            # ✅ Reuse existing user
-            user = existing_user
+                raise HTTPException(
+                    409,
+                    "Already registered as volunteer"
+                )
 
-            # 🔥 IMPORTANT: overwrite password (your rule)
-            user.password = hash_password(password)
+            # Do not overwrite or link an existing
+            # account without verifying its ownership.
 
-        else:
-            # ✅ Create new user
-            user = models.User(
-                full_name=fullName,
-                email=encrypt_data(email),
-                email_hash=email_hash,
-                mobile_code=mobileCode,
-                mobile_number=encrypt_data(mobileNumber),
-                mobile_hash=mobile_hash,
-                whatsapp_code=whatsappCode,
-                whatsapp_number=encrypt_data(whatsappNumber),
-                whatsapp_hash=whatsapp_hash,
-                password=hash_password(password)
+            raise HTTPException(
+                409,
+                "An account already exists with these "
+                "details. Contact the administrator "
+                "to add your volunteer registration."
             )
-            db.add(user)
-            await db.flush()
 
-        # =========================
-        # 🗺️ 4. MASTER DATA LOOKUP
-        # =========================
-        # Lookup Vibhag
-        vibhag_obj = (await db.execute(
-            select(models.Vibhag).where(models.Vibhag.name == vibhag)
-        )).scalars().first()
-        
-        # Lookup Bhag
-        bhag_obj = (await db.execute(
-            select(models.Bhag).where(models.Bhag.name == bhag)
-        )).scalars().first()
+        # ==========================================
+        # 12. CREATE NEW USER
+        # ==========================================
 
-        # Lookup "Team Member" Role (from your seed data)
-        role_obj = (await db.execute(
-            select(models.Role).where(models.Role.role_name == "Team Member")
-        )).scalars().first()
-        # =========================
-        # 🤝 5. CREATE VOLUNTEER
-        # =========================
-        volunteer = models.Volunteer(
-            user_id=user.id,
-            photo_path=await save_file(photo, "volunteer", "photos"),
-            vibhag_id=vibhag_obj.id if vibhag_obj else None,
-            bhag_id=bhag_obj.id if bhag_obj else None,
-            yoga=yoga,
-            approval_status="Pending", # Default status
-            role_id=role_obj.id if role_obj else None,
+        user = models.User(
+
+            full_name=fullName,
+
+            email=encrypt_data(email),
+
+            email_hash=email_hash,
+
+            mobile_code=mobileCode,
+
+            mobile_number=encrypt_data(
+                mobileNumber
+            ),
+
+            mobile_hash=mobile_hash,
+
+            whatsapp_code=whatsappCode,
+
+            whatsapp_number=encrypt_data(
+                whatsappNumber
+            ),
+
+            whatsapp_hash=whatsapp_hash,
+
+            password=hash_password(password),
+
+            is_blacklisted=False
         )
+
+        db.add(user)
+
+        await db.flush()
+
+        # ==========================================
+        # 13. SAVE VOLUNTEER PHOTOGRAPH
+        # ==========================================
+
+        photo_path = await save_file(
+
+            photo,
+
+            "volunteer",
+
+            "photos"
+        )
+
+        saved_files.append(photo_path)
+
+        # ==========================================
+        # 14. CREATE VOLUNTEER
+        # ==========================================
+
+        volunteer = models.Volunteer(
+
+            user_id=user.id,
+
+            photo_path=photo_path,
+
+            vibhag_id=vibhag_obj.id,
+
+            bhag_id=bhag_obj.id,
+
+            yoga=yoga,
+
+            approval_status="Pending",
+
+            role_id=role_obj.id,
+
+            team_id=None
+        )
+
         db.add(volunteer)
 
-        # =========================
-        # ✅ 6. COMMIT & NOTIFY
-        # =========================
+        # ==========================================
+        # 15. COMMIT TRANSACTION
+        # ==========================================
+
         await db.commit()
 
-        # Optional: Add background task for email
-        # background_tasks.add_task(send_volunteer_welcome_email, email, fullName)
-        background_tasks.add_task(send_v_registration_email, email, fullName)
+    except Exception as exc:
 
-
-
-        return {"message": "Volunteer registration successful. Pending admin approval."}
-
-    except HTTPException as e:
         await db.rollback()
-        raise e
-    except Exception as e:
-        await db.rollback()
-        raise HTTPException(500, f"Internal Server Error: {str(e)}")
-  
+
+        # Clean up files if registration fails.
+
+        for file_path in saved_files:
+
+            if file_path:
+
+                try:
+
+                    Path(file_path).unlink(
+                        missing_ok=True
+                    )
+
+                except OSError:
+
+                    logger.exception(
+                        "Failed to clean up volunteer photo"
+                    )
+
+        if isinstance(exc, HTTPException):
+
+            raise
+
+        if isinstance(exc, IntegrityError):
+
+            raise HTTPException(
+                409,
+                "Registration conflicts with "
+                "an existing record"
+            ) from exc
+
+        logger.exception(
+            "Volunteer registration failed"
+        )
+
+        raise HTTPException(
+            500,
+            "Volunteer registration failed. "
+            "Please try again."
+        ) from exc
+
+    # ==========================================
+    # 16. SEND EMAIL AFTER SUCCESSFUL COMMIT
+    # ==========================================
+
+    background_tasks.add_task(
+
+        send_v_registration_email,
+
+        email,
+
+        fullName
+    )
+
+    return {
+
+        "message": (
+            "Volunteer registration successful. "
+            "Pending admin approval."
+        ),
+
+        "approval_status": "Pending"
+    }

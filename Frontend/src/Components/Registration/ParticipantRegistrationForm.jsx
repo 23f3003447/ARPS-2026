@@ -13,43 +13,7 @@ import {
   Camera,
 } from "lucide-react";
 
-const participant_CATEGORIES = [
-  "Pranth",
-  "Arab Region",
-  "Viswa Vibhag",
-  "Bharat",
-];
-
-const PRANTH_TO_COUNTRY_MAP = {
-  Bahrain: "Bahrain",
-  Egypt: "Egypt",
-  "KSA Poorvam": "Kingdom of Saudi Arabia (KSA)",
-  "KSA Madhyam": "Kingdom of Saudi Arabia (KSA)",
-  "KSA Paschim": "Kingdom of Saudi Arabia (KSA)",
-  Kuwait: "Kuwait",
-  Muscat: "Oman",
-  Salalah: "Oman",
-  Qatar: "Qatar",
-  "UAE Utharam": "United Arab Emirates (UAE)",
-  "UAE Madhyam": "United Arab Emirates (UAE)",
-  "UAE Dakshinam": "United Arab Emirates (UAE)",
-};
-
-const PRANTH_OPTIONS = Object.keys(PRANTH_TO_COUNTRY_MAP).sort();
-
-const COUNTRY_CODES = [
-  { code: "+971", country: "UAE" },
-  { code: "+973", country: "Bahrain" },
-  { code: "+20", country: "Egypt" },
-  { code: "+966", country: "KSA" },
-  { code: "+965", country: "Kuwait" },
-  { code: "+968", country: "Oman" },
-  { code: "+974", country: "Qatar" },
-  { code: "+91", country: "India" },
-  { code: "+1", country: "USA" },
-  { code: "+44", country: "UK" },
-];
-
+const API_URL = import.meta.env.VITE_BACKEND_URL;
 // --- Helper Components ---
 
 const InputGroup = ({
@@ -100,9 +64,9 @@ const ParticipantRegistrationForm = () => {
     age: "",
     email: "",
 
-    mobileCode: "+971",
+    mobileCode: "",
     mobileNumber: "",
-    whatsappCode: "+971",
+    whatsappCode: "",
     whatsappNumber: "",
 
     participantCategory: "",
@@ -124,10 +88,182 @@ const ParticipantRegistrationForm = () => {
   });
 
   const [errors, setErrors] = useState({});
-  const [isRegionDisabled, setIsRegionDisabled] = useState(false);
+
   const [isSubmitting, setIsSubmitting] = useState(false);
+
   const [statusMessage, setStatusMessage] = useState(null);
+
+  const [masterData, setMasterData] = useState({
+    master_country_id: null,
+    master_country: "",
+    countries: [],
+    pranths: [],
+    country_codes: [],
+    participant_categories: [],
+  });
+
+  const [masterDataLoading, setMasterDataLoading] = useState(true);
+
+  const [masterDataError, setMasterDataError] = useState("");
+
+  const [reloadMasterData, setReloadMasterData] = useState(0);
+
   const navigate = useNavigate();
+
+  // ==========================================
+  // FETCH REGISTRATION MASTER DATA
+  // ==========================================
+
+  useEffect(() => {
+    const controller = new AbortController();
+
+    const fetchMasterData = async () => {
+      setMasterDataLoading(true);
+      setMasterDataError("");
+
+      try {
+        const response = await fetch(`${API_URL}/master-data/registration`, {
+          method: "GET",
+          credentials: "include",
+          cache: "no-store",
+          signal: controller.signal,
+        });
+
+        if (!response.ok) {
+          throw new Error("Unable to load registration options.");
+        }
+
+        const data = await response.json();
+
+        if (
+          !data.master_country_id ||
+          !Array.isArray(data.countries) ||
+          !Array.isArray(data.pranths) ||
+          !Array.isArray(data.country_codes) ||
+          !Array.isArray(data.participant_categories)
+        ) {
+          throw new Error("Invalid registration configuration.");
+        }
+
+        setMasterData(data);
+
+        // Preserve selected codes only if they
+        // are still available.
+
+        setFormData((prev) => {
+          const validCodes = new Set(
+            data.country_codes.map((item) => item.dial_code),
+          );
+
+          const defaultCode = validCodes.has("+968")
+            ? "+968"
+            : data.country_codes[0]?.dial_code || "";
+
+          const categoryExists = data.participant_categories.some(
+            (category) => category.name === prev.participantCategory,
+          );
+
+          const pranthExists = data.pranths.some(
+            (pranth) => pranth.name === prev.selectedPranth,
+          );
+
+          return {
+            ...prev,
+
+            mobileCode: validCodes.has(prev.mobileCode)
+              ? prev.mobileCode
+              : defaultCode,
+
+            whatsappCode: validCodes.has(prev.whatsappCode)
+              ? prev.whatsappCode
+              : defaultCode,
+
+            participantCategory: categoryExists ? prev.participantCategory : "",
+
+            selectedPranth:
+              categoryExists && pranthExists ? prev.selectedPranth : "",
+
+            selectedCountry: "",
+          };
+        });
+      } catch (err) {
+        if (err.name !== "AbortError") {
+          setMasterDataError(err.message);
+        }
+      } finally {
+        if (!controller.signal.aborted) {
+          setMasterDataLoading(false);
+        }
+      }
+    };
+
+    fetchMasterData();
+
+    return () => controller.abort();
+  }, [reloadMasterData]);
+
+  // ==========================================
+  // DYNAMIC REGISTRATION OPTIONS
+  // ==========================================
+
+  const participantCategories = masterData.participant_categories;
+
+  const pranthOptions = masterData.pranths;
+
+  const countryCodes = masterData.country_codes;
+
+  // ==========================================
+  // SELECTED CATEGORY
+  // ==========================================
+
+  const selectedCategory = participantCategories.find(
+    (category) => category.name === formData.participantCategory,
+  );
+
+  // ==========================================
+  // REGION REQUIREMENT
+  // ==========================================
+
+  const isRegionDisabled = Boolean(
+    selectedCategory && !selectedCategory.requires_region,
+  );
+
+  // ==========================================
+  // SELECTED PRANTH
+  // ==========================================
+
+  const selectedPranth = pranthOptions.find(
+    (pranth) => pranth.name === formData.selectedPranth,
+  );
+
+  // ==========================================
+  // SELECTED COUNTRY
+  // ==========================================
+
+  const selectedCountry = masterData.countries.find(
+    (country) => country.id === selectedPranth?.country_id,
+  );
+
+  // ==========================================
+  // MASTER COUNTRY CHECK
+  // ==========================================
+
+  const isMasterCountry = Boolean(
+    selectedCategory?.requires_region &&
+    selectedCountry &&
+    selectedCountry.id === masterData.master_country_id,
+  );
+
+  // ==========================================
+  // PASSPORT REQUIREMENT
+  // ==========================================
+
+  const passportRequired = Boolean(
+    !masterDataLoading &&
+    !masterDataError &&
+    selectedCategory &&
+    (isRegionDisabled || (selectedCountry && !isMasterCountry)),
+  );
 
   // 1. Auto-Calculate Age
   useEffect(() => {
@@ -143,72 +279,102 @@ const ParticipantRegistrationForm = () => {
     }
   }, [formData.dob]);
 
-  // 2. Handle participant Category Logic
+  // ==========================================
+  // CATEGORY AND COUNTRY SYNCHRONIZATION
+  // ==========================================
+
   useEffect(() => {
-    const category = formData.participantCategory;
-    if (category === "Viswa Vibhag" || category === "Bharat") {
-      setIsRegionDisabled(true);
-      setFormData((prev) => ({
+    if (masterDataLoading || masterDataError) {
+      return;
+    }
+
+    setFormData((prev) => {
+      let nextPranth = prev.selectedPranth;
+      let nextCountry = "";
+
+      if (!selectedCategory) {
+        nextPranth = "";
+      } else if (isRegionDisabled) {
+        nextPranth = "NA";
+        nextCountry = "NA";
+      } else {
+        if (!selectedPranth || !selectedCountry) {
+          nextPranth = "";
+        } else {
+          nextCountry = selectedCountry.name;
+        }
+      }
+
+      if (
+        prev.selectedPranth === nextPranth &&
+        prev.selectedCountry === nextCountry
+      ) {
+        return prev;
+      }
+
+      return {
         ...prev,
-        selectedPranth: "NA",
-        selectedCountry: "NA",
-      }));
+        selectedPranth: nextPranth,
+        selectedCountry: nextCountry,
+      };
+    });
+
+    if (isRegionDisabled) {
       setErrors((prev) => ({
         ...prev,
         selectedPranth: null,
         selectedCountry: null,
       }));
-    } else {
-      setIsRegionDisabled(false);
-      if (formData.selectedPranth === "NA") {
-        setFormData((prev) => ({
-          ...prev,
-          selectedPranth: "",
-          selectedCountry: "",
-        }));
-      }
     }
-  }, [formData.participantCategory]);
+  }, [
+    selectedCategory,
+    selectedPranth,
+    selectedCountry,
+    isRegionDisabled,
+    masterDataLoading,
+    masterDataError,
+  ]);
 
-  // 3. Auto-Select Country
-  useEffect(() => {
-    if (isRegionDisabled) return;
-    if (formData.selectedPranth) {
-      const country = PRANTH_TO_COUNTRY_MAP[formData.selectedPranth];
-      setFormData((prev) => ({ ...prev, selectedCountry: country || "" }));
-    } else {
-      setFormData((prev) => ({ ...prev, selectedCountry: "" }));
-    }
-  }, [formData.selectedPranth, isRegionDisabled]);
+  // ==========================================
+  // CLEAR UNNECESSARY PASSPORT DETAILS
+  // ==========================================
 
   useEffect(() => {
-    if (formData.selectedCountry === "Oman") {
-      setFormData((prev) => ({
-        ...prev,
-        passportNumber: "",
-        dateOfIssue: "",
-        dateOfExpiry: "",
-        placeOfIssue: "",
-        passportFile: null,
-        visaRequired: "",
-      }));
-
-      setErrors((prev) => ({
-        ...prev,
-        passportNumber: null,
-        dateOfIssue: null,
-        dateOfExpiry: null,
-        placeOfIssue: null,
-        passportFile: null,
-        visaRequired: null,
-      }));
+    if (masterDataLoading || masterDataError || passportRequired) {
+      return;
     }
-  }, [formData.selectedCountry]);
+
+    setFormData((prev) => ({
+      ...prev,
+
+      passportNumber: "",
+      dateOfIssue: "",
+      dateOfExpiry: "",
+      placeOfIssue: "",
+      passportFile: null,
+      visaRequired: "",
+    }));
+
+    setErrors((prev) => ({
+      ...prev,
+
+      passportNumber: null,
+      dateOfIssue: null,
+      dateOfExpiry: null,
+      placeOfIssue: null,
+      passportFile: null,
+      visaRequired: null,
+    }));
+  }, [passportRequired, masterDataLoading, masterDataError]);
 
   // --- Handlers ---
 
   const validateForm = () => {
     const newErrors = {};
+
+    if (masterDataLoading || masterDataError) {
+      return false;
+    }
 
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -263,6 +429,16 @@ const ParticipantRegistrationForm = () => {
       newErrors.email = "Invalid email format";
     }
 
+    const activeCodes = new Set(countryCodes.map((item) => item.dial_code));
+
+    if (!activeCodes.has(formData.mobileCode)) {
+      newErrors.mobileCode = "Please select a valid mobile country code";
+    }
+
+    if (!activeCodes.has(formData.whatsappCode)) {
+      newErrors.whatsappCode = "Please select a valid WhatsApp country code";
+    }
+
     if (!/^\d{7,15}$/.test(formData.mobileNumber)) {
       newErrors.mobileNumber = "Mobile number must contain 7 to 15 digits";
     }
@@ -285,16 +461,20 @@ const ParticipantRegistrationForm = () => {
     // ORGANIZATIONAL DETAILS
     // ==========================================
 
-    if (!formData.participantCategory) {
-      newErrors.participantCategory = "Participant category is required";
+    if (!selectedCategory) {
+      newErrors.participantCategory =
+        "Please select a valid participant category";
     }
 
-    if (!isRegionDisabled && !formData.selectedPranth) {
-      newErrors.selectedPranth = "Pranth is required";
-    }
+    if (selectedCategory?.requires_region) {
+      if (!selectedPranth) {
+        newErrors.selectedPranth = "Please select a valid Pranth";
+      }
 
-    if (!formData.selectedCountry) {
-      newErrors.selectedCountry = "Country is required";
+      if (!selectedCountry) {
+        newErrors.selectedCountry =
+          "No valid country is associated with this Pranth";
+      }
     }
 
     if (!formData.currentResponsibility.trim()) {
@@ -310,7 +490,7 @@ const ParticipantRegistrationForm = () => {
     // PASSPORT DETAILS - NON-OMAN ONLY
     // ==========================================
 
-    if (formData.selectedCountry && formData.selectedCountry !== "Oman") {
+    if (passportRequired) {
       if (!formData.passportNumber.trim()) {
         newErrors.passportNumber = "Passport Number is required";
       } else if (!/^[A-Za-z0-9]+$/.test(formData.passportNumber)) {
@@ -470,8 +650,9 @@ const ParticipantRegistrationForm = () => {
 
     setStatusMessage(null);
 
-    if (isSubmitting) return;
-
+    if (isSubmitting || masterDataLoading || masterDataError) {
+      return;
+    }
     if (!validateForm()) {
       setStatusMessage({
         type: "error",
@@ -521,9 +702,15 @@ const ParticipantRegistrationForm = () => {
 
     dataToSend.append("participantCategory", formData.participantCategory);
 
-    dataToSend.append("selectedPranth", formData.selectedPranth);
+    dataToSend.append(
+      "selectedPranth",
+      isRegionDisabled ? "NA" : selectedPranth?.name || "",
+    );
 
-    dataToSend.append("selectedCountry", formData.selectedCountry);
+    dataToSend.append(
+      "selectedCountry",
+      isRegionDisabled ? "NA" : selectedCountry?.name || "",
+    );
 
     dataToSend.append(
       "currentResponsibility",
@@ -534,7 +721,7 @@ const ParticipantRegistrationForm = () => {
     // PASSPORT DETAILS - NON-OMAN ONLY
     // ==========================================
 
-    if (formData.selectedCountry !== "Oman") {
+    if (passportRequired) {
       dataToSend.append(
         "passportNumber",
         formData.passportNumber.trim().toUpperCase(),
@@ -642,6 +829,71 @@ const ParticipantRegistrationForm = () => {
       }
     }
   };
+
+  // ==========================================
+  // MASTER DATA LOADING STATE
+  // ==========================================
+
+  if (masterDataLoading) {
+    return (
+      <div
+        className="min-h-screen bg-gray-50
+      flex items-center justify-center p-6"
+      >
+        <div
+          className="bg-white rounded-xl
+        shadow-md p-8 text-center"
+        >
+          <div
+            className="w-10 h-10 border-4
+          border-gray-200 border-t-blue-600
+          rounded-full animate-spin mx-auto mb-4"
+          />
+
+          <h2 className="font-semibold text-gray-800">
+            Loading Registration Form
+          </h2>
+
+          <p className="text-sm text-gray-500 mt-2">
+            Fetching the latest registration options...
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  // ==========================================
+  // MASTER DATA ERROR STATE
+  // ==========================================
+
+  if (masterDataError) {
+    return (
+      <div
+        className="min-h-screen bg-gray-50
+      flex items-center justify-center p-6"
+      >
+        <div
+          className="bg-white rounded-xl shadow-md
+        max-w-md w-full p-8 text-center"
+        >
+          <h2 className="text-xl font-bold text-red-600">
+            Registration Temporarily Unavailable
+          </h2>
+
+          <p className="text-gray-600 text-sm mt-3">{masterDataError}</p>
+
+          <button
+            type="button"
+            onClick={() => setReloadMasterData((prev) => prev + 1)}
+            className="mt-5 bg-blue-900 text-white
+            px-6 py-3 rounded-lg hover:bg-blue-800"
+          >
+            Retry
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 py-10 px-4 sm:px-6 lg:px-8 flex justify-center items-center">
@@ -762,11 +1014,14 @@ const ParticipantRegistrationForm = () => {
                     name="mobileCode"
                     value={formData.mobileCode}
                     onChange={handleChange}
+                    disabled={masterDataLoading || Boolean(masterDataError)}
                     className="inline-flex items-center px-3 rounded-l-md border border-r-0 border-gray-300 bg-gray-100 text-gray-600 text-sm focus:ring-blue-500 focus:border-blue-500"
                   >
-                    {COUNTRY_CODES.map((c) => (
-                      <option key={c.code} value={c.code}>
-                        {c.country} ({c.code})
+                    <option value="">Code</option>
+
+                    {countryCodes.map((item) => (
+                      <option key={item.id} value={item.dial_code}>
+                        {item.country_name} ({item.dial_code})
                       </option>
                     ))}
                   </select>
@@ -785,6 +1040,11 @@ const ParticipantRegistrationForm = () => {
                     {errors.mobileNumber}
                   </p>
                 )}
+                {errors.mobileCode && (
+                  <p className="mt-1 text-sm text-red-600">
+                    {errors.mobileCode}
+                  </p>
+                )}
               </div>
 
               <div className="col-span-1 md:col-span-2">
@@ -799,9 +1059,11 @@ const ParticipantRegistrationForm = () => {
                     onChange={handleChange}
                     className="inline-flex items-center px-3 rounded-l-md border border-r-0 border-gray-300 bg-gray-100 text-gray-600 text-sm focus:ring-blue-500 focus:border-blue-500"
                   >
-                    {COUNTRY_CODES.map((c) => (
-                      <option key={`${c.code}-wa`} value={c.code}>
-                        {c.country} ({c.code})
+                    <option value="">Code</option>
+
+                    {countryCodes.map((item) => (
+                      <option key={`wa-${item.id}`} value={item.dial_code}>
+                        {item.country_name} ({item.dial_code})
                       </option>
                     ))}
                   </select>
@@ -818,6 +1080,11 @@ const ParticipantRegistrationForm = () => {
                 {errors.whatsappNumber && (
                   <p className="mt-1 text-sm text-red-600 animate-pulse">
                     {errors.whatsappNumber}
+                  </p>
+                )}
+                {errors.whatsappCode && (
+                  <p className="mt-1 text-sm text-red-600">
+                    {errors.whatsappCode}
                   </p>
                 )}
               </div>
@@ -863,6 +1130,7 @@ const ParticipantRegistrationForm = () => {
                     name="participantCategory"
                     value={formData.participantCategory}
                     onChange={handleChange}
+                    disabled={masterDataLoading || Boolean(masterDataError)}
                     className={inputClasses(
                       true,
                       false,
@@ -870,9 +1138,10 @@ const ParticipantRegistrationForm = () => {
                     )}
                   >
                     <option value="">-- Select Category --</option>
-                    {participant_CATEGORIES.map((cat) => (
-                      <option key={cat} value={cat}>
-                        {cat}
+
+                    {participantCategories.map((category) => (
+                      <option key={category.id} value={category.name}>
+                        {category.name}
                       </option>
                     ))}
                   </select>
@@ -882,7 +1151,7 @@ const ParticipantRegistrationForm = () => {
               <InputGroup
                 label="Select Pranth / Region"
                 icon={MapPin}
-                required
+                required={Boolean(selectedCategory?.requires_region)}
                 error={errors.selectedPranth}
               >
                 <select
@@ -891,19 +1160,25 @@ const ParticipantRegistrationForm = () => {
                   onChange={handleChange}
                   className={inputClasses(
                     true,
-                    isRegionDisabled,
+                    isRegionDisabled || !selectedCategory,
                     !!errors.selectedPranth,
                   )}
-                  disabled={isRegionDisabled}
+                  disabled={
+                    masterDataLoading ||
+                    Boolean(masterDataError) ||
+                    isRegionDisabled ||
+                    !selectedCategory
+                  }
                 >
                   {isRegionDisabled ? (
                     <option value="NA">NA (Not Applicable)</option>
                   ) : (
                     <>
                       <option value="">-- Choose Pranth --</option>
-                      {PRANTH_OPTIONS.map((pranth) => (
-                        <option key={pranth} value={pranth}>
-                          {pranth}
+
+                      {pranthOptions.map((pranth) => (
+                        <option key={pranth.id} value={pranth.name}>
+                          {pranth.name}
                         </option>
                       ))}
                     </>
@@ -911,13 +1186,22 @@ const ParticipantRegistrationForm = () => {
                 </select>
               </InputGroup>
 
-              <InputGroup label="Country (Auto-Selected)" icon={Globe} required>
+              <InputGroup
+                label="Country (Auto-Selected)"
+                icon={Globe}
+                required={Boolean(selectedCategory?.requires_region)}
+                error={errors.selectedCountry}
+              >
                 <input
                   type="text"
                   name="selectedCountry"
-                  value={formData.selectedCountry}
+                  value={isRegionDisabled ? "NA" : selectedCountry?.name || ""}
                   readOnly
-                  className={`${inputClasses(true)} bg-gray-100 cursor-default font-semibold text-gray-600`}
+                  className={
+                    `${inputClasses(true)} ` +
+                    "bg-gray-100 cursor-default " +
+                    "font-semibold text-gray-600"
+                  }
                   placeholder="Country will appear here..."
                 />
               </InputGroup>
@@ -949,7 +1233,7 @@ const ParticipantRegistrationForm = () => {
 
           {/* --- Section 3: Passport Details --- */}
 
-          {formData.selectedCountry && formData.selectedCountry !== "Oman" && (
+          {passportRequired && (
             <div>
               <h3 className="text-xl font-semibold text-gray-800 border-b pb-2 mb-6 flex items-center gap-2">
                 <FileText className="w-5 h-5 text-blue-600" />
@@ -1172,7 +1456,9 @@ const ParticipantRegistrationForm = () => {
           <div className="pt-4">
             <button
               type="submit"
-              disabled={isSubmitting}
+              disabled={
+                isSubmitting || masterDataLoading || Boolean(masterDataError)
+              }
               className={`w-full text-white font-bold py-3 px-6 rounded-lg shadow-lg transition-all uppercase
                     ${isSubmitting ? "bg-gray-400 cursor-not-allowed" : "bg-blue-900 hover:bg-blue-800 hover:shadow-xl"}`}
             >

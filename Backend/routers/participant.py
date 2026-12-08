@@ -19,6 +19,7 @@ from email_utils import send_p_registration_email
 from database import get_db
 from datetime import date
 from pathlib import Path
+from routers.master_data import get_settings
 import logging
 
 from sqlalchemy.exc import IntegrityError
@@ -111,29 +112,6 @@ async def validate_file(file: UploadFile):
 
     await file.seek(0)
     return content
-
-CATEGORY_CODE_MAP = {
-    "Viswa Vibhag": "VV",
-    "Bharat": "BH",
-    "Pranth": "PR",
-    "Arab Region": "AR"
-}
-
-async def generate_badge(db, category_name: str):
-    code = CATEGORY_CODE_MAP.get(category_name)
-
-    if not code:
-        raise Exception("Invalid category")
-
-    while True:
-        number = random.randint(1, 9999)
-        badge = f"AR2026{code}{number:04d}"
-        result = await db.execute(
-            select(models.Participant).where(models.Participant.badge_id == badge)
-        )
-
-        if not result.scalars().first():
-            return badge
 
 
 @router.post("/register")
@@ -277,34 +255,210 @@ async def register_participant(
         raise HTTPException(
             400,
             "Current responsibility is too long"
+        )    
+    # ==========================================
+    # DYNAMIC MASTER DATA VALIDATION
+    # ==========================================
+
+    participantCategory = participantCategory.strip()
+
+    selectedPranth = selectedPranth.strip()
+
+    selectedCountry = selectedCountry.strip()
+
+    mobileCode = mobileCode.strip()
+
+    whatsappCode = whatsappCode.strip()
+
+    # ==========================================
+    # GET CURRENT REGISTRATION SETTINGS
+    # ==========================================
+
+    settings = await get_settings(
+        db,
+        lock=True
+    )
+
+    master_country = await db.get(
+        models.Country,
+        settings.master_country_id
+    )
+
+    if (
+        not master_country
+        or not master_country.is_active
+        or master_country.name.upper() == "NA"
+    ):
+
+        raise HTTPException(
+            503,
+            "Registration configuration is unavailable"
         )
 
     # ==========================================
-    # PARTICIPANT CATEGORY VALIDATION
+    # VALIDATE PARTICIPANT CATEGORY
     # ==========================================
 
-    allowed_categories = {
-        "Pranth",
-        "Arab Region",
-        "Viswa Vibhag",
-        "Bharat"
-    }
+    category = (
+        await db.execute(
 
-    if participantCategory not in allowed_categories:
+            select(models.ParticipantCategory)
+
+            .where(
+
+                models.ParticipantCategory.name
+                == participantCategory,
+
+                models.ParticipantCategory.is_active
+                .is_(True)
+            )
+        )
+    ).scalars().first()
+
+    if not category:
+
         raise HTTPException(
             400,
-            "Invalid participant category"
+            "Invalid or inactive participant category"
         )
 
-    if participantCategory in {"Viswa Vibhag", "Bharat"}:
+    # ==========================================
+    # DETERMINE WHETHER REGION IS REQUIRED
+    # ==========================================
+
+    if not category.requires_region:
+
         selectedPranth = "NA"
+
         selectedCountry = "NA"
 
-    elif selectedPranth == "NA" or selectedCountry == "NA":
+    else:
+
+        if (
+            not selectedPranth
+            or not selectedCountry
+            or selectedPranth.upper() == "NA"
+            or selectedCountry.upper() == "NA"
+        ):
+
+            raise HTTPException(
+                400,
+                "Pranth and country are required"
+            )
+
+    # ==========================================
+    # VALIDATE COUNTRY
+    # ==========================================
+
+    country = (
+        await db.execute(
+
+            select(models.Country)
+
+            .where(
+
+                models.Country.name
+                == selectedCountry,
+
+                models.Country.is_active.is_(True)
+            )
+        )
+    ).scalars().first()
+
+    if not country:
+
         raise HTTPException(
             400,
-            "Pranth and country are required"
+            "Invalid or inactive country"
         )
+
+    # ==========================================
+    # VALIDATE PRANTH
+    # ==========================================
+
+    pranth = (
+        await db.execute(
+
+            select(models.Pranth)
+
+            .where(
+
+                models.Pranth.name
+                == selectedPranth,
+
+                models.Pranth.is_active.is_(True)
+            )
+        )
+    ).scalars().first()
+
+    if not pranth:
+
+        raise HTTPException(
+            400,
+            "Invalid or inactive Pranth"
+        )
+
+    # ==========================================
+    # VERIFY PRANTH COUNTRY RELATIONSHIP
+    # ==========================================
+
+    if pranth.country_id != country.id:
+
+        raise HTTPException(
+            400,
+            "Selected Pranth does not belong to the selected country"
+        )
+
+    # ==========================================
+    # VALIDATE ACTIVE COUNTRY CALLING CODES
+    # ==========================================
+
+    result = await db.execute(
+
+        select(models.CountryCode.dial_code)
+
+        .where(
+
+            models.CountryCode.is_active.is_(True),
+
+            models.CountryCode.dial_code.in_([
+                mobileCode,
+                whatsappCode
+            ])
+        )
+    )
+
+    active_codes = set(
+        result.scalars().all()
+    )
+
+    if mobileCode not in active_codes:
+
+        raise HTTPException(
+            400,
+            "Invalid or inactive mobile country code"
+        )
+
+    if whatsappCode not in active_codes:
+
+        raise HTTPException(
+            400,
+            "Invalid or inactive WhatsApp country code"
+        )
+
+    # ==========================================
+    # DETERMINE PASSPORT REQUIREMENT
+    # ==========================================
+
+    is_master_country = (
+
+        category.requires_region
+
+        and country.id == settings.master_country_id
+    )
+
+    passport_required = not is_master_country
+
 
     # ==========================================
     # PHOTOGRAPH VALIDATION
@@ -319,12 +473,10 @@ async def register_participant(
     # PASSPORT AND VISA VALIDATION
     # ==========================================
 
-    is_oman = selectedCountry == "Oman"
+    if not passport_required:
 
-    if is_oman:
-
-        # Oman participants do not require
-        # passport or visa details.
+    # Participants from the configured Master
+    # Country do not require passport or visa details.
 
         passportNumber = None
         dateOfIssue = None
@@ -412,59 +564,6 @@ async def register_participant(
         final_visa_required = visaRequired == "Yes"
 
     try:
-
-        # ==========================================
-        # MASTER DATA VALIDATION
-        # ==========================================
-
-        category = (
-            await db.execute(
-                select(models.ParticipantCategory).where(
-                    models.ParticipantCategory.name
-                    == participantCategory
-                )
-            )
-        ).scalars().first()
-
-        pranth = (
-            await db.execute(
-                select(models.Pranth).where(
-                    models.Pranth.name == selectedPranth
-                )
-            )
-        ).scalars().first()
-
-        country = (
-            await db.execute(
-                select(models.Country).where(
-                    models.Country.name == selectedCountry
-                )
-            )
-        ).scalars().first()
-
-        if not category:
-            raise HTTPException(
-                400,
-                "Participant category not found"
-            )
-
-        if not pranth:
-            raise HTTPException(
-                400,
-                "Invalid Pranth"
-            )
-
-        if not country:
-            raise HTTPException(
-                400,
-                "Invalid country"
-            )
-
-        if pranth.country_id != country.id:
-            raise HTTPException(
-                400,
-                "Selected Pranth does not belong to the country"
-            )
 
         # ==========================================
         # HASH SENSITIVE INFORMATION
@@ -578,10 +677,10 @@ async def register_participant(
         # ==========================================
 
         raw_password = (
-            mobileNumber
-            if is_oman
-            else passportNumber
-        )
+            passportNumber
+            if passport_required
+            else mobileNumber
+)
 
         if user is None:
 
@@ -655,7 +754,7 @@ async def register_participant(
         # CREATE PASSPORT DETAILS
         # ==========================================
 
-        if not is_oman:
+        if passport_required:
 
             passport_path = await save_file(
                 passportFile,

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import {
   User,
   Mail,
@@ -15,44 +15,27 @@ import {
   Eye,
 } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
-
+const API_URL = import.meta.env.VITE_BACKEND_URL;
 const VyasthaRegistrationForm = () => {
   const [formData, setFormData] = useState({
     fullName: "",
     email: "",
     password: "",
-    mobileCode: "+968",
+
+    mobileCode: "",
     mobileNumber: "",
-    whatsappCode: "+968",
+
+    whatsappCode: "",
     whatsappNumber: "",
+
     bhag: "",
     vibhag: "",
     yoga: "",
+
     photo: null,
   });
 
   // Change the variable name to reflect reality: Vibhag maps to many Bhags
-  const vibhagMapping = {
-    "Ruwi Vibhag": ["Wadi kabir", "Ruwi", "Amerat"],
-    "Ghala Vibhag": ["Alkuwair", "Ghubra", "Ghala", "Al Ansab"],
-    "Seeb Vibhag": ["Mawelah", "Seeb"],
-    "Barka Vibhag": ["Barka", "Musanna"],
-    "Sohar Vibhag": ["Sohar", "Liwa", "Buraimi"],
-    "Nizwa Vibhag": ["Ibri", "Nizwa", "Haima"],
-    "Sur Vibhag": ["Ibra", "Jalan", "Sur"],
-  };
-  const COUNTRY_CODES = [
-    { code: "+971", country: "UAE" },
-    { code: "+973", country: "Bahrain" },
-    { code: "+20", country: "Egypt" },
-    { code: "+966", country: "KSA" },
-    { code: "+965", country: "Kuwait" },
-    { code: "+968", country: "Oman" },
-    { code: "+974", country: "Qatar" },
-    { code: "+91", country: "India" },
-    { code: "+1", country: "USA" },
-    { code: "+44", country: "UK" },
-  ];
   const [photoPreview, setPhotoPreview] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
@@ -61,193 +44,590 @@ const VyasthaRegistrationForm = () => {
   const [errors, setErrors] = useState({});
   const navigate = useNavigate();
 
+  // ==========================================
+  // DYNAMIC MASTER DATA STATE
+  // ==========================================
+
+  const [masterData, setMasterData] = useState({
+    vibhags: [],
+    bhags: [],
+    country_codes: [],
+  });
+
+  const [masterDataLoading, setMasterDataLoading] = useState(true);
+
+  const [masterDataError, setMasterDataError] = useState("");
+
+  const [reloadMasterData, setReloadMasterData] = useState(0);
+
+  // ==========================================
+  // FETCH REGISTRATION MASTER DATA
+  // ==========================================
+
+  useEffect(() => {
+    const controller = new AbortController();
+
+    const fetchMasterData = async () => {
+      setMasterDataLoading(true);
+      setMasterDataError("");
+
+      try {
+        const response = await fetch(`${API_URL}/master-data/registration`, {
+          method: "GET",
+          credentials: "include",
+          cache: "no-store",
+          signal: controller.signal,
+        });
+
+        if (!response.ok) {
+          throw new Error("Unable to load volunteer registration options.");
+        }
+
+        const data = await response.json();
+
+        if (
+          !Array.isArray(data.vibhags) ||
+          !Array.isArray(data.bhags) ||
+          !Array.isArray(data.country_codes)
+        ) {
+          throw new Error("Invalid registration configuration.");
+        }
+
+        setMasterData({
+          vibhags: data.vibhags,
+          bhags: data.bhags,
+          country_codes: data.country_codes,
+        });
+
+        setFormData((prev) => {
+          const validCodes = new Set(
+            data.country_codes.map((item) => item.dial_code),
+          );
+
+          const defaultCode = validCodes.has("+968")
+            ? "+968"
+            : data.country_codes[0]?.dial_code || "";
+
+          const selectedVibhag = data.vibhags.find(
+            (item) => item.name === prev.vibhag,
+          );
+
+          const selectedBhag = data.bhags.find(
+            (item) =>
+              item.name === prev.bhag && item.vibhag_id === selectedVibhag?.id,
+          );
+
+          return {
+            ...prev,
+
+            mobileCode: validCodes.has(prev.mobileCode)
+              ? prev.mobileCode
+              : defaultCode,
+
+            whatsappCode: validCodes.has(prev.whatsappCode)
+              ? prev.whatsappCode
+              : defaultCode,
+
+            vibhag: selectedVibhag?.name || "",
+
+            bhag: selectedBhag?.name || "",
+          };
+        });
+      } catch (err) {
+        if (err.name !== "AbortError") {
+          setMasterDataError(err.message);
+        }
+      } finally {
+        if (!controller.signal.aborted) {
+          setMasterDataLoading(false);
+        }
+      }
+    };
+
+    fetchMasterData();
+
+    return () => controller.abort();
+  }, [reloadMasterData]);
+
+  // ==========================================
+  // DYNAMIC DROPDOWN OPTIONS
+  // ==========================================
+
+  const vibhagOptions = masterData.vibhags;
+
+  const countryCodes = masterData.country_codes;
+
+  // ==========================================
+  // SELECTED VIBHAG
+  // ==========================================
+
+  const selectedVibhag = vibhagOptions.find(
+    (item) => item.name === formData.vibhag,
+  );
+
+  // ==========================================
+  // FILTER BHAGS BY SELECTED VIBHAG
+  // ==========================================
+
+  const bhagOptions = selectedVibhag
+    ? masterData.bhags.filter((item) => item.vibhag_id === selectedVibhag.id)
+    : [];
+
+  // ==========================================
+  // SELECTED BHAG
+  // ==========================================
+
+  const selectedBhag = bhagOptions.find((item) => item.name === formData.bhag);
+
   const handleChange = (e) => {
     const { name, value } = e.target;
+
     let processedValue = value;
-    setErrors((prev) => ({ ...prev, [name]: null })); // Clear error on change
 
-    // 1. Full Name: Uppercase, only letters and spaces
+    // Full name
+
     if (name === "fullName") {
-      processedValue = value.toUpperCase().replace(/[^A-Z\s]/g, "");
+      processedValue = value
+        .toUpperCase()
+        .replace(/[^A-Z\s]/g, "")
+        .slice(0, 200);
     }
 
-    // 2. Phone Numbers: Only digits
+    // Email address
+
+    if (name === "email") {
+      processedValue = value.toLowerCase().replace(/\s/g, "");
+    }
+
+    // Mobile and WhatsApp numbers
+
     if (name === "mobileNumber" || name === "whatsappNumber") {
-      processedValue = value.replace(/\D/g, "");
+      processedValue = value.replace(/\D/g, "").slice(0, 15);
     }
 
-    // 3. Yoga: Only Alphabets and spaces
+    // Yoga
+
     if (name === "yoga") {
-      processedValue = value.replace(/[^a-zA-Z\s]/g, "");
-    }
-    if (name === "password") {
-      processedValue = value.replace(/\s/g, "");
+      processedValue = value.replace(/[^a-zA-Z\s]/g, "").slice(0, 50);
     }
 
-    setFormData((prev) => ({ ...prev, [name]: processedValue }));
+    // Reset Bhag when Vibhag changes
 
-    // Clear specific error when user starts typing
-    if (errors[name]) {
-      setErrors((prev) => ({ ...prev, [name]: null }));
+    if (name === "vibhag") {
+      setFormData((prev) => ({
+        ...prev,
+        vibhag: processedValue,
+        bhag: "",
+      }));
+
+      setErrors((prev) => ({
+        ...prev,
+        vibhag: null,
+        bhag: null,
+      }));
+
+      return;
     }
+
+    setFormData((prev) => ({
+      ...prev,
+      [name]: processedValue,
+    }));
+
+    setErrors((prev) => ({
+      ...prev,
+      [name]: null,
+    }));
   };
 
   const handlePhotoChange = (e) => {
-    const file = e.target.files[0];
+    const file = e.target.files?.[0] || null;
+
     const allowedTypes = ["image/jpeg", "image/jpg", "image/png"];
 
-    if (file) {
-      if (file.size > 2 * 1024 * 1024) {
-        setErrors((prev) => ({
-          ...prev,
-          photo: "Photo size must be less than 2MB",
-        }));
-        e.target.value = null;
-        return;
-      }
+    let errorMessage = null;
 
-      if (!allowedTypes.includes(file.type)) {
-        setErrors((prev) => ({
-          ...prev,
-          photo: "Only JPG, JPEG, and PNG allowed",
-        }));
-        e.target.value = null;
-        return;
-      }
-
-      setErrors((prev) => ({ ...prev, photo: null }));
-      setFormData((prev) => ({ ...prev, photo: file }));
-      const reader = new FileReader();
-      reader.onloadend = () => setPhotoPreview(reader.result);
-      reader.readAsDataURL(file);
+    if (!file) {
+      errorMessage = "Profile photo is required";
+    } else if (file.size === 0) {
+      errorMessage = "Selected photo is empty";
+    } else if (file.size > 2 * 1024 * 1024) {
+      errorMessage = "Photo size must not exceed 2MB";
+    } else if (!allowedTypes.includes(file.type)) {
+      errorMessage = "Only JPG, JPEG and PNG files are allowed";
     }
+
+    if (errorMessage) {
+      setFormData((prev) => ({
+        ...prev,
+        photo: null,
+      }));
+
+      setPhotoPreview(null);
+
+      setErrors((prev) => ({
+        ...prev,
+        photo: errorMessage,
+      }));
+
+      e.target.value = "";
+
+      return;
+    }
+
+    setErrors((prev) => ({
+      ...prev,
+      photo: null,
+    }));
+
+    setFormData((prev) => ({
+      ...prev,
+      photo: file,
+    }));
+
+    setPhotoPreview(null);
   };
 
+  useEffect(() => {
+    if (!formData.photo) {
+      setPhotoPreview(null);
+      return;
+    }
+
+    const previewUrl = URL.createObjectURL(formData.photo);
+
+    setPhotoPreview(previewUrl);
+
+    return () => {
+      URL.revokeObjectURL(previewUrl);
+    };
+  }, [formData.photo]);
+
   const validateForm = () => {
-    let newErrors = {};
+    const newErrors = {};
 
-    // 1. Check for Required Fields first
-    // We check every key in formData to ensure it's not empty
-    Object.keys(formData).forEach((key) => {
-      if (!formData[key]) {
-        newErrors[key] = "This field is required";
-      }
-    });
+    if (masterDataLoading || masterDataError) {
+      return false;
+    }
 
-    // 2. Specific Validation (Only if the field isn't already empty)
-    // Email Check
+    // ==========================================
+    // FULL NAME
+    // ==========================================
+
+    if (!formData.fullName.trim()) {
+      newErrors.fullName = "Full name is required";
+    } else if (!/^[A-Z\s]+$/.test(formData.fullName)) {
+      newErrors.fullName = "Only uppercase letters and spaces are allowed";
+    } else if (formData.fullName.length > 200) {
+      newErrors.fullName = "Full name cannot exceed 200 characters";
+    }
+
+    // ==========================================
+    // EMAIL ADDRESS
+    // ==========================================
+
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (formData.email && !emailRegex.test(formData.email)) {
+
+    if (!formData.email.trim()) {
+      newErrors.email = "Email address is required";
+    } else if (!emailRegex.test(formData.email.trim())) {
       newErrors.email = "Please enter a valid email address";
     }
-    if (formData.password && formData.password.length < 6) {
-      newErrors.password = "Password must be at least 6 characters long";
+
+    // ==========================================
+    // PASSWORD
+    // ==========================================
+
+    if (!formData.password) {
+      newErrors.password = "Password is required";
+    } else if (formData.password.length < 8) {
+      newErrors.password = "Password must contain at least 8 characters";
+    } else if (new TextEncoder().encode(formData.password).length > 72) {
+      newErrors.password = "Password cannot exceed 72 bytes";
     }
 
-    // Mobile Number Length Check
-    if (
-      formData.mobileNumber &&
-      (formData.mobileNumber.length < 7 || formData.mobileNumber.length > 15)
-    ) {
-      newErrors.mobileNumber = "Mobile Number must be between 7 and 15 digits";
-    }
-    if (
-      formData.whatsappNumber &&
-      (formData.whatsappNumber.length < 7 ||
-        formData.whatsappNumber.length > 15)
-    ) {
-      newErrors.whatsappNumber =
-        "Whatsapp Number must be between 7 and 15 digits";
+    // ==========================================
+    // ACTIVE COUNTRY CALLING CODES
+    // ==========================================
+
+    const activeCodes = new Set(countryCodes.map((item) => item.dial_code));
+
+    if (!activeCodes.has(formData.mobileCode)) {
+      newErrors.mobileCode = "Please select a valid mobile country code";
     }
 
-    // Photo Check (handled specifically since it's an object/file)
+    if (!activeCodes.has(formData.whatsappCode)) {
+      newErrors.whatsappCode = "Please select a valid WhatsApp country code";
+    }
+
+    // ==========================================
+    // PHONE NUMBERS
+    // ==========================================
+
+    if (!/^\d{7,15}$/.test(formData.mobileNumber)) {
+      newErrors.mobileNumber = "Mobile number must contain 7 to 15 digits";
+    }
+
+    if (!/^\d{7,15}$/.test(formData.whatsappNumber)) {
+      newErrors.whatsappNumber = "WhatsApp number must contain 7 to 15 digits";
+    }
+
+    // ==========================================
+    // VIBHAG
+    // ==========================================
+
+    if (!selectedVibhag) {
+      newErrors.vibhag = "Please select a valid Vibhag";
+    }
+
+    // ==========================================
+    // BHAG
+    // ==========================================
+
+    if (!selectedBhag) {
+      newErrors.bhag = "Please select a valid Bhag";
+    }
+
+    // ==========================================
+    // YOGA
+    // ==========================================
+
+    if (!formData.yoga.trim()) {
+      newErrors.yoga = "Yoga is required";
+    } else if (!/^[A-Za-z\s]+$/.test(formData.yoga)) {
+      newErrors.yoga = "Only letters and spaces are allowed";
+    } else if (formData.yoga.length > 50) {
+      newErrors.yoga = "Yoga cannot exceed 50 characters";
+    }
+
+    // ==========================================
+    // PROFILE PHOTOGRAPH
+    // ==========================================
+
+    const allowedTypes = ["image/jpeg", "image/jpg", "image/png"];
+
     if (!formData.photo) {
       newErrors.photo = "Profile photo is required";
+    } else if (formData.photo.size === 0) {
+      newErrors.photo = "Selected photograph is empty";
+    } else if (formData.photo.size > 2 * 1024 * 1024) {
+      newErrors.photo = "Photo size must not exceed 2MB";
+    } else if (!allowedTypes.includes(formData.photo.type)) {
+      newErrors.photo = "Only JPG, JPEG and PNG files are allowed";
     }
 
     setErrors(newErrors);
 
-    // Return true only if the error object is empty
     return Object.keys(newErrors).length === 0;
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    setMessage({ type: "", text: "" });
 
-    // 1. Run validation
+    if (isSubmitting || masterDataLoading || masterDataError) {
+      return;
+    }
+
+    setMessage({
+      type: "",
+      text: "",
+    });
+
     if (!validateForm()) {
-      window.scrollTo({ top: 0, behavior: "smooth" });
       setMessage({
         type: "error",
         text: "Please correct the highlighted errors.",
       });
+
+      window.scrollTo({
+        top: 0,
+        behavior: "smooth",
+      });
+
       return;
     }
 
     setIsSubmitting(true);
 
+    let registrationSucceeded = false;
+
     try {
-      // 2. Initialize FormData
       const data = new FormData();
 
-      // 3. Append all text fields
-      Object.keys(formData).forEach((key) => {
-        if (key !== "photo") {
-          data.append(key, formData[key]);
-        }
+      // ==========================================
+      // PERSONAL DETAILS
+      // ==========================================
+
+      data.append("fullName", formData.fullName.trim());
+
+      data.append("email", formData.email.trim().toLowerCase());
+
+      data.append("password", formData.password);
+
+      // ==========================================
+      // CONTACT DETAILS
+      // ==========================================
+
+      data.append("mobileCode", formData.mobileCode);
+
+      data.append("mobileNumber", formData.mobileNumber);
+
+      data.append("whatsappCode", formData.whatsappCode);
+
+      data.append("whatsappNumber", formData.whatsappNumber);
+
+      // ==========================================
+      // ORGANIZATION DETAILS
+      // ==========================================
+
+      data.append("vibhag", selectedVibhag.name);
+
+      data.append("bhag", selectedBhag.name);
+
+      data.append("yoga", formData.yoga.trim());
+
+      // ==========================================
+      // PROFILE PHOTOGRAPH
+      // ==========================================
+
+      data.append("photo", formData.photo);
+
+      // ==========================================
+      // API REQUEST
+      // ==========================================
+
+      const response = await fetch(`${API_URL}/volunteer/register`, {
+        method: "POST",
+        credentials: "include",
+        body: data,
       });
 
-      // 4. Append the binary photo file
-      if (formData.photo) {
-        data.append("photo", formData.photo);
-      }
-      // This will print every key and value currently inside the FormData
-      for (let [key, value] of data.entries()) {
-        console.log(`${key}:`, value);
-      }
-
-      // 5. Send to Backend
-      const response = await fetch(
-        `${import.meta.env.VITE_BACKEND_URL}/volunteer/register`,
-        {
-          method: "POST",
-          credentials: "include",
-          body: data, // No 'Content-Type' header! Fetch sets it automatically for FormData
-        },
-      );
-
-      const result = await response.json();
+      const result = await response.json().catch(() => ({}));
 
       if (response.ok) {
+        registrationSucceeded = true;
+
         setMessage({
           type: "success",
-          text: "Registration successful! Pending admin approval.",
+          text: "Registration successful! " + "Pending admin approval.",
         });
-        window.scrollTo({ top: 0, behavior: "smooth" });
+
+        window.scrollTo({
+          top: 0,
+          behavior: "smooth",
+        });
+
         setTimeout(() => {
-          setMessage({ type: "", text: "" });
-          navigate("/login", { replace: true }); // Redirect to login after successful registration
-          // Optional: Clear form or redirect
+          navigate("/login", {
+            replace: true,
+          });
         }, 2000);
-        // Optional: Clear form or redirect
       } else {
+        let errorMessage = "Volunteer registration failed.";
+
+        if (typeof result.detail === "string") {
+          errorMessage = result.detail;
+        } else if (Array.isArray(result.detail)) {
+          errorMessage = result.detail.map((item) => item.msg).join(", ");
+        } else if (result.detail?.message) {
+          errorMessage = result.detail.message;
+        }
+
         setMessage({
           type: "error",
-          text: result.detail || "Registration failed.",
+          text: errorMessage,
         });
-        window.scrollTo({ top: 0, behavior: "smooth" });
+
+        window.scrollTo({
+          top: 0,
+          behavior: "smooth",
+        });
       }
     } catch (err) {
       setMessage({
         type: "error",
-        text: "Network error. Please try again later.",
+        text: "Network error. Please try again.",
       });
-      window.scrollTo({ top: 0, behavior: "smooth" });
+
+      window.scrollTo({
+        top: 0,
+        behavior: "smooth",
+      });
     } finally {
-      setIsSubmitting(false);
+      if (!registrationSucceeded) {
+        setIsSubmitting(false);
+      }
     }
   };
+
+  // ==========================================
+  // LOADING REGISTRATION CONFIGURATION
+  // ==========================================
+
+  if (masterDataLoading) {
+    return (
+      <div
+        className="min-h-screen bg-slate-50
+      flex items-center justify-center p-6"
+      >
+        <div
+          className="bg-white rounded-2xl
+        shadow-sm border p-8 text-center"
+        >
+          <div
+            className="w-10 h-10 mx-auto mb-4
+          border-4 border-slate-200
+          border-t-indigo-600 rounded-full
+          animate-spin"
+          />
+
+          <h2 className="text-lg font-bold text-slate-800">
+            Loading Volunteer Registration
+          </h2>
+
+          <p className="text-sm text-slate-500 mt-2">
+            Fetching the latest registration options...
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  // ==========================================
+  // REGISTRATION CONFIGURATION ERROR
+  // ==========================================
+
+  if (masterDataError) {
+    return (
+      <div
+        className="min-h-screen bg-slate-50
+      flex items-center justify-center p-6"
+      >
+        <div
+          className="bg-white rounded-2xl
+        shadow-sm border p-8 text-center max-w-md"
+        >
+          <AlertCircle size={40} className="text-red-500 mx-auto mb-4" />
+
+          <h2 className="text-xl font-bold text-slate-800">
+            Registration Temporarily Unavailable
+          </h2>
+
+          <p className="text-sm text-slate-500 mt-3">{masterDataError}</p>
+
+          <button
+            type="button"
+            onClick={() => setReloadMasterData((prev) => prev + 1)}
+            className="mt-6 bg-indigo-600
+            hover:bg-indigo-700 text-white
+            px-6 py-3 rounded-xl font-medium"
+          >
+            Retry
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-slate-50 font-sans py-12 px-4 md:px-6">
@@ -421,11 +801,16 @@ const VyasthaRegistrationForm = () => {
                           name="mobileCode"
                           value={formData.mobileCode}
                           onChange={handleChange}
+                          disabled={
+                            masterDataLoading || Boolean(masterDataError)
+                          }
                           className="w-35 h-full pl-3 pr-8 py-2.5 bg-slate-50 border border-slate-200 rounded-xl outline-none appearance-none text-sm font-medium text-slate-700 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-50 transition-all cursor-pointer"
                         >
-                          {COUNTRY_CODES.map((c) => (
-                            <option key={`${c.code}-wa`} value={c.code}>
-                              {c.country} ({c.code})
+                          <option value="">Code</option>
+
+                          {countryCodes.map((item) => (
+                            <option key={item.id} value={item.dial_code}>
+                              {item.country_name} ({item.dial_code})
                             </option>
                           ))}
                         </select>
@@ -470,6 +855,11 @@ const VyasthaRegistrationForm = () => {
                         {errors.mobileNumber}
                       </p>
                     )}
+                    {errors.mobileCode && (
+                      <p className="text-xs text-red-500 font-medium mt-1">
+                        {errors.mobileCode}
+                      </p>
+                    )}
                   </div>
 
                   <div className="space-y-1.5">
@@ -483,11 +873,16 @@ const VyasthaRegistrationForm = () => {
                           name="whatsappCode"
                           value={formData.whatsappCode}
                           onChange={handleChange}
+                          disabled={
+                            masterDataLoading || Boolean(masterDataError)
+                          }
                           className="w-35 h-full pl-3 pr-8 py-2.5 bg-slate-50 border border-slate-200 rounded-xl outline-none appearance-none text-sm font-medium text-slate-700 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-50 transition-all cursor-pointer"
                         >
-                          {COUNTRY_CODES.map((c) => (
-                            <option key={`${c.code}-wa`} value={c.code}>
-                              {c.country} ({c.code})
+                          <option value="">Code</option>
+
+                          {countryCodes.map((item) => (
+                            <option key={item.id} value={item.dial_code}>
+                              {item.country_name} ({item.dial_code})
                             </option>
                           ))}
                         </select>
@@ -532,6 +927,11 @@ const VyasthaRegistrationForm = () => {
                         {errors.whatsappNumber}
                       </p>
                     )}
+                    {errors.whatsappCode && (
+                      <p className="text-xs text-red-500 font-medium mt-1">
+                        {errors.whatsappCode}
+                      </p>
+                    )}
                   </div>
                 </div>
               </section>
@@ -557,21 +957,18 @@ const VyasthaRegistrationForm = () => {
                       <select
                         name="vibhag"
                         value={formData.vibhag}
-                        onChange={(e) =>
-                          setFormData({
-                            ...formData,
-                            vibhag: e.target.value,
-                            bhag: "", // Reset bhag when vibhag changes
-                          })
-                        }
-                        className={`w-full px-4 py-2.5 bg-slate-50 border rounded-xl outline-none appearance-none ${
-                          errors.vibhag ? "border-red-500" : "border-slate-200"
-                        }`}
+                        onChange={handleChange}
+                        disabled={masterDataLoading || Boolean(masterDataError)}
+                        className={`w-full px-4 py-2.5 bg-slate-50
+    border rounded-xl outline-none appearance-none ${
+      errors.vibhag ? "border-red-500" : "border-slate-200"
+    }`}
                       >
                         <option value="">Select Vibhag</option>
-                        {Object.keys(vibhagMapping).map((v) => (
-                          <option key={v} value={v}>
-                            {v}
+
+                        {vibhagOptions.map((item) => (
+                          <option key={item.id} value={item.name}>
+                            {item.name}
                           </option>
                         ))}
                       </select>
@@ -591,20 +988,34 @@ const VyasthaRegistrationForm = () => {
                     <div className="relative">
                       <select
                         name="bhag"
-                        disabled={!formData.vibhag}
                         value={formData.bhag}
                         onChange={handleChange}
-                        className={`w-full px-4 py-2.5 border rounded-xl outline-none appearance-none ${
-                          !formData.vibhag ? "bg-slate-200" : "bg-slate-50"
-                        } ${errors.bhag ? "border-red-500" : "border-slate-200"}`}
+                        disabled={
+                          !selectedVibhag ||
+                          masterDataLoading ||
+                          Boolean(masterDataError) ||
+                          bhagOptions.length === 0
+                        }
+                        className={`w-full px-4 py-2.5 border
+    rounded-xl outline-none appearance-none ${
+      !selectedVibhag || bhagOptions.length === 0
+        ? "bg-slate-200"
+        : "bg-slate-50"
+    } ${errors.bhag ? "border-red-500" : "border-slate-200"}`}
                       >
-                        <option value="">Select Bhag</option>
-                        {formData.vibhag &&
-                          vibhagMapping[formData.vibhag].map((b) => (
-                            <option key={b} value={b}>
-                              {b}
-                            </option>
-                          ))}
+                        <option value="">
+                          {!selectedVibhag
+                            ? "Select Vibhag first"
+                            : bhagOptions.length === 0
+                              ? "No Bhags available"
+                              : "Select Bhag"}
+                        </option>
+
+                        {bhagOptions.map((item) => (
+                          <option key={item.id} value={item.name}>
+                            {item.name}
+                          </option>
+                        ))}
                       </select>
                     </div>
                     {errors.bhag && (
@@ -613,18 +1024,30 @@ const VyasthaRegistrationForm = () => {
                   </div>
 
                   {/* 3. YOGA INPUT */}
+
                   <div className="space-y-1.5">
                     <label className="text-sm font-semibold text-slate-700">
-                      Yoga
+                      Yoga *
                     </label>
+
                     <input
                       type="text"
                       name="yoga"
                       value={formData.yoga}
                       onChange={handleChange}
-                      className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:border-indigo-500 outline-none"
+                      maxLength={50}
+                      className={`w-full px-4 py-2.5 bg-slate-50
+      border rounded-xl outline-none ${
+        errors.yoga
+          ? "border-red-500"
+          : "border-slate-200 focus:border-indigo-500"
+      }`}
                       placeholder="Enter Yoga"
                     />
+
+                    {errors.yoga && (
+                      <p className="text-xs text-red-500 mt-1">{errors.yoga}</p>
+                    )}
                   </div>
                 </div>
               </section>
@@ -680,7 +1103,9 @@ const VyasthaRegistrationForm = () => {
               </div>
               <button
                 type="submit"
-                disabled={isSubmitting}
+                disabled={
+                  isSubmitting || masterDataLoading || Boolean(masterDataError)
+                }
                 className="w-full md:w-auto px-10 py-3.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl shadow-lg transition-all active:scale-95 disabled:opacity-70"
               >
                 {isSubmitting ? (

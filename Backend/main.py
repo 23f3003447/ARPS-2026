@@ -1,12 +1,10 @@
-import asyncio
-
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from database import engine, Base
 from seed import seed_master_data
 from utils.setup_uploads import setup_uploads
-from routers import auth, participant, volunteer, accompanying, visa_team_lead, visa_team_member, admin, showflow, updates, master
+from routers import auth, participant, volunteer, accompanying, visa_team_lead, visa_team_member, admin, showflow, updates, master, master_data
 
 app = FastAPI()
 
@@ -35,21 +33,33 @@ app.include_router(accompanying.router)
 app.include_router(showflow.router)
 app.include_router(updates.router)
 app.include_router(master.router)
+app.include_router(master_data.router)
+app.include_router(master_data.public_router)
 
 
 @app.on_event("startup")
 async def startup():
-    print("🔥 STARTUP STARTED")
+
+    print("STARTUP STARTED")
+
+    # Create database tables
 
     async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
 
-    print("✅ TABLES CREATED")
+        await conn.run_sync(
+            Base.metadata.create_all
+        )
 
-    # run seed in background
-    asyncio.create_task(seed_master_data())
+    print("DATABASE TABLES CREATED")
 
-    print("🚀 Server started (seeding in background)")
+    # Initialize master data before
+    # accepting application requests
+
+    await seed_master_data()
+
+    print("MASTER DATA INITIALIZED")
+
+    print("SERVER STARTED SUCCESSFULLY")
 
 @app.get("/")
 async def root():

@@ -327,25 +327,63 @@ async def approve_participant(
     # =========================
     if not user.badge_id:
 
-        category_name = participant.category.name
+        
+        # ======================================
+        # DYNAMIC PARTICIPANT BADGE GENERATION
+        # ======================================
 
-        CATEGORY_CODE_MAP = {
-            "Viswa Vibhag": "VV",
-            "Bharat": "BH",
-            "Pranth": "PR",
-            "Arab Region": "AR"
-        }
+        category = await db.get(
 
-        code = CATEGORY_CODE_MAP.get(category_name)
+            models.ParticipantCategory,
 
-        if not code:
-            raise HTTPException(400, "Invalid category")
+            participant.participant_category_id
+        )
+
+        if not category:
+
+            raise HTTPException(
+
+                status_code=400,
+
+                detail="Participant category not found"
+            )
+
+        code = category.badge_code
+
+        if not code or not re.fullmatch(
+            r"[A-Z]{2}",
+            code
+        ):
+
+            raise HTTPException(
+
+                status_code=400,
+
+                detail="Invalid participant category badge code"
+            )
+
+        if code in {"MA", "AD", "VT", "AC"}:
+
+            raise HTTPException(
+
+                status_code=400,
+
+                detail="Participant badge code is reserved"
+            )
 
         prefix = f"AR2026{code}"
 
-        badge = await generate_badge(db, "main", prefix)
+        badge = await generate_badge(
 
-        user.badge_id = badge  # ✅ FIXED
+            db,
+
+            "main",
+
+            prefix
+        )
+
+        user.badge_id = badge
+
 
     # =========================
     # ✅ APPROVE

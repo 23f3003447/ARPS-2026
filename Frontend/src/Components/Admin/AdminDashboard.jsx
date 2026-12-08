@@ -12,6 +12,7 @@ import AdminAuditLogs from "./AdminAuditLogs";
 import RejectionsView from "./RejectionsView";
 import AdminManagement from "./AdminManagement";
 import { useAuth } from "../../context/AuthContext";
+import MasterDataManagement from "./MasterDataManagement";
 
 export default function AdminDashboard() {
   const { user } = useAuth();
@@ -24,6 +25,8 @@ export default function AdminDashboard() {
     switch (activeView) {
       case "admin-management":
         return isMaster ? <AdminManagement /> : <HomeView />;
+      case "master-data":
+        return isMaster ? <MasterDataManagement /> : <HomeView />;
       case "home":
         return <HomeView />;
         break;
@@ -107,6 +110,10 @@ function Sidebar({ activeView, setActiveView, isOpen, setIsOpen, isMaster }) {
           {
             id: "admin-management",
             label: "Admin Management",
+          },
+          {
+            id: "master-data",
+            label: "Master Data Management",
           },
         ]
       : []),
