@@ -12,7 +12,7 @@ from utils.file_handler import save_file
 from datetime import date
 from routers.admin import generate_badge
 from database import get_db
-from routers.participant import  validate_file
+from file_validator import (validate_file,ALLOWED_PHOTO_TYPES)
 from routers.private_files import authorize_private_file
 from utils.file_paths import resolve_upload_path
 import logging
@@ -27,11 +27,12 @@ async def accompanying_meta(
     user_data: models.User = Depends(get_current_user)
 ):
     if not user_data or not user_data.participant:
-        raise HTTPException(status_code=403, detail="Access denied")
+        raise HTTPException(
+            status_code=403,
+            detail="Access denied"
+        )
 
-    return {
-        "visa_required": user_data.participant.visa_required
-    }
+    return user_data.participant.accompanying_shared_details()
 
 @router.post("/add")
 async def add_accompanying(
@@ -73,8 +74,27 @@ async def add_accompanying(
         if not re.match(r"^[A-Z\s]+$", fullName):
             raise HTTPException(status_code=400, detail="Full name must be uppercase letters only")
 
+        if dob >= date.today():
+            raise HTTPException(
+                status_code=400,
+                detail="Date of birth must be before today"
+            )
+
+        if gender not in ["Male", "Female"]:
+            raise HTTPException(
+                status_code=400,
+                detail="Invalid gender"
+            )
+
+        if foodPreference == "Yes" and not (remarks or "").strip():
+            raise HTTPException(
+                status_code=400,
+                detail="Please specify dietary requirements"
+            )
+
+
         # Photo validation
-        await validate_file(photoFile)
+        await validate_file(photoFile,ALLOWED_PHOTO_TYPES)
 
         # Passport validation only if visa required
         if visa_required:
@@ -84,8 +104,15 @@ async def add_accompanying(
             if not passportFile:
                 raise HTTPException(status_code=400, detail="Passport file required")
 
-            await validate_file(passportFile)
+            await validate_file(passportFile,{"application/pdf"})
 
+            if not dateOfIssue or not dateOfExpiry or not (
+                placeOfIssue or ""
+            ).strip():
+                raise HTTPException(
+                    status_code=400,
+                    detail="All passport details are required"
+                )
             today = date.today()
 
             if dateOfIssue >= today:
@@ -230,46 +257,70 @@ async def get_accompanying(
     db: AsyncSession = Depends(get_db)
 ):
     if not user_data or not user_data.participant:
-        raise HTTPException(status_code=403, detail="Access denied")
+        raise HTTPException(
+            status_code=403,
+            detail="Access denied"
+        )
 
     participant = user_data.participant
 
     result = await db.execute(
         select(models.Accompanying)
-        .options(selectinload(models.Accompanying.visa))
-        .where(models.Accompanying.participant_id == participant.id)
+        .options(
+            selectinload(models.Accompanying.visa)
+        )
+        .where(
+            models.Accompanying.participant_id
+            == participant.id
+        )
+        .order_by(models.Accompanying.id)
     )
 
     people = result.scalars().all()
 
     response = []
 
-    for p in people:
+    for person in people:
+
         if not participant.visa_required:
             visa_status = "---"
             visa_file = None
 
-        elif not p.visa:
+        elif not person.visa:
             visa_status = "Pending"
             visa_file = None
 
         else:
-            visa_status = "Uploaded"
-            visa_file = p.visa.file_path  # stored path
+            visa_status = person.visa.visa_status or (
+                "Uploaded"
+                if person.visa.file_path
+                else "Pending"
+            )
+
+            visa_file = person.visa.file_path
 
         response.append({
-            "id": p.id,
-            "full_name": p.full_name,
-            "gender": p.gender,
-            "badge_id": p.badge_id,
+            "id": person.id,
+            "participant_id": participant.id,
+
+            "full_name": person.full_name,
+            "gender": person.gender,
+            "badge_id": person.badge_id,
+            "photo": person.photo_path,
+            "dob": (
+                person.dob.isoformat()
+                if person.dob else None
+            ),
+
             "visa_status": visa_status,
             "visa_file": visa_file,
-            "photo": p.photo_path,  # stored path
-            "dob": p.dob.isoformat()
+
+            "shared_details": (
+                participant.accompanying_shared_details()
+            )
         })
 
     return response
-
 
 # ==========================================
 # SECURE ACCOMPANYING VISA DOWNLOAD

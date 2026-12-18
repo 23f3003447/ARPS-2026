@@ -273,6 +273,7 @@ const AccompanyView = () => {
 
   const getVisaStatusStyle = (status) => {
     switch (status) {
+      case "Approved":
       case "Uploaded":
         return "bg-emerald-50 text-emerald-700 border-emerald-200";
       case "Pending":
@@ -321,7 +322,13 @@ const AccompanyView = () => {
             <Users className="text-blue-600" size={32} /> Accompanying Persons
           </h2>
           <p className="text-slate-500 mt-2 text-lg">
-            Manage travel details for your family members or support staff.
+            Register accompanying participants under your account.
+          </p>
+
+          <p className="mt-2 text-sm text-slate-500">
+            Each accompanying person receives their own badge. Shared
+            registration details are inherited from your participant profile. No
+            separate login is required.
           </p>
         </div>
 

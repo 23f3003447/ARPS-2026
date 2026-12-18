@@ -1084,6 +1084,7 @@ async def export_accompanying(
                 # 🔹 PARTICIPANT (IMPORTANT)
                 "participant_name": user.full_name if user else None,
                 "participant_badge_id": user.badge_id if user else None,
+                **(participant.accompanying_shared_details()if participant else {}),
             })
 
         # =========================

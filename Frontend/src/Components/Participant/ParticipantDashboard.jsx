@@ -17,6 +17,7 @@ import DashboardErrorState from "./DashboardErrorState";
 import Day1ShowFlow from "./Day1ShowFlow";
 import Day2ShowFlow from "./Day2ShowFlow";
 import { getFileUrl } from "../../utils/fileUrls";
+import AccompanyView from "../Accompany/AccompanyView";
 
 // Import your sub-components
 import ParticipantEditProfile from "./ParticipantEditProfile";
@@ -62,8 +63,8 @@ const logisticsModules = [
     title: "Accompanying People",
     icon: Users,
     iconClass: "bg-purple-50 text-purple-600",
-    value: "1 Registered",
-    subtitle: "Accompanying",
+    value: "0 Registered",
+    subtitle: "Add or view accompanying people",
   },
 ];
 
@@ -115,10 +116,28 @@ const ParticipantDashboard = () => {
   // Tracks which active sub-module or layout view is currently mounted
   const [activeModule, setActiveModule] = useState(null);
   const [selectedLogisticsId, setSelectedLogisticsId] = useState(null);
-  const selectedLogisticsModule = logisticsModules.find(
+  const visibleLogisticsModules = logisticsModules.map((module) =>
+    module.id === "accompanying"
+      ? {
+          ...module,
+          value: `${dashboardData?.accompany?.count ?? 0} Registered`,
+        }
+      : module,
+  );
+
+  const selectedLogisticsModule = visibleLogisticsModules.find(
     (module) => module.id === selectedLogisticsId,
   );
   const SelectedLogisticsIcon = selectedLogisticsModule?.icon;
+  const openLogisticsModule = (id) => {
+    if (id === "accompanying") {
+      setSelectedLogisticsId(null);
+      setActiveModule("accompanying");
+      return;
+    }
+
+    setSelectedLogisticsId(id);
+  };
 
   const fetchDashboard = async () => {
     setError(null);
@@ -159,7 +178,9 @@ const ParticipantDashboard = () => {
   // =========================================================
   // CONDITIONAL OVERLAY RENDER: Full screen sub-routing components
   // =========================================================
-  if (activeModule === "edit-profile" || activeModule === "viewer-access") {
+  if (
+    ["edit-profile", "viewer-access", "accompanying"].includes(activeModule)
+  ) {
     return (
       <div className="min-h-screen bg-slate-50 font-sans pb-10">
         <div className="p-4 md:p-6 max-w-7xl mx-auto">
@@ -183,6 +204,7 @@ const ParticipantDashboard = () => {
               arab_viewer={dashboardData?.arab_viewer}
             />
           )}
+          {activeModule === "accompanying" && <AccompanyView />}
         </div>
       </div>
     );
@@ -399,11 +421,11 @@ const ParticipantDashboard = () => {
                     </div>
                   ) : (
                     <div className="grid grid-cols-1 gap-4 sm:gap-5 md:grid-cols-2">
-                      {logisticsModules.map((module) => (
+                      {visibleLogisticsModules.map((module) => (
                         <LogisticsCard
                           key={module.id}
                           module={module}
-                          onSelect={setSelectedLogisticsId}
+                          onSelect={openLogisticsModule}
                         />
                       ))}
                     </div>

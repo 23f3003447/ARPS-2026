@@ -98,7 +98,18 @@ class Participant(Base):
     passport = relationship("PassportDetails", back_populates="participant", uselist=False)
     visa = relationship("VisaDetails", back_populates="participant", uselist=False)
     accompanying = relationship("Accompanying", back_populates="participant")
-
+    
+    def accompanying_shared_details(self):
+        return {
+        "participant_id": self.id,
+        "participant_category_id": self.participant_category_id,
+        "country_id": self.country_id,
+        "pranth_id": self.pranth_id,
+        "permanent_address": self.permanent_address,
+        "current_responsibility": self.current_responsibility,
+        "visa_required": self.visa_required,
+        "parent_approval_status": self.approval_status,
+    }
 
 # =========================
 # VOLUNTEER
@@ -170,8 +181,7 @@ class Accompanying(Base):
 
     id = Column(Integer, primary_key=True, index=True)
 
-    participant_id = Column(Integer, ForeignKey("participant.id"))
-
+    participant_id = Column(Integer,ForeignKey("participant.id"),nullable=False,index=True)
     full_name = Column(String(200))
     dob = Column(Date)
     gender = Column(String(20))
