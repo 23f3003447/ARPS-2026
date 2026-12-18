@@ -14,6 +14,7 @@ import {
   Eye,
   ShieldCheck,
 } from "lucide-react";
+import { getFileUrl, getDownloadUrl } from "../../utils/fileUrls";
 
 // =========================
 // MAIN COMPONENT
@@ -91,7 +92,7 @@ const VisaModule = () => {
             <div className="w-14 h-14 sm:w-16 sm:h-16 bg-white border border-slate-200 text-blue-600 rounded-full flex items-center justify-center shrink-0 shadow-sm overflow-hidden">
               {teamData.lead.photo ? (
                 <img
-                  src={`${import.meta.env.VITE_BACKEND_URL}/team-lead/file/preview?path=${encodeURIComponent(teamData.lead.photo)}`}
+                  src={getFileUrl(teamData.lead.photo)}
                   alt={teamData.lead.name}
                   className="w-full h-full object-cover"
                 />
@@ -169,7 +170,7 @@ const VolunteerAccordion = ({ volunteer }) => {
           <div className="w-10 h-10 sm:w-12 sm:h-12 bg-white border border-slate-200 text-slate-400 rounded-full flex items-center justify-center shrink-0 shadow-sm overflow-hidden">
             {volunteer.photo ? (
               <img
-                src={`${import.meta.env.VITE_BACKEND_URL}/team-lead/file/preview?path=${encodeURIComponent(volunteer.photo)}`}
+                src={getFileUrl(volunteer.photo)}
                 alt={volunteer.name}
                 className="w-full h-full object-cover"
               />
@@ -226,7 +227,7 @@ const ApplicationRow = ({ app }) => {
           <div className="w-10 h-10 sm:w-12 sm:h-12 bg-slate-100 rounded-full flex items-center justify-center shrink-0 overflow-hidden border border-slate-200">
             {app.photo ? (
               <img
-                src={`${import.meta.env.VITE_BACKEND_URL}/team-lead/file/preview?path=${encodeURIComponent(app.photo)}`}
+                src={getFileUrl(app.photo)}
                 alt={app.name}
                 className="w-full h-full object-cover"
               />
@@ -322,9 +323,8 @@ const FileActionSplitButton = ({ filePath, label }) => {
       </div>
     );
   }
-
-  const previewUrl = `${import.meta.env.VITE_BACKEND_URL}/team-lead/file/preview?path=${encodeURIComponent(filePath)}`;
-  const downloadUrl = `${import.meta.env.VITE_BACKEND_URL}/team-lead/file/download?path=${encodeURIComponent(filePath)}`;
+  const previewUrl = getFileUrl(filePath);
+  const downloadUrl = getDownloadUrl(filePath);
 
   return (
     <div className="flex rounded-md shadow-sm border border-slate-200 h-[36px] w-full sm:w-auto shrink-0">

@@ -249,7 +249,7 @@ const ParticipantAllocation = () => {
                             <div className="w-10 h-10 bg-slate-100 rounded-full overflow-hidden shrink-0 flex items-center justify-center border border-slate-200">
                               {person.photo ? (
                                 <img
-                                  src={`${import.meta.env.VITE_BACKEND_URL}/${person.photo}`}
+                                  src={getFileUrl(person.photo)}
                                   alt={person.name}
                                   className="w-full h-full object-cover"
                                 />

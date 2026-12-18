@@ -13,12 +13,14 @@ from datetime import date
 from routers.admin import generate_badge
 from database import get_db
 from routers.participant import  validate_file
+from routers.private_files import authorize_private_file
+from utils.file_paths import resolve_upload_path
+import logging
+
+logger = logging.getLogger(__name__)
+
 
 router = APIRouter(prefix="/accompanying", tags=["Accompanying"])
-
-PASSPORT_DIR = "uploads/accompanying/passports"
-PHOTO_DIR = "uploads/accompanying/photos"
-VISA_DIR = "uploads/accompanying/visas"
 
 @router.get("/meta")
 async def accompanying_meta(
@@ -52,6 +54,7 @@ async def add_accompanying(
     user_data: models.User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ):
+    saved_files = []
     try:
         # =========================
         # AUTH CHECK
@@ -132,6 +135,10 @@ async def add_accompanying(
         db.add(accompanying)
         await db.flush()
 
+        passport_path = await save_file(passportFile,"accompanying","passports")
+        saved_files.append(passport_path)
+
+
         # =========================
         # PASSPORT (IF REQUIRED)
         # =========================
@@ -143,14 +150,17 @@ async def add_accompanying(
                 date_of_issue=dateOfIssue,
                 date_of_expiry=dateOfExpiry,
                 place_of_issue=placeOfIssue,
-                file_path=await save_file(passportFile, "accompanying", "passports"),
+                file_path=passport_path,
             )
             db.add(passport)
 
         # =========================
         # SAVE PHOTO
         # =========================
-        accompanying.photo_path = await save_file(photoFile, "accompanying", "photos")
+
+        photo_path = await save_file(photoFile,"accompanying","photos")
+        saved_files.append(photo_path)
+        accompanying.photo_path = photo_path
 
         # =========================
         # UPDATE PARTICIPANT FLAG
@@ -166,10 +176,52 @@ async def add_accompanying(
 
     except HTTPException as e:
         await db.rollback()
+
+        # Remove files from failed registrations.
+
+        for file_path in saved_files:
+
+            if file_path:
+
+                try:
+
+                    resolve_upload_path(
+                        file_path
+                    ).unlink(
+                        missing_ok=True
+                    )
+
+                except (ValueError, OSError, RuntimeError):
+
+                    logger.exception(
+                        "Failed to clean up accompanying file"
+                    )
+
         raise e
 
     except Exception as e:
         await db.rollback()
+
+        # Remove files from failed registrations.
+
+        for file_path in saved_files:
+
+            if file_path:
+
+                try:
+
+                    resolve_upload_path(
+                        file_path
+                    ).unlink(
+                        missing_ok=True
+                    )
+
+                except (ValueError, OSError, RuntimeError):
+
+                    logger.exception(
+                        "Failed to clean up accompanying file"
+                    )
+
         raise HTTPException(status_code=500, detail=str(e))
     
 @router.get("/list")
@@ -218,15 +270,53 @@ async def get_accompanying(
 
     return response
 
-@router.get("/download-visa/{filename}")
-async def download_accompanying_visa(filename: str):
-    file_path = VISA_DIR / filename
 
-    if not file_path.is_file():
-        raise HTTPException(status_code=404, detail="File not found")
+# ==========================================
+# SECURE ACCOMPANYING VISA DOWNLOAD
+# ==========================================
+
+@router.get("/download-visa/{filename}")
+async def download_accompanying_visa(
+
+    filename: str,
+
+    user_data: models.User = Depends(
+        get_current_user
+    ),
+
+    db: AsyncSession = Depends(get_db)
+):
+
+    relative_path = (
+
+        f"private_uploads/accompanying/visas/{filename}"
+    )
+
+    file_path = await authorize_private_file(
+
+        relative_path,
+
+        user_data,
+
+        db
+    )
 
     return FileResponse(
+
         path=file_path,
-        filename=f"Accompanying_Visa_{filename}",
-        media_type="application/pdf"
+
+        filename=(
+            f"Accompanying_Visa_{file_path.name}"
+        ),
+
+        content_disposition_type="attachment",
+
+        headers={
+
+            "Cache-Control": "private, no-store",
+
+            "X-Content-Type-Options": "nosniff"
+
+        }
     )
+

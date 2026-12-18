@@ -2,12 +2,10 @@ import re
 import logging
 import models
 
-from pathlib import Path
-
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
-
+from utils.file_paths import resolve_upload_path
 from pydantic import EmailStr, TypeAdapter
 
 from fastapi import (
@@ -608,21 +606,25 @@ async def register_volunteer(
 
         # Clean up files if registration fails.
 
+       
         for file_path in saved_files:
 
             if file_path:
 
                 try:
 
-                    Path(file_path).unlink(
+                    resolve_upload_path(
+                        file_path
+                    ).unlink(
                         missing_ok=True
                     )
 
-                except OSError:
+                except (ValueError, OSError, RuntimeError):
 
                     logger.exception(
                         "Failed to clean up volunteer photo"
                     )
+
 
         if isinstance(exc, HTTPException):
 

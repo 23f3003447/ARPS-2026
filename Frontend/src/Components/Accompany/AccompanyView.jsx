@@ -16,6 +16,7 @@ import {
   Utensils,
 } from "lucide-react";
 import AccompanySkeleton from "./AccompanySkeleton";
+import { getFileUrl, getDownloadUrl } from "../../utils/fileUrls";
 
 const INITIAL_FORM_STATE = {
   full_name: "",
@@ -281,12 +282,6 @@ const AccompanyView = () => {
     }
   };
 
-  const getDownloadUrl = (filePath) => {
-    if (!filePath) return "#";
-    const fileName = filePath.split("/").pop();
-    return `${import.meta.env.VITE_BACKEND_URL}/${fileName}`;
-  };
-
   if (isLoading) return <AccompanySkeleton />;
 
   if (error) {
@@ -357,7 +352,7 @@ const AccompanyView = () => {
                   <div className="w-16 h-16 bg-blue-100 text-blue-600 rounded-full flex items-center justify-center shrink-0 border-4 border-white shadow-sm overflow-hidden">
                     {person.photo ? (
                       <img
-                        src={`${import.meta.env.VITE_BACKEND_URL}/${person.photo}`}
+                        src={getFileUrl(person.photo)}
                         alt={person.full_name}
                         className="w-full h-full object-cover"
                       />

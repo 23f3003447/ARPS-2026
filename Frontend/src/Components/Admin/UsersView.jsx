@@ -57,13 +57,10 @@ const UsersView = () => {
       (p.badge_id && p.badge_id.toLowerCase().includes(searchLower)) ||
       (p.pranth && p.pranth.toLowerCase().includes(searchLower)) ||
       (p.visa_status && p.visa_status.toLowerCase().includes(searchLower)) ||
-      (
-        p.current_responsibility &&
-        p.current_responsibility.toLowerCase().includes(searchLower)
-      )||(
-        p.permanent_address &&
-          p.permanent_address.toLowerCase().includes(searchLower)
-      )
+      (p.current_responsibility &&
+        p.current_responsibility.toLowerCase().includes(searchLower)) ||
+      (p.permanent_address &&
+        p.permanent_address.toLowerCase().includes(searchLower))
     );
   });
 
@@ -311,7 +308,7 @@ const UsersView = () => {
                           {p.profile_photo ? (
                             <img
                               className="h-full w-full object-cover"
-                              src={`${import.meta.env.VITE_BACKEND_URL}/${p.profile_photo}`}
+                              src={getFileUrl(p.profile_photo)}
                               alt={p.name}
                             />
                           ) : (

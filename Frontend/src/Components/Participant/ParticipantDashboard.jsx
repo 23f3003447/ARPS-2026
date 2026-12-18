@@ -1,33 +1,110 @@
 import { useState, useEffect } from "react";
 import {
-  CheckCircle,
-  Plane,
-  Bed,
-  Bus,
-  QrCode,
   User,
-  Download,
   ChevronRight,
   Edit3,
-  Users,
   ArrowLeft,
   CheckCircle2,
   FileText,
-  Clock,
-  Link2,
+  Plane,
+  Bed,
+  Bus,
+  Users,
 } from "lucide-react";
-import { jsPDF } from "jspdf";
-import QRCode from "qrcode";
 import { useAuth } from "../../context/AuthContext";
 import ParticipantDashboardSkeleton from "./ParticipantDashboardSkeleton";
 import DashboardErrorState from "./DashboardErrorState";
 import Day1ShowFlow from "./Day1ShowFlow";
 import Day2ShowFlow from "./Day2ShowFlow";
+import { getFileUrl } from "../../utils/fileUrls";
 
 // Import your sub-components
-import AccompanyView from "../Accompany/AccompanyView";
 import ParticipantEditProfile from "./ParticipantEditProfile";
 import ViewerAccess from "./ViewerAccess";
+
+// Frontend-only sample values. Replace this configuration with the logistics
+// fields returned by the existing dashboard API once the backend is ready.
+const logisticsModules = [
+  {
+    id: "visa",
+    title: "Visa Status",
+    icon: CheckCircle2,
+    iconClass: "bg-emerald-50 text-emerald-600",
+    value: "---",
+    subtitle: "Not Required",
+  },
+  {
+    id: "travel",
+    title: "Travel Itinerary",
+    icon: Plane,
+    iconClass: "bg-blue-50 text-blue-600",
+    value: "Dep: TBD",
+    subtitle: "Arr: TBD",
+  },
+  {
+    id: "accommodation",
+    title: "Accommodation",
+    icon: Bed,
+    iconClass: "bg-indigo-50 text-indigo-600",
+    value: "Not Assigned",
+    subtitle: "Block - Assigned",
+  },
+  {
+    id: "transport",
+    title: "Local Transport",
+    icon: Bus,
+    iconClass: "bg-orange-50 text-orange-600",
+    value: "TBD",
+    subtitle: "Reporting: TBD",
+  },
+  {
+    id: "accompanying",
+    title: "Accompanying People",
+    icon: Users,
+    iconClass: "bg-purple-50 text-purple-600",
+    value: "1 Registered",
+    subtitle: "Accompanying",
+  },
+];
+
+const LogisticsCard = ({ module, onSelect }) => {
+  const Icon = module.icon;
+
+  return (
+    <button
+      type="button"
+      onClick={() => onSelect(module.id)}
+      className="group flex min-h-[11rem] w-full flex-col justify-between gap-5 rounded-2xl border border-slate-200 bg-white p-5 text-left shadow-sm transition-all hover:border-blue-200 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 sm:p-6"
+    >
+      <span className="flex items-center gap-3 sm:gap-4">
+        <span
+          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl sm:h-12 sm:w-12 ${module.iconClass}`}
+        >
+          <Icon size={23} aria-hidden="true" />
+        </span>
+        <span className="text-sm font-bold text-slate-700 sm:text-base">
+          {module.title}
+        </span>
+      </span>
+
+      <span className="block">
+        <span className="block break-words text-xl font-bold leading-tight text-slate-900 sm:text-2xl">
+          {module.value}
+        </span>
+        <span className="mt-1 flex items-center justify-between gap-2">
+          <span className="text-xs font-medium text-slate-500 sm:text-sm">
+            {module.subtitle}
+          </span>
+          <ChevronRight
+            size={18}
+            aria-hidden="true"
+            className="shrink-0 text-slate-300 transition-all group-hover:translate-x-1 group-hover:text-blue-600"
+          />
+        </span>
+      </span>
+    </button>
+  );
+};
 
 const ParticipantDashboard = () => {
   const { user, loading: authloding } = useAuth();
@@ -37,33 +114,11 @@ const ParticipantDashboard = () => {
 
   // Tracks which active sub-module or layout view is currently mounted
   const [activeModule, setActiveModule] = useState(null);
-
-  const handleDownloadFile = async (
-    fileEndpoint,
-    fileName = "ARPS VISA.pdf",
-  ) => {
-    try {
-      const response = await fetch(
-        `${import.meta.env.VITE_BACKEND_URL}/download-visa/${fileEndpoint}`,
-        { method: "GET", credentials: "include" },
-      );
-
-      if (!response.ok) throw new Error("File download failed");
-
-      const blob = await response.blob();
-      const url = window.URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.setAttribute("download", fileName);
-      document.body.appendChild(link);
-      link.click();
-      link.parentNode.removeChild(link);
-      window.URL.revokeObjectURL(url);
-    } catch (err) {
-      console.error("Download Error:", err);
-      setError("Unable to download the file. Please try again later.");
-    }
-  };
+  const [selectedLogisticsId, setSelectedLogisticsId] = useState(null);
+  const selectedLogisticsModule = logisticsModules.find(
+    (module) => module.id === selectedLogisticsId,
+  );
+  const SelectedLogisticsIcon = selectedLogisticsModule?.icon;
 
   const fetchDashboard = async () => {
     setError(null);
@@ -88,11 +143,18 @@ const ParticipantDashboard = () => {
   };
 
   useEffect(() => {
-    fetchDashboard();
+    if (activeModule === null) {
+      fetchDashboard();
+    }
   }, [activeModule]);
 
-  if (loading || authloding) return <ParticipantDashboardSkeleton />;
-  if (error) return <DashboardErrorState onRetry={() => fetchDashboard()} />;
+  if (authloding || (loading && activeModule === null)) {
+    return <ParticipantDashboardSkeleton />;
+  }
+
+  if (error && activeModule === null) {
+    return <DashboardErrorState onRetry={fetchDashboard} />;
+  }
 
   // =========================================================
   // CONDITIONAL OVERLAY RENDER: Full screen sub-routing components
@@ -142,7 +204,7 @@ const ParticipantDashboard = () => {
                   <div className="w-full h-full bg-slate-100 rounded-full flex items-center justify-center overflow-hidden">
                     {dashboardData?.photo_path ? (
                       <img
-                        src={`${import.meta.env.VITE_BACKEND_URL}/${dashboardData.photo_path}`}
+                        src={getFileUrl(dashboardData.photo_path)}
                         alt="Profile"
                         className="w-full h-full object-cover"
                       />
@@ -195,55 +257,44 @@ const ParticipantDashboard = () => {
           </div>
 
           {/* INTERACTIVE MEET MODULE */}
-          <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-5 space-y-4">
-            <div className="flex items-center gap-3">
-              <div
-                className={`w-3 h-3 rounded-full animate-pulse shrink-0 ${dashboardData?.google_meet_link ? "bg-emerald-500" : "bg-amber-500"}`}
-              ></div>
-              <div>
-                <h4 className="text-sm font-bold text-slate-800">
-                  Virtual Check-In Room
-                </h4>
-                <p className="text-xs text-slate-400">
-                  Live Coordinator Briefings
+
+          <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 sm:p-6 md:col-span-2 space-y-4">
+            <div className="flex items-center gap-2.5 pb-3 border-b border-slate-100">
+              <div className="p-1.5 bg-blue-50 rounded-lg text-blue-600">
+                <FileText size={18} className="w-4 h-4 sm:w-5 sm:h-5" />
+              </div>
+              <h3 className="text-sm sm:text-base font-bold text-slate-800">
+                Official Announcements
+              </h3>
+            </div>
+            <div className="space-y-3">
+              <div className="p-3 sm:p-3.5 bg-slate-50 border border-slate-200 rounded-xl space-y-1">
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                  <span className="text-[10px] font-bold text-blue-600 uppercase tracking-wider bg-blue-50 border border-blue-100 px-2 py-0.5 rounded">
+                    AR 2026 Announcement
+                  </span>
+                  <span className="text-[10px] sm:text-xs font-medium text-slate-700 font-mono">
+                    {dashboardData?.announcement_date
+                      ? new Date(
+                          dashboardData.announcement_date,
+                        ).toLocaleDateString("en-US", {
+                          day: "numeric",
+                          month: "short",
+                          year: "2-digit",
+                        })
+                      : "Recent"}
+                  </span>
+                </div>
+                <p className="text-xs sm:text-sm font-bold text-slate-700">
+                  {dashboardData?.announcement_title ||
+                    "No Current Announcements"}
+                </p>
+                <p className="text-xs sm:text-sm text-slate-600 leading-normal whitespace-pre-line">
+                  {dashboardData?.announcement_content ||
+                    "There are no active notification alerts pushed to your workspace feed at this moment."}
                 </p>
               </div>
             </div>
-
-            <div className="pt-2 border-t border-slate-100 grid grid-cols-2 gap-2 text-left">
-              <div>
-                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                  Meet Date
-                </p>
-                <p className="text-xs sm:text-sm font-semibold text-slate-700 font-mono mt-0.5">
-                  {dashboardData?.meet_date
-                    ? new Date(dashboardData.meet_date).toLocaleDateString(
-                        "en-US",
-                        { day: "numeric", month: "short", year: "numeric" },
-                      )
-                    : "To Be Announced"}
-                </p>
-              </div>
-              <div>
-                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                  Meet Time
-                </p>
-                <p className="text-xs sm:text-sm font-semibold text-slate-700 font-mono mt-0.5">
-                  {dashboardData?.meet_time || "To Be Announced"}
-                </p>
-              </div>
-            </div>
-
-            {dashboardData?.google_meet_link && (
-              <a
-                href={dashboardData.google_meet_link}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="block text-center text-xs sm:text-sm font-bold text-white bg-blue-600 border border-blue-700 rounded-xl py-3 px-4 hover:bg-blue-700 transition-all shadow-sm animate-fade-in"
-              >
-                Join Zoom Meeting Room
-              </a>
-            )}
           </div>
         </div>
 
@@ -253,7 +304,10 @@ const ParticipantDashboard = () => {
           <div className="mb-4 sm:mb-5 px-1 bg-white p-2 sm:p-4 rounded-2xl border border-slate-200 shadow-sm overflow-x-auto scrollbar-hide">
             <div className="flex items-center gap-1 sm:gap-2 bg-slate-100 p-1.5 rounded-xl border border-slate-200 min-w-max">
               <button
-                onClick={() => setActiveModule(null)}
+                onClick={() => {
+                  setSelectedLogisticsId(null);
+                  setActiveModule(null);
+                }}
                 className={`whitespace-nowrap text-center text-xs sm:text-sm font-bold py-2 sm:py-2.5 px-4 sm:px-6 rounded-lg transition-all ${
                   activeModule !== "day1" && activeModule !== "day2"
                     ? "bg-slate-900 text-white shadow-sm"
@@ -263,7 +317,10 @@ const ParticipantDashboard = () => {
                 Overview Feed
               </button>
               <button
-                onClick={() => setActiveModule("day1")}
+                onClick={() => {
+                  setSelectedLogisticsId(null);
+                  setActiveModule("day1");
+                }}
                 className={`whitespace-nowrap text-center text-xs sm:text-sm font-bold py-2 sm:py-2.5 px-4 sm:px-6 rounded-lg transition-all ${
                   activeModule === "day1"
                     ? "bg-slate-900 text-white shadow-sm"
@@ -273,7 +330,10 @@ const ParticipantDashboard = () => {
                 Day 1 Samayasarini
               </button>
               <button
-                onClick={() => setActiveModule("day2")}
+                onClick={() => {
+                  setSelectedLogisticsId(null);
+                  setActiveModule("day2");
+                }}
                 className={`whitespace-nowrap text-center text-xs sm:text-sm font-bold py-2 sm:py-2.5 px-4 sm:px-6 rounded-lg transition-all ${
                   activeModule === "day2"
                     ? "bg-slate-900 text-white shadow-sm"
@@ -301,9 +361,55 @@ const ParticipantDashboard = () => {
               </div>
             )}
 
-            {/* 3. Base Overview Tab: Renders Agenda, Viewer Access, & Announcements */}
+            {/* 3. Overview Feed: Logistics and existing Viewer Access */}
             {activeModule !== "day1" && activeModule !== "day2" && (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5 animate-fade-in">
+              <div className="space-y-4 sm:space-y-5 animate-fade-in">
+                <section aria-labelledby="logistics-heading">
+                  {selectedLogisticsModule ? (
+                    <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+                      <button
+                        type="button"
+                        onClick={() => setSelectedLogisticsId(null)}
+                        className="mb-5 inline-flex items-center gap-2 rounded-lg bg-slate-100 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                      >
+                        <ArrowLeft size={16} /> Back to Logistics
+                      </button>
+                      <div className="flex items-center gap-3">
+                        <div
+                          className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl ${selectedLogisticsModule.iconClass}`}
+                        >
+                          <SelectedLogisticsIcon size={24} aria-hidden="true" />
+                        </div>
+                        <h3 className="text-lg font-bold text-slate-800">
+                          {selectedLogisticsModule.title}
+                        </h3>
+                      </div>
+                      <div className="mt-5 rounded-xl border border-slate-100 bg-slate-50 p-4">
+                        <p className="text-xl font-bold text-slate-900">
+                          {selectedLogisticsModule.value}
+                        </p>
+                        <p className="mt-1 text-sm text-slate-500">
+                          {selectedLogisticsModule.subtitle}
+                        </p>
+                      </div>
+                      <p className="mt-4 text-sm text-slate-500">
+                        This is a frontend preview. Live details will be
+                        available once this module is connected to the backend.
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 gap-4 sm:gap-5 md:grid-cols-2">
+                      {logisticsModules.map((module) => (
+                        <LogisticsCard
+                          key={module.id}
+                          module={module}
+                          onSelect={setSelectedLogisticsId}
+                        />
+                      ))}
+                    </div>
+                  )}
+                </section>
+
                 {/* VIEWER ACCESS NOTIFICATION PASS */}
                 {(dashboardData?.pranth_viewer ||
                   dashboardData?.arab_viewer) && (
@@ -341,95 +447,12 @@ const ParticipantDashboard = () => {
                     </div>
                   </div>
                 )}
-
-                {/* AGENDA TIMELINE CARD */}
-                <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 sm:p-6 md:col-span-2 space-y-4">
-                  <div className="flex items-center gap-2.5 pb-3 border-b border-slate-100">
-                    <div className="p-1.5 bg-amber-50 rounded-lg text-amber-600">
-                      <FileText size={18} className="w-4 h-4 sm:w-5 sm:h-5" />
-                    </div>
-                    <h3 className="text-sm sm:text-base font-bold text-slate-800">
-                      AR VB 2026 -2027 Zoom Meeting Details
-                    </h3>
-                  </div>
-                  <div className="space-y-3">
-                    <div className="p-3 sm:p-3.5 bg-slate-50 border border-slate-200 rounded-xl space-y-1">
-                      <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-                        <span className="text-[10px] font-bold text-blue-600 uppercase tracking-wider bg-blue-50 border border-blue-100 px-2 py-0.5 rounded">
-                          AR 2026 Update
-                        </span>
-                        <span className="text-[10px] sm:text-xs font-medium text-slate-700 font-mono">
-                          {dashboardData?.agenda_date
-                            ? new Date(
-                                dashboardData.agenda_date,
-                              ).toLocaleDateString("en-US", {
-                                day: "numeric",
-                                month: "short",
-                                year: "2-digit",
-                              })
-                            : "Recent"}
-                        </span>
-                      </div>
-                      <p className="text-xs sm:text-sm font-bold text-slate-700">
-                        {dashboardData?.agenda_title ||
-                          "No Scheduled Agenda Items"}
-                      </p>
-                      <p className="text-xs sm:text-sm text-slate-600 leading-normal whitespace-pre-line">
-                        {dashboardData?.agenda_content ||
-                          "There are no active timeline tracks pushed to your agenda feed at this moment."}
-                      </p>
-                    </div>
-                  </div>
-                </div>
-
-                {/* OFFICIAL ANNOUNCEMENTS MATRIX CARD */}
-                <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 sm:p-6 md:col-span-2 space-y-4">
-                  <div className="flex items-center gap-2.5 pb-3 border-b border-slate-100">
-                    <div className="p-1.5 bg-blue-50 rounded-lg text-blue-600">
-                      <FileText size={18} className="w-4 h-4 sm:w-5 sm:h-5" />
-                    </div>
-                    <h3 className="text-sm sm:text-base font-bold text-slate-800">
-                      Official Announcements
-                    </h3>
-                  </div>
-                  <div className="space-y-3">
-                    <div className="p-3 sm:p-3.5 bg-slate-50 border border-slate-200 rounded-xl space-y-1">
-                      <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-                        <span className="text-[10px] font-bold text-blue-600 uppercase tracking-wider bg-blue-50 border border-blue-100 px-2 py-0.5 rounded">
-                          AR 2026 Announcement
-                        </span>
-                        <span className="text-[10px] sm:text-xs font-medium text-slate-700 font-mono">
-                          {dashboardData?.announcement_date
-                            ? new Date(
-                                dashboardData.announcement_date,
-                              ).toLocaleDateString("en-US", {
-                                day: "numeric",
-                                month: "short",
-                                year: "2-digit",
-                              })
-                            : "Recent"}
-                        </span>
-                      </div>
-                      <p className="text-xs sm:text-sm font-bold text-slate-700">
-                        {dashboardData?.announcement_title ||
-                          "No Current Announcements"}
-                      </p>
-                      <p className="text-xs sm:text-sm text-slate-600 leading-normal whitespace-pre-line">
-                        {dashboardData?.announcement_content ||
-                          "There are no active notification alerts pushed to your workspace feed at this moment."}
-                      </p>
-                    </div>
-                  </div>
-                </div>
               </div>
             )}
           </div>
         </div>
       </div>
 
-      {/* Optional CSS to hide scrollbars globally for horizontal scrolling elements, 
-        can be placed in your main index.css or equivalent 
-      */}
       <style
         dangerouslySetContent={{
           __html: `

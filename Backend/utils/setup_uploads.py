@@ -1,41 +1,82 @@
+
 from pathlib import Path
 import shutil
 
+from utils.file_paths import (
+    BACKEND_DIR,
+    UPLOAD_ROOT,
+    ALLOWED_USER_TYPES,
+    ALLOWED_FILE_TYPES,
+    get_upload_path,
+    resolve_upload_path
+)
+
 
 def setup_uploads():
-    # =========================
-    # CREATE ALL REQUIRED DIRS
-    # =========================
-    paths = [
-        "private_uploads/participant/passports",
-        "uploads/participant/photos",
-        "uploads/participant/visas",
-        "uploads/volunteer/passports",
-        "uploads/volunteer/photos",
-        "uploads/volunteer/visas",
-        "uploads/accompanying/passports",
-        "uploads/accompanying/photos",
-        "uploads/accompanying/visas",
+
+    # ==========================================
+    # CREATE PRIVATE STORAGE ROOT
+    # ==========================================
+
+    UPLOAD_ROOT.mkdir(
+        parents=True,
+        exist_ok=True
+    )
+
+    # ==========================================
+    # CREATE ALL REQUIRED DIRECTORIES
+    # ==========================================
+
+    for user_type in sorted(ALLOWED_USER_TYPES):
+
+        for file_type in sorted(ALLOWED_FILE_TYPES):
+
+            get_upload_path(
+                user_type,
+                file_type
+            )
+
+    # ==========================================
+    # COPY DEFAULT PROFILE PHOTOS
+    # ==========================================
+
+    default_photos = [
+
+        "visa_lead_photo.jpg",
+
+        "admin1_photo.jpg",
+
+        "admin2_photo.jpg"
     ]
 
-    for p in paths:
-        Path(p).mkdir(parents=True, exist_ok=True)
+    volunteer_photo_dir = resolve_upload_path(
 
-    # =========================
-    # COPY DEFAULT IMAGE
-    # =========================
-    files_to_copy = [
-        ("static/visa_lead_photo.jpg", "uploads/volunteer/photos/visa_lead_photo.jpg"),
-        ("static/admin1_photo.jpg", "uploads/volunteer/photos/admin1_photo.jpg"),
-        ("static/admin2_photo.jpg", "uploads/volunteer/photos/admin2_photo.jpg"),
-    ]
+        get_upload_path(
+            "volunteer",
+            "photos"
+        )
+    )
 
-    for src_path, dst_path in files_to_copy:
-        src = Path(src_path)
-        dst = Path(dst_path)
+    for filename in default_photos:
 
-        if src.exists() and not dst.exists():
-            dst.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy(src, dst)
+        source = (
+            BACKEND_DIR
+            / "static"
+            / filename
+        )
 
-    print("✅ Uploads setup complete")
+        destination = (
+            volunteer_photo_dir
+            / filename
+        )
+
+        if source.is_file() and not destination.exists():
+
+            shutil.copy2(
+                source,
+                destination
+            )
+
+    print(
+        "Private upload storage initialized successfully"
+    )

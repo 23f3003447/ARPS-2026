@@ -5,6 +5,7 @@ import re
 import os
 import shutil
 import uuid
+import logging
 
 from fastapi import APIRouter, Form, UploadFile, HTTPException, File, Depends, BackgroundTasks
 from fastapi.responses import FileResponse
@@ -20,7 +21,8 @@ from database import get_db
 from datetime import date
 from pathlib import Path
 from routers.master_data import get_settings
-import logging
+from utils.file_paths import resolve_upload_path
+from routers.private_files import authorize_private_file
 
 from sqlalchemy.exc import IntegrityError
 
@@ -32,13 +34,8 @@ from file_validator import (
 router = APIRouter(prefix="/participant", tags=["Participant"])
 logger = logging.getLogger(__name__)
 
-UPLOAD_DIR1 = Path("uploads/visas")
 ALLOWED_MIME_TYPES = ["image/jpeg", "image/png", "application/pdf"]
 MAX_FILE_SIZE = 2 * 1024 * 1024
-
-PROFILE_UPLOAD_DIR = "uploads/participant/photos"
-
-
 
 def is_same_identity(user, email_hash, mobile_hash, whatsapp_hash,
                      mobileCode, whatsappCode):
@@ -50,49 +47,81 @@ def is_same_identity(user, email_hash, mobile_hash, whatsapp_hash,
         user.whatsapp_code == whatsappCode
     )
 
+
 def calculate_profile_completion(user, participant):
-    total_fields = 11
-    filled = 0
 
-    # USER
-    if user.full_name:
-        filled += 1
-    if user.email:
-        filled += 1
-    if user.mobile_number:
-        filled += 1
-    if user.whatsapp_number:
-        filled += 1
+    # ==========================================
+    # FOOD PREFERENCE COMPLETION
+    # ==========================================
 
-    # PARTICIPANT
-    if participant.dob:
-        filled += 1
-    if participant.gender:
-        filled += 1
-    if participant.country_id:
-        filled += 1
-    if participant.pranth_id:
-        filled += 1
-    if participant.participant_category_id:
-        filled += 1
-    if participant.photo_path:
-        filled += 1
-    if participant.current_responsibility:
-        filled += 1
-    # if participant.emergency_contact_name:
-    #     filled += 1
-    # if participant.emergency_contact_number:
-    #     filled += 1
-    # if participant.emergency_relation:
-    #     filled += 1
-    # if participant.food_preferences:
-    #     filled += 1
-    # if participant.medical_notes:
-    #     filled += 1
-    # if participant.remarks:
-    #     filled += 1
+    food_preference_completed = (
 
-    percentage = int((filled / total_fields) * 100)
+        participant.has_food_preference is False
+
+        or (
+
+            participant.has_food_preference is True
+
+            and bool(participant.food_preferences)
+        )
+    )
+
+    # ==========================================
+    # REQUIRED PROFILE FIELDS
+    # ==========================================
+
+    required_fields = [
+
+        # USER DETAILS
+
+        bool(user.full_name),
+
+        bool(user.email),
+
+        bool(user.mobile_number),
+
+        bool(user.whatsapp_number),
+
+        # PARTICIPANT DETAILS
+
+        bool(participant.dob),
+
+        bool(participant.gender),
+
+        bool(participant.country_id),
+
+        bool(participant.pranth_id),
+
+        bool(participant.participant_category_id),
+
+        bool(participant.photo_path),
+
+        bool(participant.current_responsibility),
+
+        bool(participant.permanent_address),
+
+        # EMERGENCY CONTACT
+
+        bool(participant.emergency_contact_name),
+
+        bool(participant.emergency_relation),
+
+        bool(participant.emergency_contact_number),
+
+        # HEALTH AND PREFERENCES
+
+        food_preference_completed
+    ]
+
+    total_fields = len(required_fields)
+
+    completed_fields = sum(required_fields)
+
+    percentage = int(
+
+        (completed_fields / total_fields) * 100
+    )
+
     return percentage
 
 async def validate_file(file: UploadFile):
@@ -818,17 +847,25 @@ async def register_participant(
 
         # Delete uploaded files if registration fails
 
+        
         for file_path in saved_files:
 
             if file_path:
+
                 try:
-                    Path(file_path).unlink(
+
+                    resolve_upload_path(
+                        file_path
+                    ).unlink(
                         missing_ok=True
                     )
-                except OSError:
+
+                except (ValueError, OSError, RuntimeError):
+
                     logger.exception(
                         "Failed to clean up registration file"
                     )
+
 
         if isinstance(exc, HTTPException):
             raise
@@ -1045,31 +1082,39 @@ async def participant_dashboard(
             detail=str(e)
         )
     
+
 @router.get("/profile")
 async def get_profile(
     user_data: models.User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ):
-    from sqlalchemy.orm import selectinload
 
-    # =========================
-    # 🔐 AUTH CHECK
-    # =========================
+    # ==========================================
+    # AUTHENTICATION
+    # ==========================================
+
     if not user_data:
-        raise HTTPException(status_code=401, detail="Not authenticated")
+        raise HTTPException(
+            status_code=401,
+            detail="Not authenticated"
+        )
 
-    # ✅ ROLE CHECK (based on your schema)
     if not user_data.participant:
-        raise HTTPException(status_code=403, detail="Access denied")
+        raise HTTPException(
+            status_code=403,
+            detail="Access denied"
+        )
 
-    user_id = user_data.id  # ✅ FIXED
+    # ==========================================
+    # FETCH USER AND PARTICIPANT
+    # ==========================================
 
-    # =========================
-    # 🔍 FETCH USER + RELATIONS
-    # =========================
     result = await db.execute(
+
         select(models.User)
+
         .options(
+
             selectinload(models.User.participant)
             .selectinload(models.Participant.passport),
 
@@ -1080,236 +1125,717 @@ async def get_profile(
             .selectinload(models.Participant.country),
 
             selectinload(models.User.participant)
-            .selectinload(models.Participant.pranth),
+            .selectinload(models.Participant.pranth)
         )
-        .where(models.User.id == user_id)
+
+        .where(
+            models.User.id == user_data.id
+        )
     )
 
     user = result.scalars().first()
 
     if not user or not user.participant:
-        raise HTTPException(status_code=404, detail="Participant not found")
+
+        raise HTTPException(
+            status_code=404,
+            detail="Participant not found"
+        )
 
     p = user.participant
 
-    # =========================
-    # 📤 RESPONSE
-    # =========================
+    # ==========================================
+    # PROFILE RESPONSE
+    # ==========================================
+
     return {
-        # --- NON EDITABLE ---
+
+        # NON-EDITABLE DETAILS
+
         "fullName": user.full_name,
+
         "email": decrypt_data(user.email),
 
         "dob": p.dob,
+
         "gender": p.gender,
-        "country": p.country.name if p.country else None,
-        "pranth": p.pranth.name if p.pranth else None,
-        "category": p.category.name if p.category else None,
+
+        "country": (
+            p.country.name
+            if p.country else None
+        ),
+
+        "pranth": (
+            p.pranth.name
+            if p.pranth else None
+        ),
+
+        "category": (
+            p.category.name
+            if p.category else None
+        ),
 
         "profilePhoto": p.photo_path,
 
-        # --- EDITABLE ---
-        "mobileNumber": decrypt_data(user.mobile_number),
-        "whatsappNumber": decrypt_data(user.whatsapp_number),
+        # CONTACT DETAILS
 
-        "currentResponsibility": p.current_responsibility,
-        "permanentAddress": p.permanent_address
+        "mobileNumber": decrypt_data(
+            user.mobile_number
+        ),
 
-        # "emergencyContactName": p.emergency_contact_name,
-        # "emergencyRelation": p.emergency_relation,
-        # "emergencyMobileNumber": p.emergency_contact_number,
+        "whatsappNumber": decrypt_data(
+            user.whatsapp_number
+        ),
 
-        # "hasFoodPreference": p.food_preferences,
-        # "foodPreference": p.remarks,
-        # "medicalNotes": p.medical_notes
+        "currentResponsibility":
+            p.current_responsibility,
+
+        "permanentAddress":
+            p.permanent_address,
+
+        # EMERGENCY CONTACT
+
+        "emergencyContactName": (
+            decrypt_data(p.emergency_contact_name)
+            if p.emergency_contact_name else ""
+        ),
+
+        "emergencyRelation": (
+            decrypt_data(p.emergency_relation)
+            if p.emergency_relation else ""
+        ),
+
+        "emergencyMobileNumber": (
+            decrypt_data(p.emergency_contact_number)
+            if p.emergency_contact_number else ""
+        ),
+
+        # HEALTH AND FOOD PREFERENCES
+
+        "hasFoodPreference": (
+            "Yes"
+            if p.has_food_preference is True
+            else "No"
+            if p.has_food_preference is False
+            else ""
+        ),
+
+        "foodPreference": (
+            decrypt_data(p.food_preferences)
+            if p.food_preferences else ""
+        ),
+
+        "medicalNotes": (
+            decrypt_data(p.medical_notes)
+            if p.medical_notes else ""
+        )
     }
+
 
 @router.post("/profile/update")
 async def update_profile(
+
     user_data: models.User = Depends(get_current_user),
+
     db: AsyncSession = Depends(get_db),
 
+    # EXISTING CONTACT DETAILS
+
     mobileNumber: str = Form(...),
+
     whatsappNumber: str = Form(...),
+
     currentResponsibility: str = Form(...),
+
     permanentAddress: str = Form(...),
-    profilePhoto: UploadFile | None = File(None),
 
-    # emergencyContactName: str = Form(...),
-    # emergencyRelation: str = Form(...),
-    # emergencyMobileNumber: str = Form(...),
+    # EMERGENCY CONTACT
 
-    # hasFoodPreference: str = Form(...),
-    # foodPreference: str = Form(None),
-    # medicalNotes: str = Form(None),
+    emergencyContactName: str = Form(...),
+
+    emergencyRelation: str = Form(...),
+
+    emergencyMobileNumber: str = Form(...),
+
+    # HEALTH AND FOOD PREFERENCES
+
+    hasFoodPreference: str = Form(...),
+
+    foodPreference: str | None = Form(None),
+
+    medicalNotes: str | None = Form(None),
+
+    # PROFILE PHOTO
+
+    profilePhoto: UploadFile | None = File(None)
 ):
+
+    new_photo_path = None
+
+    old_photo_path = None
+
     try:
-        # =========================
-        # 🔐 AUTH CHECK
-        # =========================
+
+        # ==========================================
+        # 1. AUTHENTICATION
+        # ==========================================
+
         if not user_data:
-            raise HTTPException(status_code=401, detail="Not authenticated")
+
+            raise HTTPException(
+                401,
+                "Not authenticated"
+            )
 
         if not user_data.participant:
-            raise HTTPException(status_code=403, detail="Access denied")
 
-        user_id = user_data.id  # ✅ FIXED
+            raise HTTPException(
+                403,
+                "Access denied"
+            )
 
-        # =========================
-        # 🔍 FETCH USER
-        # =========================
+        # ==========================================
+        # 2. FETCH USER
+        # ==========================================
+
         result = await db.execute(
+
             select(models.User)
-            .options(selectinload(models.User.participant))
-            .where(models.User.id == user_id)
+
+            .options(
+                selectinload(models.User.participant)
+            )
+
+            .where(
+                models.User.id == user_data.id
+            )
         )
 
         user = result.scalars().first()
 
         if not user or not user.participant:
-            raise HTTPException(status_code=404, detail="Participant not found")
+
+            raise HTTPException(
+                404,
+                "Participant not found"
+            )
 
         participant = user.participant
 
-        # =========================
-        # 🔐 VALIDATIONS
-        # =========================
+        # ==========================================
+        # 3. NORMALIZE INPUTS
+        # ==========================================
 
-        if not re.match(r"^\d{7,15}$", mobileNumber):
-            raise HTTPException(status_code=400, detail="Invalid mobile number")
+        mobileNumber = mobileNumber.strip()
 
-        if not re.match(r"^\d{7,15}$", whatsappNumber):
-            raise HTTPException(status_code=400, detail="Invalid whatsapp number")
+        whatsappNumber = whatsappNumber.strip()
 
-        if not re.match(r"^[A-Za-z\s]+$", currentResponsibility):
-            raise HTTPException(status_code=400, detail="Invalid responsibility")
-        
-        if not re.match(r"^[A-Za-z0-9\s,./#()\-]+$", permanentAddress):
-            raise HTTPException(status_code=400, detail="Invalid permanent address")
-              
-
-        # =========================
-        # 🔐 HASH FOR DUPLICATE CHECK
-        # =========================
-        new_mobile_hash = hash_for_search(mobileNumber)
-        new_whatsapp_hash = hash_for_search(whatsappNumber)
-
-        # Mobile duplicate
-        existing_mobile = await db.execute(
-            select(models.User).where(models.User.mobile_hash == new_mobile_hash)
+        currentResponsibility = (
+            currentResponsibility.strip()
         )
-        mobile_user = existing_mobile.scalars().first()
 
-        if mobile_user and mobile_user.id != user.id:
-            raise HTTPException(status_code=400, detail="Mobile number already exists")
+        permanentAddress = permanentAddress.strip()
 
-        # WhatsApp duplicate
-        existing_whatsapp = await db.execute(
-            select(models.User).where(models.User.whatsapp_hash == new_whatsapp_hash)
+        emergencyContactName = (
+            emergencyContactName.strip()
         )
-        whatsapp_user = existing_whatsapp.scalars().first()
 
-        if whatsapp_user and whatsapp_user.id != user.id:
-            raise HTTPException(status_code=400, detail="WhatsApp number already exists")
+        emergencyRelation = (
+            emergencyRelation.strip()
+        )
 
-        # =========================
-        # 🔐 UPDATE USER
-        # =========================
-        user.mobile_number = encrypt_data(mobileNumber)
-        user.mobile_hash = new_mobile_hash
+        emergencyMobileNumber = re.sub(
 
-        user.whatsapp_number = encrypt_data(whatsappNumber)
-        user.whatsapp_hash = new_whatsapp_hash
+            r"[\s()-]",
 
-        # =========================
-        # 🧾 UPDATE PARTICIPANT
-        # =========================
-        participant.current_responsibility = currentResponsibility
-        participant.permanent_address = permanentAddress
-        # =========================
-        # 📸 UPDATE PROFILE PHOTO
-        # =========================
+            "",
+
+            emergencyMobileNumber.strip()
+        )
+
+        hasFoodPreference = (
+            hasFoodPreference.strip()
+        )
+
+        foodPreference = (
+            foodPreference or ""
+        ).strip()
+
+        medicalNotes = (
+            medicalNotes or ""
+        ).strip()
+
+        # ==========================================
+        # 4. CONTACT DETAILS VALIDATION
+        # ==========================================
+
+        if not re.fullmatch(
+            r"[0-9]{7,15}",
+            mobileNumber
+        ):
+
+            raise HTTPException(
+                400,
+                "Invalid mobile number"
+            )
+
+        if not re.fullmatch(
+            r"[0-9]{7,15}",
+            whatsappNumber
+        ):
+
+            raise HTTPException(
+                400,
+                "Invalid WhatsApp number"
+            )
+
+        if not currentResponsibility:
+
+            raise HTTPException(
+                400,
+                "Current responsibility is required"
+            )
+
+        if not re.fullmatch(
+            r"[A-Za-z\s]+",
+            currentResponsibility
+        ):
+
+            raise HTTPException(
+                400,
+                "Invalid current responsibility"
+            )
+
+        if len(currentResponsibility) > 200:
+
+            raise HTTPException(
+                400,
+                "Responsibility cannot exceed 200 characters"
+            )
+
+        if not permanentAddress:
+
+            raise HTTPException(
+                400,
+                "Permanent address is required"
+            )
+
+        if len(permanentAddress) > 500:
+
+            raise HTTPException(
+                400,
+                "Permanent address cannot exceed 500 characters"
+            )
+
+        # ==========================================
+        # 5. EMERGENCY CONTACT VALIDATION
+        # ==========================================
+
+        if not emergencyContactName:
+
+            raise HTTPException(
+                400,
+                "Emergency contact name is required"
+            )
+
+        if len(emergencyContactName) > 200:
+
+            raise HTTPException(
+                400,
+                "Emergency contact name is too long"
+            )
+
+        if not emergencyRelation:
+
+            raise HTTPException(
+                400,
+                "Emergency contact relationship is required"
+            )
+
+        if len(emergencyRelation) > 100:
+
+            raise HTTPException(
+                400,
+                "Emergency contact relationship is too long"
+            )
+
+        if not re.fullmatch(
+            r"\+[1-9][0-9]{6,14}",
+            emergencyMobileNumber
+        ):
+
+            raise HTTPException(
+
+                400,
+
+                "Enter a valid emergency phone number "
+                "with international country code"
+            )
+
+        # ==========================================
+        # 6. FOOD PREFERENCE VALIDATION
+        # ==========================================
+
+        if hasFoodPreference not in {"Yes", "No"}:
+
+            raise HTTPException(
+
+                400,
+
+                "Please specify whether you have "
+                "a specific food preference"
+            )
+
+        final_food_preference = (
+            hasFoodPreference == "Yes"
+        )
+
+        if final_food_preference:
+
+            if not foodPreference:
+
+                raise HTTPException(
+
+                    400,
+
+                    "Please specify your food preference"
+                )
+
+            if len(foodPreference) > 200:
+
+                raise HTTPException(
+
+                    400,
+
+                    "Food preference cannot exceed "
+                    "200 characters"
+                )
+
+        else:
+
+            # Clear any previously stored preference
+            # when the participant selects No.
+
+            foodPreference = ""
+
+        # ==========================================
+        # 7. MEDICAL NOTES VALIDATION
+        # ==========================================
+
+        if len(medicalNotes) > 2000:
+
+            raise HTTPException(
+
+                400,
+
+                "Medical notes cannot exceed "
+                "2000 characters"
+            )
+
+        # ==========================================
+        # 8. PHOTO VALIDATION
+        # ==========================================
 
         if profilePhoto:
 
-            allowed_types = [
-                "image/jpeg",
-                "image/png",
-                "image/jpg"
-            ]
+            await validate_registration_file(
 
-            if profilePhoto.content_type not in allowed_types:
-                raise HTTPException(
-                    status_code=400,
-                    detail="Only JPG and PNG images allowed"
+                profilePhoto,
+
+                ALLOWED_PHOTO_TYPES
+            )
+
+        # ==========================================
+        # 9. HASH CONTACT INFORMATION
+        # ==========================================
+
+        new_mobile_hash = hash_for_search(
+            mobileNumber
+        )
+
+        new_whatsapp_hash = hash_for_search(
+            whatsappNumber
+        )
+
+        # ==========================================
+        # 10. CHECK DUPLICATE MOBILE NUMBER
+        # ==========================================
+
+        result = await db.execute(
+
+            select(models.User.id)
+
+            .where(
+
+                models.User.mobile_hash
+                == new_mobile_hash,
+
+                models.User.id != user.id
+            )
+        )
+
+        if result.scalars().first() is not None:
+
+            raise HTTPException(
+                409,
+                "Mobile number already exists"
+            )
+
+        # ==========================================
+        # 11. CHECK DUPLICATE WHATSAPP NUMBER
+        # ==========================================
+
+        result = await db.execute(
+
+            select(models.User.id)
+
+            .where(
+
+                models.User.whatsapp_hash
+                == new_whatsapp_hash,
+
+                models.User.id != user.id
+            )
+        )
+
+        if result.scalars().first() is not None:
+
+            raise HTTPException(
+                409,
+                "WhatsApp number already exists"
+            )
+
+        # ==========================================
+        # 12. UPDATE USER
+        # ==========================================
+
+        user.mobile_number = encrypt_data(
+            mobileNumber
+        )
+
+        user.mobile_hash = new_mobile_hash
+
+        user.whatsapp_number = encrypt_data(
+            whatsappNumber
+        )
+
+        user.whatsapp_hash = new_whatsapp_hash
+
+        # ==========================================
+        # 13. UPDATE PARTICIPANT
+        # ==========================================
+
+        participant.current_responsibility = (
+            currentResponsibility
+        )
+
+        participant.permanent_address = (
+            permanentAddress
+        )
+
+        # ==========================================
+        # 14. UPDATE EMERGENCY CONTACT
+        # ==========================================
+
+        participant.emergency_contact_name = (
+
+            encrypt_data(emergencyContactName)
+        )
+
+        participant.emergency_relation = (
+
+            encrypt_data(emergencyRelation)
+        )
+
+        participant.emergency_contact_number = (
+
+            encrypt_data(emergencyMobileNumber)
+        )
+
+        # ==========================================
+        # 15. UPDATE HEALTH AND FOOD PREFERENCES
+        # ==========================================
+
+        participant.has_food_preference = (
+            final_food_preference
+        )
+
+        participant.food_preferences = (
+
+            encrypt_data(foodPreference)
+
+            if final_food_preference
+
+            else None
+        )
+
+        participant.medical_notes = (
+
+            encrypt_data(medicalNotes)
+
+            if medicalNotes
+
+            else None
+        )
+
+        # ==========================================
+        # 16. UPDATE PROFILE PHOTO
+        # ==========================================
+
+        if profilePhoto:
+
+            old_photo_path = participant.photo_path
+
+            new_photo_path = await save_file(
+
+                profilePhoto,
+
+                "participant",
+
+                "photos"
+            )
+
+            participant.photo_path = new_photo_path
+
+        # ==========================================
+        # 17. CALCULATE PROFILE COMPLETION
+        # ==========================================
+
+        completion = calculate_profile_completion(
+
+            user,
+
+            participant
+        )
+
+        # ==========================================
+        # 18. COMMIT TRANSACTION
+        # ==========================================
+
+        await db.commit()
+
+    except Exception as exc:
+
+        await db.rollback()
+
+        # Delete newly uploaded photo if
+        # the database update fails.
+
+        if new_photo_path:
+
+            try:
+
+                Path(new_photo_path).unlink(
+                    missing_ok=True
+                ).unlink(
+                    missing_ok=True
                 )
 
+            except (ValueError, OSError, RuntimeError):
 
-            # delete old photo
-            if participant.photo_path:
-                old_path = participant.photo_path
+                logger.exception(
+                    "Failed to clean up profile photograph"
+                )
 
-                if os.path.exists(old_path):
-                    os.remove(old_path)
+        if isinstance(exc, HTTPException):
 
+            raise
 
-            extension = profilePhoto.filename.split(".")[-1]
+        if isinstance(exc, IntegrityError):
 
-            filename = f"{uuid.uuid4()}.{extension}"
+            raise HTTPException(
 
-            file_path = os.path.join(
-                PROFILE_UPLOAD_DIR,
-                filename
+                409,
+
+                "Profile information conflicts "
+                "with an existing account"
+            ) from exc
+
+        logger.error(
+            "Participant profile update failed: %s",
+            type(exc).__name__
+        )
+
+        raise HTTPException(
+
+            500,
+
+            "Unable to update profile. Please try again."
+
+        ) from exc
+
+    
+    # ==========================================
+    # DELETE OLD PHOTO AFTER SUCCESSFUL COMMIT
+    # ==========================================
+
+    if (
+        old_photo_path
+        and new_photo_path
+        and old_photo_path != new_photo_path
+    ):
+
+        try:
+
+            resolve_upload_path(
+                old_photo_path
+            ).unlink(
+                missing_ok=True
+            )
+
+        except (ValueError, OSError, RuntimeError):
+
+            logger.warning(
+                "Unable to remove old profile photo"
             )
 
 
-            with open(file_path, "wb") as buffer:
-                shutil.copyfileobj(
-                    profilePhoto.file,
-                    buffer
-                )
 
-
-            participant.photo_path = file_path        
-
-        # participant.emergency_contact_name = emergencyContactName
-        # participant.emergency_relation = emergencyRelation
-        # participant.emergency_contact_number = emergencyMobileNumber
-
-        # participant.food_preferences = hasFoodPreference
-        # participant.remarks = foodPreference
-        # participant.medical_notes = medicalNotes
-
-        # =========================
-        # 💾 COMMIT
-        # =========================
-        await db.commit()
-
-        return {"message": "Profile updated successfully"}
-
-    except HTTPException as e:
-        await db.rollback()
-        raise e
-
-    except Exception as e:
-        await db.rollback()
-        raise HTTPException(status_code=500, detail=str(e))
+# ==========================================
+# SECURE PARTICIPANT VISA DOWNLOAD
+# ==========================================
 
 @router.get("/download-visa/{filename}")
-async def download_visa(filename: str):
-    # 1. Construct the full path
-    # Securely join paths to prevent "directory traversal" attacks
-    file_path = UPLOAD_DIR1 / filename
+async def download_visa(
 
-    # 2. Check if the file exists on the server
-    if not file_path.is_file():
-        raise HTTPException(status_code=404, detail="File not found")
+    filename: str,
 
-    # 3. Return the FileResponse
+    user_data: models.User = Depends(
+        get_current_user
+    ),
+
+    db: AsyncSession = Depends(get_db)
+):
+
+    relative_path = (
+
+        f"private_uploads/participant/visas/{filename}"
+    )
+
+    file_path = await authorize_private_file(
+
+        relative_path,
+
+        user_data,
+
+        db
+    )
+
     return FileResponse(
+
         path=file_path,
-        filename=f"Visa_{filename}", # The name the user sees in their browser
-        media_type="application/pdf" # Tells the browser it's a PDF
+
+        filename=f"Visa_{file_path.name}",
+
+        content_disposition_type="attachment",
+
+        headers={
+
+            "Cache-Control": "private, no-store",
+
+            "X-Content-Type-Options": "nosniff"
+
+        }
     )
 
 @router.get("/view-access")

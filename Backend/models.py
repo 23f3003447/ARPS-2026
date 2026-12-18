@@ -66,17 +66,19 @@ class Participant(Base):
 
     current_responsibility = Column(String(200))
 
-    # emergency_contact_number = Column(String(20))
-    # emergency_contact_name = Column(String(200))
-    # emergency_relation = Column(String(100))
+    emergency_contact_name = Column(Text, nullable=True)
+    emergency_relation = Column(Text, nullable=True)
+    emergency_contact_number = Column(Text, nullable=True)
 
     accompanying_person = Column(Boolean, default=False)
     pranth_viewer = Column(Boolean, default=False)
     arab_viewer = Column(Boolean, default=False)
 
-    # medical_notes = Column(Text)
-    # food_preferences = Column(String(200))
-    # remarks = Column(Text)
+    has_food_preference = Column(Boolean, nullable=True)
+    food_preferences = Column(Text, nullable=True)
+    medical_notes = Column(Text, nullable=True)
+
+
 
     visa_required = Column(Boolean, nullable=True)
 

@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import ParticipantEditProfileSkeleton from "./ParticipantEditProfileSkeleton";
+import { getFileUrl } from "../../utils/fileUrls";
 
 const ParticipantEditProfile = () => {
   const navigate = useNavigate();
@@ -22,7 +23,11 @@ const ParticipantEditProfile = () => {
   const [photoPreview, setPhotoPreview] = useState(null);
   const [profilePhoto, setProfilePhoto] = useState(null);
   const [isSaving, setIsSaving] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState({});
+
   const [formData, setFormData] = useState({
+    // Existing identity details
+
     fullName: "",
     email: "",
     dob: "",
@@ -30,26 +35,37 @@ const ParticipantEditProfile = () => {
     category: "",
     country: "",
     pranth: "",
+
+    // Existing editable details
+
     currentResponsibility: "",
     mobileNumber: "",
     whatsappNumber: "",
     permanentAddress: "",
-    // emergencyContactName: "",
-    // emergencyMobileNumber: "",
-    // emergencyRelation: "",
-    // // hasFoodPreference: "No",
-    // foodPreference: "",
-    // medicalNotes: "",
+
+    // Emergency Contact
+
+    emergencyContactName: "",
+    emergencyMobileNumber: "",
+    emergencyRelation: "",
+
+    // Health & Preferences
+
+    hasFoodPreference: "",
+    foodPreference: "",
+    medicalNotes: "",
   });
 
   const fetchUserData = async () => {
     try {
       setIsLoading(true);
+      setError(null);
       const response = await fetch(
         `${import.meta.env.VITE_BACKEND_URL}/participant/profile`,
         {
           method: "GET",
           credentials: "include",
+          cache: "no-store",
         },
       );
 
@@ -60,6 +76,8 @@ const ParticipantEditProfile = () => {
       const data = await response.json();
 
       setFormData({
+        // Existing identity details
+
         fullName: data.fullName || "",
         email: data.email || "",
         dob: data.dob || "",
@@ -67,18 +85,35 @@ const ParticipantEditProfile = () => {
         category: data.category || "",
         country: data.country || "",
         pranth: data.pranth || "",
+
+        // Existing editable details
+
         currentResponsibility: data.currentResponsibility || "",
+
         mobileNumber: data.mobileNumber || "",
+
         whatsappNumber: data.whatsappNumber || "",
+
         permanentAddress: data.permanentAddress || "",
-        // emergencyContactName: data.emergencyContactName || "",
-        // emergencyMobileNumber: data.emergencyMobileNumber || "",
-        // emergencyRelation: data.emergencyRelation || "",
-        // // hasFoodPreference:
-        // //   data.foodPreference && data.foodPreference !== "None" ? "Yes" : "No",
-        // foodPreference:
-        //   data.foodPreference === "None" ? "" : data.foodPreference,
-        // medicalNotes: data.medicalNotes || "",
+
+        // Emergency Contact
+
+        emergencyContactName: data.emergencyContactName || "",
+
+        emergencyMobileNumber: data.emergencyMobileNumber || "",
+
+        emergencyRelation: data.emergencyRelation || "",
+
+        // Health & Preferences
+
+        hasFoodPreference: ["Yes", "No"].includes(data.hasFoodPreference)
+          ? data.hasFoodPreference
+          : "",
+
+        foodPreference:
+          data.hasFoodPreference === "Yes" ? data.foodPreference || "" : "",
+
+        medicalNotes: data.medicalNotes || "",
       });
 
       if (data.profilePhoto) {
@@ -96,87 +131,291 @@ const ParticipantEditProfile = () => {
 
   const handleChange = (e) => {
     const { name, value } = e.target;
+
     let sanitizedValue = value;
+
+    // Mobile and WhatsApp numbers
 
     if (name === "mobileNumber" || name === "whatsappNumber") {
       sanitizedValue = value.replace(/[^0-9]/g, "").slice(0, 15);
     }
-    // else if (name === "emergencyMobileNumber") {
-    //   let temp = value.replace(/[^0-9+]/g, "");
-    //   if (temp.includes("+")) {
-    //     const hasLeadingPlus = temp.startsWith("+");
-    //     const digitsOnly = temp.replace(/\+/g, "");
-    //     temp = hasLeadingPlus ? "+" + digitsOnly : digitsOnly;
-    //   }
-    //   sanitizedValue = temp.slice(0, 16);
-    // } else if (
-    //   [
-    //     "currentResponsibility",
-    //     "emergencyContactName",
-    //     "emergencyRelation",
-    //     "foodPreference",
-    //   ].includes(name)
-    // ) {
-    //   sanitizedValue = value.replace(/[^a-zA-Z\s]/g, "");
-    // }
 
-    setFormData((prev) => ({ ...prev, [name]: sanitizedValue }));
+    // Emergency phone number
+    // Allow one leading + and up to 15 digits
+
+    if (name === "emergencyMobileNumber") {
+      const digits = value.replace(/[^0-9]/g, "").slice(0, 15);
+
+      sanitizedValue = value.startsWith("+") ? `+${digits}` : digits;
+    }
+
+    // Current responsibility
+
+    if (name === "currentResponsibility") {
+      sanitizedValue = value.replace(/[^A-Za-z\s]/g, "").slice(0, 200);
+    }
+
+    // Emergency contact name
+
+    if (name === "emergencyContactName") {
+      sanitizedValue = value.slice(0, 200);
+    }
+
+    // Emergency relationship
+
+    if (name === "emergencyRelation") {
+      sanitizedValue = value.slice(0, 100);
+    }
+
+    // Food preference
+
+    if (name === "foodPreference") {
+      sanitizedValue = value.slice(0, 200);
+    }
+
+    // Medical notes
+
+    if (name === "medicalNotes") {
+      sanitizedValue = value.slice(0, 2000);
+    }
+
+    // Permanent address
+
+    if (name === "permanentAddress") {
+      sanitizedValue = value.slice(0, 500);
+    }
+
+    // Clear food preference when No is selected
+
+    if (name === "hasFoodPreference") {
+      setFormData((prev) => ({
+        ...prev,
+
+        hasFoodPreference: value,
+
+        foodPreference: value === "Yes" ? prev.foodPreference : "",
+      }));
+
+      setFieldErrors((prev) => ({
+        ...prev,
+        hasFoodPreference: null,
+        foodPreference: null,
+      }));
+
+      return;
+    }
+
+    // Update individual field
+
+    setFormData((prev) => ({
+      ...prev,
+      [name]: sanitizedValue,
+    }));
+
+    // Clear field-specific validation error
+
+    setFieldErrors((prev) => ({
+      ...prev,
+      [name]: null,
+    }));
   };
 
-const handlePhotoChange = (e) => {
-  const file = e.target.files[0];
+  const handlePhotoChange = (e) => {
+    const file = e.target.files[0];
 
-  if (!file) return;
+    if (!file) return;
 
-  if (!file.type.startsWith("image/")) {
-    setError("Please select a valid image file");
-    return;
-  }
+    if (!file.type.startsWith("image/")) {
+      setError("Please select a valid image file");
+      return;
+    }
 
-  setProfilePhoto(file);
+    setProfilePhoto(file);
 
-  // instant preview
-  setPhotoPreview(URL.createObjectURL(file));
-};
+    // instant preview
+    setPhotoPreview(URL.createObjectURL(file));
+  };
+
+  const validateProfile = () => {
+    const newErrors = {};
+
+    // ==========================================
+    // EXISTING CONTACT DETAILS
+    // ==========================================
+
+    if (!/^[0-9]{7,15}$/.test(formData.mobileNumber)) {
+      newErrors.mobileNumber = "Mobile number must contain 7 to 15 digits.";
+    }
+
+    if (!/^[0-9]{7,15}$/.test(formData.whatsappNumber)) {
+      newErrors.whatsappNumber = "WhatsApp number must contain 7 to 15 digits.";
+    }
+
+    if (!formData.currentResponsibility.trim()) {
+      newErrors.currentResponsibility = "Current responsibility is required.";
+    } else if (!/^[A-Za-z\s]+$/.test(formData.currentResponsibility.trim())) {
+      newErrors.currentResponsibility = "Only letters and spaces are allowed.";
+    } else if (formData.currentResponsibility.length > 200) {
+      newErrors.currentResponsibility =
+        "Responsibility cannot exceed 200 characters.";
+    }
+
+    if (!formData.permanentAddress.trim()) {
+      newErrors.permanentAddress = "Permanent address is required.";
+    } else if (formData.permanentAddress.length > 500) {
+      newErrors.permanentAddress = "Address cannot exceed 500 characters.";
+    }
+
+    // ==========================================
+    // EMERGENCY CONTACT NAME
+    // ==========================================
+
+    if (!formData.emergencyContactName.trim()) {
+      newErrors.emergencyContactName = "Emergency contact name is required.";
+    } else if (formData.emergencyContactName.length > 200) {
+      newErrors.emergencyContactName =
+        "Contact name cannot exceed 200 characters.";
+    }
+
+    // ==========================================
+    // EMERGENCY RELATIONSHIP
+    // ==========================================
+
+    if (!formData.emergencyRelation.trim()) {
+      newErrors.emergencyRelation = "Relationship is required.";
+    } else if (formData.emergencyRelation.length > 100) {
+      newErrors.emergencyRelation =
+        "Relationship cannot exceed 100 characters.";
+    }
+
+    // ==========================================
+    // EMERGENCY PHONE
+    // ==========================================
+
+    if (!formData.emergencyMobileNumber.trim()) {
+      newErrors.emergencyMobileNumber = "Emergency phone number is required.";
+    } else if (!/^\+[1-9][0-9]{6,14}$/.test(formData.emergencyMobileNumber)) {
+      newErrors.emergencyMobileNumber =
+        "Enter a valid international phone number with country code.";
+    }
+
+    // ==========================================
+    // FOOD PREFERENCE
+    // ==========================================
+
+    if (!["Yes", "No"].includes(formData.hasFoodPreference)) {
+      newErrors.hasFoodPreference = "Please select Yes or No.";
+    }
+
+    if (formData.hasFoodPreference === "Yes") {
+      if (!formData.foodPreference.trim()) {
+        newErrors.foodPreference = "Please specify your food preference.";
+      } else if (formData.foodPreference.length > 200) {
+        newErrors.foodPreference =
+          "Food preference cannot exceed 200 characters.";
+      }
+    }
+
+    // ==========================================
+    // MEDICAL NOTES
+    // ==========================================
+
+    if (formData.medicalNotes.length > 2000) {
+      newErrors.medicalNotes = "Medical notes cannot exceed 2000 characters.";
+    }
+
+    setFieldErrors(newErrors);
+
+    return Object.keys(newErrors).length === 0;
+  };
 
   const handleSave = async (e) => {
     e.preventDefault();
-    setError(null);
 
-    if (
-      formData.mobileNumber.length < 7 ||
-      formData.whatsappNumber.length < 7
-    ) {
-      window.scrollTo({ top: 0, behavior: "smooth" });
-      setError("Mobile and WhatsApp numbers must be at least 7 digits long.");
+    if (isSaving || isLoading) return;
+
+    setError(null);
+    setMessage(null);
+
+    // ==========================================
+    // VALIDATE PROFILE
+    // ==========================================
+
+    if (!validateProfile()) {
+      setError("Please complete all required fields correctly.");
+
+      window.scrollTo({
+        top: 0,
+        behavior: "smooth",
+      });
+
       return;
     }
 
     setIsSaving(true);
 
+    let saveSucceeded = false;
+
     try {
       const payload = new FormData();
 
+      // ==========================================
+      // EXISTING CONTACT DETAILS
+      // ==========================================
+
       payload.append("mobileNumber", formData.mobileNumber);
+
       payload.append("whatsappNumber", formData.whatsappNumber);
-      payload.append("currentResponsibility", formData.currentResponsibility);
-      payload.append("permanentAddress", formData.permanentAddress);
+
+      payload.append(
+        "currentResponsibility",
+        formData.currentResponsibility.trim(),
+      );
+
+      payload.append("permanentAddress", formData.permanentAddress.trim());
+
+      // ==========================================
+      // EMERGENCY CONTACT
+      // ==========================================
+
+      payload.append(
+        "emergencyContactName",
+        formData.emergencyContactName.trim(),
+      );
+
+      payload.append("emergencyRelation", formData.emergencyRelation.trim());
+
+      payload.append(
+        "emergencyMobileNumber",
+        formData.emergencyMobileNumber.trim(),
+      );
+
+      // ==========================================
+      // HEALTH AND PREFERENCES
+      // ==========================================
+
+      payload.append("hasFoodPreference", formData.hasFoodPreference);
+
+      payload.append(
+        "foodPreference",
+        formData.hasFoodPreference === "Yes"
+          ? formData.foodPreference.trim()
+          : "",
+      );
+
+      payload.append("medicalNotes", formData.medicalNotes.trim());
+
+      // ==========================================
+      // PROFILE PHOTO
+      // ==========================================
+
       if (profilePhoto) {
         payload.append("profilePhoto", profilePhoto);
       }
-      // payload.append("emergencyMobileNumber", formData.emergencyMobileNumber);
-      // payload.append("emergencyContactName", formData.emergencyContactName);
-      // payload.append("emergencyRelation", formData.emergencyRelation);
-      // payload.append("hasFoodPreference", formData.hasFoodPreference);
 
-      // const foodVal =
-      //   formData.hasFoodPreference === "No" ? "None" : formData.foodPreference;
-      // payload.append("foodPreference", foodVal);
-
-      // payload.append("medicalNotes", formData.medicalNotes);
-      for (let pair of payload.entries()) {
-        console.log(pair[0] + ": " + pair[1]);
-      }
+      // ==========================================
+      // API REQUEST
+      // ==========================================
 
       const response = await fetch(
         `${import.meta.env.VITE_BACKEND_URL}/participant/profile/update`,
@@ -187,27 +426,86 @@ const handlePhotoChange = (e) => {
         },
       );
 
+      const result = await response.json().catch(() => ({}));
+
       if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.message || "Failed to update profile");
+        let errorMessage = "Failed to update profile.";
+
+        if (typeof result.detail === "string") {
+          errorMessage = result.detail;
+        } else if (Array.isArray(result.detail)) {
+          errorMessage = result.detail.map((item) => item.msg).join(", ");
+        } else if (result.detail?.message) {
+          errorMessage = result.detail.message;
+        }
+
+        throw new Error(errorMessage);
       }
 
+      saveSucceeded = true;
+
       setMessage("Profile updated successfully!");
-      window.scrollTo({ top: 0, behavior: "smooth" });
+
+      window.scrollTo({
+        top: 0,
+        behavior: "smooth",
+      });
+
       setTimeout(() => {
-        setMessage(null);
         navigate("/dashboard");
       }, 1000);
     } catch (err) {
-      setError("Failed to update profile. Please try again.");
-      window.scrollTo({ top: 0, behavior: "smooth" });
+      setError(err.message || "Failed to update profile. Please try again.");
+
+      window.scrollTo({
+        top: 0,
+        behavior: "smooth",
+      });
     } finally {
-      setIsSaving(false);
+      if (!saveSucceeded) {
+        setIsSaving(false);
+      }
     }
   };
 
   if (isLoading) {
     return <ParticipantEditProfileSkeleton />;
+  }
+
+  if (!formData.email) {
+    return (
+      <div
+        className="min-h-screen bg-slate-50
+      flex items-center justify-center p-6"
+      >
+        <div
+          className="bg-white border rounded-2xl
+        shadow-sm p-8 text-center max-w-md"
+        >
+          <AlertCircle size={36} className="text-red-500 mx-auto mb-4" />
+
+          <h2
+            className="text-lg font-bold
+          text-slate-800"
+          >
+            Unable to load profile
+          </h2>
+
+          <p className="text-sm text-slate-500 mt-2">
+            {error || "Please try loading your profile again."}
+          </p>
+
+          <button
+            type="button"
+            onClick={fetchUserData}
+            className="mt-5 bg-blue-600 hover:bg-blue-700
+            text-white px-5 py-2.5 rounded-xl"
+          >
+            Retry
+          </button>
+        </div>
+      </div>
+    );
   }
 
   return (
@@ -275,6 +573,7 @@ const handlePhotoChange = (e) => {
 
         <form
           onSubmit={handleSave}
+          noValidate
           className="grid grid-cols-1 lg:grid-cols-3 gap-6"
         >
           <div className="lg:col-span-1 space-y-6">
@@ -323,7 +622,7 @@ const handlePhotoChange = (e) => {
                       src={
                         photoPreview?.startsWith("blob:")
                           ? photoPreview
-                          : `${import.meta.env.VITE_BACKEND_URL}/${photoPreview}`
+                          : getFileUrl(photoPreview)
                       }
                       alt="Profile"
                       className="w-full h-full object-cover"
@@ -382,6 +681,9 @@ const handlePhotoChange = (e) => {
                   value={formData.mobileNumber}
                   onChange={handleChange}
                   icon={<Phone size={16} />}
+                  error={fieldErrors.mobileNumber}
+                  maxLength={15}
+                  required
                 />
                 <InputField
                   label="WhatsApp Number"
@@ -390,6 +692,9 @@ const handlePhotoChange = (e) => {
                   value={formData.whatsappNumber}
                   onChange={handleChange}
                   icon={<Phone size={16} />}
+                  error={fieldErrors.whatsappNumber}
+                  maxLength={15}
+                  required
                 />
 
                 <div className="md:col-span-2">
@@ -400,6 +705,9 @@ const handlePhotoChange = (e) => {
                     onChange={handleChange}
                     placeholder="Letters and spaces only"
                     icon={<FileText size={16} />}
+                    error={fieldErrors.currentResponsibility}
+                    maxLength={200}
+                    required
                   />
                 </div>
               </div>
@@ -411,6 +719,8 @@ const handlePhotoChange = (e) => {
                 title="Permanent Address"
                 color="text-emerald-600"
                 bg="bg-emerald-50"
+                maxLength={500}
+                required
               />
               <div className="space-y-1.5">
                 <label className="text-xs font-semibold text-slate-600">
@@ -423,6 +733,245 @@ const handlePhotoChange = (e) => {
                   placeholder="Enter your complete permanent address including city, state, and postal/zip code..."
                   className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none text-xs min-h-[90px] resize-y placeholder:text-slate-400"
                 />
+                {fieldErrors.permanentAddress && (
+                  <p className="text-xs text-red-500 mt-1">
+                    {fieldErrors.permanentAddress}
+                  </p>
+                )}
+              </div>
+            </div>
+
+            {/* ========================================== */}
+            {/* EMERGENCY CONTACT */}
+            {/* ========================================== */}
+
+            <div
+              className="bg-white rounded-2xl shadow-sm
+  border border-slate-100 p-6 md:p-8"
+            >
+              <SectionHeader
+                icon={<ShieldAlert size={20} />}
+                title="Emergency Contact"
+                color="text-orange-600"
+                bg="bg-orange-50"
+              />
+
+              <div
+                className="grid grid-cols-1
+    md:grid-cols-2 gap-6"
+              >
+                {/* EMERGENCY CONTACT NAME */}
+
+                <InputField
+                  label="Contact Name"
+                  name="emergencyContactName"
+                  value={formData.emergencyContactName}
+                  onChange={handleChange}
+                  placeholder="Name of relative/friend"
+                  maxLength={200}
+                  error={fieldErrors.emergencyContactName}
+                  required
+                />
+
+                {/* RELATIONSHIP */}
+
+                <InputField
+                  label="Relationship"
+                  name="emergencyRelation"
+                  value={formData.emergencyRelation}
+                  onChange={handleChange}
+                  placeholder="e.g. Spouse, Father"
+                  maxLength={100}
+                  error={fieldErrors.emergencyRelation}
+                  required
+                />
+
+                {/* EMERGENCY PHONE NUMBER */}
+
+                <div className="md:col-span-2">
+                  <InputField
+                    label="Emergency Phone"
+                    name="emergencyMobileNumber"
+                    type="tel"
+                    value={formData.emergencyMobileNumber}
+                    onChange={handleChange}
+                    placeholder="+971..."
+                    icon={<Phone size={16} />}
+                    maxLength={16}
+                    error={fieldErrors.emergencyMobileNumber}
+                    required
+                  />
+
+                  <p className="text-xs text-slate-400 mt-2">
+                    Include the international country calling code.
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            {/* ========================================== */}
+            {/* HEALTH AND PREFERENCES */}
+            {/* ========================================== */}
+
+            <div
+              className="bg-white rounded-2xl shadow-sm
+  border border-slate-100 p-6 md:p-8"
+            >
+              <SectionHeader
+                icon={<HeartPulse size={20} />}
+                title="Health & Preferences"
+                color="text-rose-600"
+                bg="bg-rose-50"
+              />
+
+              <div
+                className="grid grid-cols-1
+    md:grid-cols-2 gap-6"
+              >
+                {/* SPECIFIC FOOD PREFERENCE */}
+
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="hasFoodPreference"
+                    className="text-sm font-medium text-slate-700"
+                  >
+                    Specific Food Preference?
+                    <span className="text-red-500 ml-1">*</span>
+                  </label>
+
+                  <div className="relative">
+                    <div
+                      className="absolute left-3 top-3
+          text-slate-400 pointer-events-none"
+                    >
+                      <Utensils size={16} />
+                    </div>
+
+                    <select
+                      id="hasFoodPreference"
+                      name="hasFoodPreference"
+                      value={formData.hasFoodPreference}
+                      onChange={handleChange}
+                      required
+                      className={`w-full pl-10 pr-4 py-2.5
+            bg-slate-50 border rounded-xl
+            outline-none transition-all
+            focus:ring-2 focus:ring-blue-500
+            ${
+              fieldErrors.hasFoodPreference
+                ? "border-red-500 bg-red-50"
+                : "border-slate-200"
+            }`}
+                    >
+                      <option value="">Select an option</option>
+
+                      <option value="Yes">Yes</option>
+
+                      <option value="No">No</option>
+                    </select>
+                  </div>
+
+                  {fieldErrors.hasFoodPreference && (
+                    <p className="text-xs text-red-500 mt-1">
+                      {fieldErrors.hasFoodPreference}
+                    </p>
+                  )}
+                </div>
+
+                {/* CONDITIONAL FOOD PREFERENCE FIELD */}
+
+                {formData.hasFoodPreference === "Yes" && (
+                  <InputField
+                    label="Please Specify"
+                    name="foodPreference"
+                    value={formData.foodPreference}
+                    onChange={handleChange}
+                    placeholder="e.g. Jain, Vegan, Gluten-Free"
+                    icon={<Utensils size={16} />}
+                    maxLength={200}
+                    error={fieldErrors.foodPreference}
+                    required
+                  />
+                )}
+
+                {/* MEDICAL NOTES AND ALLERGIES */}
+
+                <div className="md:col-span-2 space-y-1.5">
+                  <label
+                    htmlFor="medicalNotes"
+                    className="text-sm font-medium text-slate-700"
+                  >
+                    Medical Notes / Allergies
+                  </label>
+
+                  <textarea
+                    id="medicalNotes"
+                    name="medicalNotes"
+                    value={formData.medicalNotes}
+                    onChange={handleChange}
+                    maxLength={2000}
+                    rows={4}
+                    placeholder="Please list any specific food allergies, daily medications, or medical conditions..."
+                    className={`w-full p-4 bg-slate-50 border
+          rounded-xl outline-none resize-y
+          min-h-[110px] text-sm
+          placeholder:text-slate-400
+          focus:ring-2 focus:ring-blue-500
+          ${
+            fieldErrors.medicalNotes
+              ? "border-red-500 bg-red-50"
+              : "border-slate-200"
+          }`}
+                  />
+
+                  <div
+                    className="flex justify-between
+        items-center gap-2"
+                  >
+                    <p className="text-xs text-slate-400">Optional</p>
+
+                    <p className="text-xs text-slate-400">
+                      {formData.medicalNotes.length}/2000
+                    </p>
+                  </div>
+
+                  {fieldErrors.medicalNotes && (
+                    <p className="text-xs text-red-500 mt-1">
+                      {fieldErrors.medicalNotes}
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              {/* WELLBEING INFORMATION */}
+
+              <div
+                className="mt-6 bg-rose-50
+    border border-rose-100 rounded-xl p-4
+    flex items-start gap-3"
+              >
+                <HeartPulse
+                  size={20}
+                  className="text-rose-500 shrink-0 mt-0.5"
+                />
+
+                <div>
+                  <h4
+                    className="text-xs font-bold
+        text-rose-800 uppercase tracking-wide"
+                  >
+                    Your Wellbeing
+                  </h4>
+
+                  <p
+                    className="text-xs text-rose-700
+        leading-relaxed mt-1"
+                  >
+                    Your dietary and health needs are important to us. Please be
+                    accurate so our event catering and medical teams can prepare
+                    accordingly in case of an emergency.
+                  </p>
+                </div>
               </div>
             </div>
 
@@ -473,28 +1022,63 @@ const InputField = ({
   onChange,
   icon,
   placeholder,
-  required,
+  required = false,
+  type = "text",
+  maxLength,
+  error,
 }) => (
   <div className="space-y-1.5">
-    <label className="text-sm font-medium text-slate-700 flex items-center gap-1">
-      {label} {required && <span className="text-red-500">*</span>}
+    <label
+      htmlFor={name}
+      className="text-sm font-medium
+        text-slate-700 flex items-center gap-1"
+    >
+      {label}
+
+      {required && <span className="text-red-500">*</span>}
     </label>
+
     <div className="relative group">
       {icon && (
-        <div className="absolute left-3 top-3 text-slate-400 group-focus-within:text-blue-500 transition-colors">
+        <div
+          className="absolute left-3 top-3
+          text-slate-400 pointer-events-none
+          group-focus-within:text-blue-500
+          transition-colors"
+        >
           {icon}
         </div>
       )}
+
       <input
-        type="text"
+        id={name}
+        type={type}
         name={name}
         value={value}
         onChange={onChange}
         placeholder={placeholder}
         required={required}
-        className={`w-full ${icon ? "pl-10" : "pl-4"} pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all placeholder:text-slate-400`}
+        maxLength={maxLength}
+        aria-invalid={Boolean(error)}
+        aria-describedby={error ? `${name}-error` : undefined}
+        className={`w-full
+          ${icon ? "pl-10" : "pl-4"}
+          pr-4 py-2.5
+          border rounded-xl
+          outline-none transition-all
+          placeholder:text-slate-400
+          focus:ring-2 focus:ring-blue-500
+          ${
+            error ? "border-red-500 bg-red-50" : "border-slate-200 bg-slate-50"
+          }`}
       />
     </div>
+
+    {error && (
+      <p id={`${name}-error`} className="text-xs text-red-500 mt-1">
+        {error}
+      </p>
+    )}
   </div>
 );
 

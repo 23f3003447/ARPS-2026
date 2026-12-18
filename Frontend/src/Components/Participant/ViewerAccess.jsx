@@ -9,21 +9,7 @@ import {
   Download,
 } from "lucide-react";
 import * as XLSX from "xlsx";
-
-const extractErrorMessage = async (response, defaultMessage) => {
-  try {
-    const errorData = await response.json();
-    return errorData.detail || errorData.message || defaultMessage;
-  } catch (parseError) {
-    if (response.status === 401) return "Session expired. Please log in again.";
-    if (response.status === 403)
-      return "You don't have permission to perform this action.";
-    if (response.status === 404) return "Record not found.";
-    if (response.status >= 500)
-      return "Internal server error. Please try again later.";
-    return defaultMessage;
-  }
-};
+import { getFileUrl } from "../../utils/fileUrls";
 
 const ViewerAccess = () => {
   const [viewData, setViewData] = useState(null);
@@ -321,7 +307,7 @@ const ParticipantCard = ({ p, showPranth }) => (
     <div className="w-12 h-12 rounded-full bg-slate-100 flex items-center justify-center overflow-hidden border border-slate-200 shrink-0">
       {p.profile_photo ? (
         <img
-          src={`${import.meta.env.VITE_BACKEND_URL}/${p.profile_photo}`}
+          src={getFileUrl(p.profile_photo)}
           className="w-full h-full object-cover"
         />
       ) : (
@@ -355,7 +341,7 @@ const ParticipantTableRow = ({ p, showPranth }) => (
         <div className="w-10 h-10 rounded-full bg-slate-100 border border-slate-200 overflow-hidden flex items-center justify-center shrink-0">
           {p.profile_photo ? (
             <img
-              src={`${import.meta.env.VITE_BACKEND_URL}/${p.profile_photo}`}
+              src={getFileUrl(p.profile_photo)}
               className="w-full h-full object-cover"
             />
           ) : (

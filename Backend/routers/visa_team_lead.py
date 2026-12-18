@@ -13,23 +13,13 @@ from utils.dependencies import get_current_user
 from routers.participant import  validate_file
 from utils.file_handler import save_file
 from typing import Optional
+from utils.visa_files import (
+    require_visa_team_lead,
+    visa_file_response,
+    save_visa_document
+)
 
-router = APIRouter(prefix="/team-lead", tags=["Team Lead"])
-
-BASE_DIR = Path("uploads").resolve()
-
-def validate_path(path: str) -> Path:
-    """Ensure file is inside uploads directory"""
-    file_path = Path(path).resolve()
-
-    # 🔒 Prevent path traversal
-    if not str(file_path).startswith(str(BASE_DIR)):
-        raise HTTPException(status_code=403, detail="Access denied")
-
-    if not file_path.exists() or not file_path.is_file():
-        raise HTTPException(status_code=404, detail="File not found")
-
-    return file_path
+router = APIRouter(prefix="/team-lead", tags=["Team Lead"], dependencies=[Depends(require_visa_team_lead)])
 
 @router.get("/profile")
 async def team_lead_profile(
@@ -497,108 +487,35 @@ async def team_overview(
 
     return response
 
+
 @router.post("/upload-visa")
 async def upload_visa(
-    type: str = Form(...),   # "participant" OR "accompanying"
+
+    type: str = Form(...),
+
     id: int = Form(...),
+
     visaFile: UploadFile = File(...),
+
+    user_data: models.User = Depends(
+        require_visa_team_lead
+    ),
+
     db: AsyncSession = Depends(get_db)
 ):
-    try:
-        # =========================
-        # VALIDATE FILE
-        # =========================
-        await validate_file(visaFile)
 
-        # =========================
-        # SAVE FILE
-        # =========================
-        if type == "participant":
-            file_path = await save_file(visaFile, "participant", "visas")
-        elif type == "accompanying":
-            file_path = await save_file(visaFile, "accompanying", "visas")
-        else:
-            raise HTTPException(400, "Invalid type (participant/accompanying)")
+    return await save_visa_document(
 
-        # =========================
-        # PARTICIPANT FLOW
-        # =========================
-        if type == "participant":
+        db=db,
 
-            p_result = await db.execute(
-                select(models.Participant).where(models.Participant.id == id)
-            )
-            participant = p_result.scalars().first()
+        user=user_data,
 
-            if not participant:
-                raise HTTPException(400, "Invalid participant_id")
+        application_type=type,
 
-            result = await db.execute(
-                select(models.VisaDetails).where(
-                    models.VisaDetails.participant_id == id
-                )
-            )
-            visa = result.scalars().first()
+        application_id=id,
 
-            if visa:
-                visa.file_path = file_path
-                visa.visa_status = "Approved"
-            else:
-                visa = models.VisaDetails(
-                    participant_id=id,
-                    file_path=file_path,
-                    visa_status="Approved"
-                )
-                db.add(visa)
-
-        # =========================
-        # ACCOMPANYING FLOW
-        # =========================
-        elif type == "accompanying":
-
-            a_result = await db.execute(
-                select(models.Accompanying).where(models.Accompanying.id == id)
-            )
-            acc = a_result.scalars().first()
-
-            if not acc:
-                raise HTTPException(400, "Invalid accompanying_id")
-
-            result = await db.execute(
-                select(models.AccompanyingVisaDetails).where(
-                    models.AccompanyingVisaDetails.accompanying_id == id
-                )
-            )
-            visa = result.scalars().first()
-
-            if visa:
-                visa.file_path = file_path
-                visa.visa_status = "Approved"
-            else:
-                visa = models.AccompanyingVisaDetails(
-                    accompanying_id=id,
-                    file_path=file_path,
-                    visa_status="Approved"
-                )
-                db.add(visa)
-
-        else:
-            raise HTTPException(400, "Invalid type (participant/accompanying)")
-
-        # =========================
-        # COMMIT
-        # =========================
-        await db.commit()
-
-        return {"message": "Visa uploaded successfully"}
-
-    except HTTPException as e:
-        await db.rollback()
-        raise e
-
-    except Exception as e:
-        await db.rollback()
-        raise HTTPException(500, str(e))
+        visa_file=visaFile
+    )
 
 @router.post("/update-visa-meta")
 async def update_visa_meta(
@@ -692,49 +609,52 @@ async def update_visa_meta(
     except Exception as e:
         await db.rollback()
         raise HTTPException(500, str(e))
-    
-@router.get("/download-passport/{filename}")
-async def download_passport(filename: str):
-    file_path = Path("uploads/passports") / filename
 
-    if not file_path.exists():
-        raise HTTPException(404, "File not found")
-
-    return FileResponse(file_path)
-
-@router.get("/download-photo/{filename}")
-async def download_photo(filename: str):
-    file_path = Path("uploads/photos") / filename
-
-    if not file_path.exists():
-        raise HTTPException(404, "File not found")
-
-    return FileResponse(file_path)
-
-@router.get("/download-visa/{filename}")
-async def download_visa(filename: str):
-    file_path = Path("uploads/visas") / filename
-
-    if not file_path.exists():
-        raise HTTPException(404, "File not found")
-
-    return FileResponse(file_path)
 
 @router.get("/file/preview")
-async def preview_file(path: str = Query(...)):
-    file_path = validate_path(path)
+async def preview_file(
 
-    return FileResponse(
-        file_path,
-        content_disposition_type="inline"
+    path: str = Query(...),
+
+    user_data: models.User = Depends(
+        require_visa_team_lead
+    ),
+
+    db: AsyncSession = Depends(get_db)
+):
+
+    return await visa_file_response(
+
+        path=path,
+
+        user=user_data,
+
+        db=db,
+
+        download=False
     )
 
-@router.get("/file/download")
-async def download_file(path: str = Query(...)):
-    file_path = validate_path(path)
 
-    return FileResponse(
-        file_path,
-        content_disposition_type="attachment",
-        filename=file_path.name
+
+@router.get("/file/download")
+async def download_file(
+
+    path: str = Query(...),
+
+    user_data: models.User = Depends(
+        require_visa_team_lead
+    ),
+
+    db: AsyncSession = Depends(get_db)
+):
+
+    return await visa_file_response(
+
+        path=path,
+
+        user=user_data,
+
+        db=db,
+
+        download=True
     )

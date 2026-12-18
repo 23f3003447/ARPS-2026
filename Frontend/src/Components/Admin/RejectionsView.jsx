@@ -251,7 +251,7 @@ const RejectionsView = () => {
                     <div className="w-12 h-12 bg-slate-100 rounded-full flex items-center justify-center shrink-0 overflow-hidden border border-slate-200">
                       {p.photo_path ? (
                         <img
-                          src={`${import.meta.env.VITE_BACKEND_URL}/${p.photo_path}`}
+                          src={getFileUrl(p.photo_path)}
                           alt={p.name}
                           className="w-full h-full object-cover"
                         />
@@ -320,7 +320,7 @@ const RejectionsView = () => {
                     <div className="w-12 h-12 bg-slate-100 rounded-full flex items-center justify-center shrink-0 overflow-hidden border border-slate-200">
                       {v.photo_path ? (
                         <img
-                          src={`${import.meta.env.VITE_BACKEND_URL}/${v.photo_path}`}
+                          src={getFileUrl(v.photo_path)}
                           alt={v.name}
                           className="w-full h-full object-cover"
                         />

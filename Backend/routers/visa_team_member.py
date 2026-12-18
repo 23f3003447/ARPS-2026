@@ -1,33 +1,21 @@
 import models
 
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form, Query
-from fastapi.responses import FileResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 from sqlalchemy.orm import selectinload
 from sqlalchemy import  func ,select
 from utils.dependencies import get_current_user
-from utils.file_handler import save_file
 from collections import defaultdict
-from pathlib import Path
 from typing import Optional
 from database import get_db
-from routers.participant import validate_file
+from utils.visa_files import (
+    require_visa_team_member,
+    visa_file_response,
+    save_visa_document
+)
 
-router = APIRouter(prefix="/visa-member", tags=["Visa Team Member"])
-
-BASE_DIR = Path("uploads").resolve()
-
-def validate_path(path: str) -> Path:
-    file_path = Path(path).resolve()
-
-    if not str(file_path).startswith(str(BASE_DIR)):
-        raise HTTPException(403, "Access denied")
-
-    if not file_path.exists():
-        raise HTTPException(404, "Not found")
-
-    return file_path
+router = APIRouter(prefix="/visa-member", tags=["Visa Team Member"], dependencies=[Depends(require_visa_team_member)])
 
 @router.get("/profile")
 async def profile(
@@ -279,14 +267,36 @@ async def team_overview(
         "members": response
     }
 
+
 @router.post("/upload-visa")
 async def upload_visa(
+
     type: str = Form(...),
+
     id: int = Form(...),
+
     visaFile: UploadFile = File(...),
-    user_data: models.User = Depends(get_current_user),
+
+    user_data: models.User = Depends(
+        require_visa_team_member
+    ),
+
     db: AsyncSession = Depends(get_db)
 ):
+
+    return await save_visa_document(
+
+        db=db,
+
+        user=user_data,
+
+        application_type=type,
+
+        application_id=id,
+
+        visa_file=visaFile
+    )
+
     my_id = user_data.volunteer.id
 
     # 🔒 CHECK ASSIGNMENT
@@ -408,21 +418,51 @@ async def update_meta(
 
     return {"message": "Updated"}
 
-@router.get("/file/preview")
-async def preview_file(path: str = Query(...)):
-    file_path = validate_path(path)
 
-    return FileResponse(
-        file_path,
-        content_disposition_type="inline"
+@router.get("/file/preview")
+async def preview_file(
+
+    path: str = Query(...),
+
+    user_data: models.User = Depends(
+        require_visa_team_member
+    ),
+
+    db: AsyncSession = Depends(get_db)
+):
+
+    return await visa_file_response(
+
+        path=path,
+
+        user=user_data,
+
+        db=db,
+
+        download=False
     )
 
-@router.get("/file/download")
-async def download_file(path: str = Query(...)):
-    file_path = validate_path(path)
 
-    return FileResponse(
-        file_path,
-        content_disposition_type="attachment",
-        filename=file_path.name
+
+@router.get("/file/download")
+async def download_file(
+
+    path: str = Query(...),
+
+    user_data: models.User = Depends(
+        require_visa_team_member
+    ),
+
+    db: AsyncSession = Depends(get_db)
+):
+
+    return await visa_file_response(
+
+        path=path,
+
+        user=user_data,
+
+        db=db,
+
+        download=True
     )

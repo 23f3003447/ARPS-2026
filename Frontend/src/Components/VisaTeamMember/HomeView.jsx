@@ -14,6 +14,7 @@ import { useAuth } from "../../context/AuthContext";
 import { jsPDF } from "jspdf";
 import QRCode from "qrcode";
 import HomeLoadingSkeleton from "./HomeLoadingSkeleton"; // Assume you have this
+import { getFileUrl } from "../../utils/fileUrls";
 
 const HomeView = () => {
   const { user } = useAuth();
@@ -175,7 +176,7 @@ const HomeView = () => {
                   <div className="w-full h-full bg-slate-100 rounded-full flex items-center justify-center overflow-hidden">
                     {dashboardData?.photo ? (
                       <img
-                        src={`${import.meta.env.VITE_BACKEND_URL}/visa-member/file/preview?path=${encodeURIComponent(dashboardData.photo)}`}
+                        src={getFileUrl(dashboardData.photo)}
                         alt="Profile"
                         className="w-full h-full object-cover"
                       />

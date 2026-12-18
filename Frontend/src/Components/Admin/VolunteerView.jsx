@@ -201,7 +201,7 @@ const VolunteerView = () => {
                           {v.photo_path ? (
                             <img
                               className="h-full w-full object-cover"
-                              src={`${import.meta.env.VITE_BACKEND_URL}/${v.photo_path}`}
+                              src={getFileUrl(v.photo_path)}
                               alt={v.full_name}
                             />
                           ) : (

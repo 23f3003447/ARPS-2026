@@ -15,6 +15,7 @@ import {
   ShieldCheck,
   ClipboardList,
 } from "lucide-react";
+import { getFileUrl, getDownloadUrl } from "../../utils/fileUrls";
 
 const VolunteerTeamOverviewView = () => {
   const [lead, setLead] = useState(null);
@@ -92,7 +93,7 @@ const VolunteerTeamOverviewView = () => {
             <div className="w-12 h-12 sm:w-14 sm:h-14 bg-white border-2 border-blue-200 text-blue-600 rounded-full flex items-center justify-center shrink-0 shadow-sm overflow-hidden">
               {lead.photo ? (
                 <img
-                  src={`${import.meta.env.VITE_BACKEND_URL}/visa-member/file/preview?path=${encodeURIComponent(lead.photo)}`}
+                  src={getFileUrl(lead.photo)}
                   alt={lead.full_name}
                   className="w-full h-full object-cover"
                 />
@@ -172,8 +173,8 @@ const FileActionSplitButton = ({ filePath, label }) => {
     );
   }
 
-  const previewUrl = `${import.meta.env.VITE_BACKEND_URL}/visa-member/file/preview?path=${encodeURIComponent(filePath)}`;
-  const downloadUrl = `${import.meta.env.VITE_BACKEND_URL}/visa-member/file/download?path=${encodeURIComponent(filePath)}`;
+  const previewUrl = getFileUrl(filePath);
+  const downloadUrl = getDownloadUrl(filePath);
 
   return (
     <div className="flex rounded-md shadow-sm border border-slate-200 h-[36px] w-full sm:w-auto shrink-0">
@@ -304,7 +305,7 @@ const ApplicationOperationRow = ({ application, refreshData }) => {
           <div className="w-10 h-10 sm:w-12 sm:h-12 bg-slate-100 rounded-full flex items-center justify-center shrink-0 overflow-hidden border border-slate-200">
             {application.photo ? (
               <img
-                src={`${import.meta.env.VITE_BACKEND_URL}/visa-member/file/preview?path=${encodeURIComponent(application.photo)}`}
+                src={getFileUrl(application.photo)}
                 alt={application.name}
                 className="w-full h-full object-cover"
               />
