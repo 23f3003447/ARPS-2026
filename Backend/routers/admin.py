@@ -595,7 +595,17 @@ async def get_participants(db: AsyncSession = Depends(get_db)):
             "pranth": p.pranth.name if p.pranth else None,
             "permanent_address": p.permanent_address,
             "current_responsibility": p.current_responsibility,
-            "created_at": p.created_at.date() if p.created_at else None
+            "created_at": p.created_at.date() if p.created_at else None,
+            "participant_id": p.id,
+            "visa_required": p.visa_required,
+
+            "visa_status": (
+                (visa_map.get(p.id) or "Pending")
+                if p.visa_required is True
+                else "Not Required"
+                if p.visa_required is False
+                else "Not Set"
+            ),
         })
 
     return data
@@ -615,6 +625,7 @@ async def volunteer_management(
                 joinedload(models.Volunteer.team),
                 joinedload(models.Volunteer.vibhag),
                 joinedload(models.Volunteer.bhag),
+                joinedload(models.Volunteer.role),
             )
             .where(models.Volunteer.approval_status == "Approved")
             .order_by(desc(models.Volunteer.created_at))  # 🔥 THIS LINE
@@ -631,14 +642,28 @@ async def volunteer_management(
             u = v.user
 
             data.append({
-                "photo_path": v.photo_path,
-                "full_name": u.full_name if u else None,
-                "badge_id": u.badge_id if u else None,
-                "vibhag": v.vibhag.name if v.vibhag else None,
-                "bhag": v.bhag.name if v.bhag else None,
-                "yoga": v.yoga,
-                "team": v.team.name if v.team else None,
-            })
+    "volunteer_id": v.id,
+    "photo_path": v.photo_path,
+    "full_name": u.full_name if u else None,
+    "badge_id": u.badge_id if u else None,
+
+    "vibhag": v.vibhag.name if v.vibhag else None,
+    "bhag": v.bhag.name if v.bhag else None,
+    "yoga": v.yoga,
+
+    "team_id": v.team_id,
+    "team": v.team.name if v.team else None,
+    "role": v.role.role_name if v.role else None,
+
+    "can_promote": bool(
+        u
+        and not u.is_blacklisted
+        and v.team_id is not None
+        and v.role
+        and v.role.role_name == "Team Member"
+        and v.approval_status == "Approved"
+    )
+})
 
         return data
 

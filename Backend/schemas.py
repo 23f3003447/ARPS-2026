@@ -261,3 +261,28 @@ class MasterDataStatusUpdate(MasterDataBase):
 class MasterCountryUpdateRequest(MasterDataBase):
 
     master_country_id: int = Field(gt=0)
+
+class VisaRequirementUpdate(BaseModel):
+    visa_required: StrictBool
+
+from typing import Literal
+
+
+class VisaIssueCreate(BaseModel):
+
+    application_type: Literal[
+        "participant",
+        "accompanying"
+    ]
+
+    application_id: int = Field(gt=0)
+
+    subject: str = Field(
+        min_length=3,
+        max_length=150
+    )
+
+    message: str = Field(
+        min_length=5,
+        max_length=5000
+    )

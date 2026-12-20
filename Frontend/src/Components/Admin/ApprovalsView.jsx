@@ -10,6 +10,7 @@ import {
   Search,
 } from "lucide-react";
 import ApprovalSkeleton from "./ApprovalSkeleton";
+import { getFileUrl } from "../../utils/fileUrls";
 
 const TEAMS = [
   { id: "Visa", name: "Visa" },

@@ -36,6 +36,26 @@ const Dashboard = () => {
   const renderDashboard = () => {
     const role = user.role;
     const team = user.team;
+    // if (role === "Team Lead") {
+    //   return (
+    //     <div className="min-h-screen bg-slate-50 p-6">
+    //       <div className="max-w-5xl mx-auto bg-white rounded-2xl border border-slate-200 p-8 shadow-sm">
+    //         <h1 className="text-2xl font-bold text-slate-900">
+    //           {team || "Team"} Lead Dashboard
+    //         </h1>
+
+    //         <p className="mt-3 text-slate-600">
+    //           You have been assigned as the Team Lead for {team || "your team"}.
+    //         </p>
+
+    //         <p className="mt-2 text-sm text-slate-500">
+    //           Your team management modules will be available once they are
+    //           implemented.
+    //         </p>
+    //       </div>
+    //     </div>
+    //   );
+    // }
 
     // ✅ ADMIN
     if (role === "Master" || role === "Admin") {

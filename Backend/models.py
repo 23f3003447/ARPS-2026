@@ -624,3 +624,89 @@ class RegistrationSettings(Base):
     master_country = relationship("Country")
 
     updated_by_user = relationship("User")
+
+
+class VisaIssue(Base):
+    __tablename__ = "visa_issues"
+
+    id = Column(Integer, primary_key=True, index=True)
+
+    # Parent participant
+    participant_id = Column(
+        Integer,
+        ForeignKey("participant.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True
+    )
+
+    # NULL for primary participant issues
+    accompanying_id = Column(
+        Integer,
+        ForeignKey("accompanying.id", ondelete="CASCADE"),
+        nullable=True,
+        index=True
+    )
+
+    applicant_name = Column(String(200), nullable=False)
+
+    subject = Column(String(150), nullable=False)
+    message = Column(Text, nullable=False)
+
+    status = Column(
+        String(30),
+        nullable=False,
+        default="Open",
+        index=True
+    )
+
+    # Who raised the issue
+    raised_by_user_id = Column(
+        Integer,
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True
+    )
+
+    raised_by_name = Column(String(200))
+
+    # Who resolved the issue
+    resolved_by_user_id = Column(
+        Integer,
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True
+    )
+
+    resolved_by_name = Column(String(200))
+
+    # Document reupload tracking
+    photo_reuploaded_at = Column(
+        DateTime(timezone=True),
+        nullable=True
+    )
+
+    passport_reuploaded_at = Column(
+        DateTime(timezone=True),
+        nullable=True
+    )
+
+    resolved_at = Column(
+        DateTime(timezone=True),
+        nullable=True
+    )
+
+    created_at = Column(
+        DateTime(timezone=True),
+        default=oman_time
+    )
+
+    updated_at = Column(
+        DateTime(timezone=True),
+        default=oman_time,
+        onupdate=oman_time
+    )
+
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('Open', 'Under Review', 'Resolved')",
+            name="ck_visa_issue_status"
+        ),
+    )

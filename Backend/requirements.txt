@@ -10,4 +10,7 @@ fastapi-mail
 python-multipart
 python-magic-bin
 pandas
+sqlalchemy[asyncio]
+passlib
+bcrypt
 # For Linux/Mac users: python-magic

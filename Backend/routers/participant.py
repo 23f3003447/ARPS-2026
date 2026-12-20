@@ -1042,6 +1042,32 @@ async def participant_dashboard(
             "accompany": {
                 "count": accompany_count
             },
+            # VISA DETAILS
+            "visa": {
+                "required": participant.visa_required,
+
+                "status": (
+                    (participant.visa.visa_status or "Pending")
+                    if participant.visa_required and participant.visa
+                    else "Pending"
+                    if participant.visa_required
+                    else "Not Required"
+                    if participant.visa_required is False
+                    else "Not Set"
+                ),
+
+                "file_path": (
+                    participant.visa.file_path
+                    if participant.visa_required and participant.visa
+                    else None
+                ),
+
+                "updated_at": (
+                    participant.visa.updated_at
+                    if participant.visa_required and participant.visa
+                    else None
+                )
+            },
 
             # VIEWER ACCESS
             "pranth_viewer": participant.pranth_viewer,

@@ -19,7 +19,8 @@ from routers import (
     updates,
     master,
     master_data,
-    private_files
+    private_files,
+    visa_issues
 )
 
 
@@ -83,6 +84,8 @@ app.include_router(master_data.router)
 app.include_router(master_data.public_router)
 
 app.include_router(private_files.router)
+
+app.include_router(visa_issues.router)
 
 
 # ==========================================

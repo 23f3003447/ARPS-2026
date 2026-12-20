@@ -10,14 +10,18 @@ import {
   Bed,
   Bus,
   Users,
+  Download,
+  Eye,
+  RefreshCw,
 } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import ParticipantDashboardSkeleton from "./ParticipantDashboardSkeleton";
 import DashboardErrorState from "./DashboardErrorState";
 import Day1ShowFlow from "./Day1ShowFlow";
 import Day2ShowFlow from "./Day2ShowFlow";
-import { getFileUrl } from "../../utils/fileUrls";
+import { getFileUrl, getDownloadUrl } from "../../utils/fileUrls";
 import AccompanyView from "../Accompany/AccompanyView";
+import VisaIssuesPanel from "../VisaIssues/VisaIssuesPanel";
 
 // Import your sub-components
 import ParticipantEditProfile from "./ParticipantEditProfile";
@@ -116,15 +120,40 @@ const ParticipantDashboard = () => {
   // Tracks which active sub-module or layout view is currently mounted
   const [activeModule, setActiveModule] = useState(null);
   const [selectedLogisticsId, setSelectedLogisticsId] = useState(null);
-  const visibleLogisticsModules = logisticsModules.map((module) =>
-    module.id === "accompanying"
-      ? {
-          ...module,
-          value: `${dashboardData?.accompany?.count ?? 0} Registered`,
-        }
-      : module,
-  );
+  const visa = dashboardData?.visa;
 
+  const visibleLogisticsModules = logisticsModules.map((module) => {
+    if (module.id === "visa") {
+      return {
+        ...module,
+
+        value: visa?.required === true ? visa.status || "Pending" : "---",
+
+        subtitle:
+          visa?.required === true
+            ? visa.file_path
+              ? "Visa document available"
+              : "Awaiting visa document"
+            : visa?.required === false
+              ? "Not Required"
+              : "Not Set",
+
+        iconClass:
+          visa?.required && visa?.status === "Pending"
+            ? "bg-amber-50 text-amber-600"
+            : "bg-emerald-50 text-emerald-600",
+      };
+    }
+
+    if (module.id === "accompanying") {
+      return {
+        ...module,
+        value: `${dashboardData?.accompany?.count ?? 0} Registered`,
+      };
+    }
+
+    return module;
+  });
   const selectedLogisticsModule = visibleLogisticsModules.find(
     (module) => module.id === selectedLogisticsId,
   );
@@ -134,6 +163,9 @@ const ParticipantDashboard = () => {
       setSelectedLogisticsId(null);
       setActiveModule("accompanying");
       return;
+    }
+    if (id === "visa") {
+      fetchDashboard();
     }
 
     setSelectedLogisticsId(id);
@@ -217,7 +249,8 @@ const ParticipantDashboard = () => {
     <div className="min-h-screen bg-slate-50 font-sans pb-10">
       <div className="p-3 sm:p-4 md:p-6 max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 mt-2 sm:mt-4">
         {/* ⬅️ LEFT PERSISTENT BASE COLUMN */}
-        <div className="lg:col-span-4 space-y-4 sm:space-y-6">
+        <div className="lg:col-span-4 w-full min-w-0 space-y-4 sm:space-y-6">
+          {" "}
           <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
             <div className="h-20 sm:h-24 bg-gradient-to-r from-blue-600 to-indigo-600"></div>
             <div className="px-4 sm:px-6 pb-6 relative">
@@ -277,9 +310,7 @@ const ParticipantDashboard = () => {
               </div>
             </div>
           </div>
-
           {/* INTERACTIVE MEET MODULE */}
-
           <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 sm:p-6 md:col-span-2 space-y-4">
             <div className="flex items-center gap-2.5 pb-3 border-b border-slate-100">
               <div className="p-1.5 bg-blue-50 rounded-lg text-blue-600">
@@ -321,7 +352,8 @@ const ParticipantDashboard = () => {
         </div>
 
         {/* ➡️ RIGHT MODULE SEGMENT WORKSPACE */}
-        <div className="lg:col-span-8 space-y-4 sm:space-y-6">
+        <div className="lg:col-span-8 w-full min-w-0 space-y-4 sm:space-y-6">
+          {" "}
           {/* TAB BAR HEADER CONTROLS (Swipeable on Mobile) */}
           <div className="mb-4 sm:mb-5 px-1 bg-white p-2 sm:p-4 rounded-2xl border border-slate-200 shadow-sm overflow-x-auto scrollbar-hide">
             <div className="flex items-center gap-1 sm:gap-2 bg-slate-100 p-1.5 rounded-xl border border-slate-200 min-w-max">
@@ -366,7 +398,6 @@ const ParticipantDashboard = () => {
               </button>
             </div>
           </div>
-
           {/* DYNAMIC MODULE DISPLAY DESK */}
           <div className="space-y-4 sm:space-y-6">
             {/* 1. If Day 1 tab active */}
@@ -386,6 +417,12 @@ const ParticipantDashboard = () => {
             {/* 3. Overview Feed: Logistics and existing Viewer Access */}
             {activeModule !== "day1" && activeModule !== "day2" && (
               <div className="space-y-4 sm:space-y-5 animate-fade-in">
+                <div className="w-full min-w-0">
+                  <VisaIssuesPanel
+                    scope="participant"
+                    onChanged={fetchDashboard}
+                  />
+                </div>
                 <section aria-labelledby="logistics-heading">
                   {selectedLogisticsModule ? (
                     <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
@@ -414,10 +451,96 @@ const ParticipantDashboard = () => {
                           {selectedLogisticsModule.subtitle}
                         </p>
                       </div>
-                      <p className="mt-4 text-sm text-slate-500">
-                        This is a frontend preview. Live details will be
-                        available once this module is connected to the backend.
-                      </p>
+                      {selectedLogisticsId === "visa" ? (
+                        <div className="mt-5 space-y-4">
+                          {visa?.required === false ? (
+                            <div className="rounded-xl bg-slate-50 p-4 text-sm text-slate-600">
+                              You do not require a visa for this event.
+                            </div>
+                          ) : visa?.required == null ? (
+                            <div className="rounded-xl bg-slate-50 p-4 text-sm text-slate-600">
+                              Your visa requirement has not been set.
+                            </div>
+                          ) : visa.file_path ? (
+                            <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-5">
+                              <div className="flex items-center gap-3">
+                                <CheckCircle2
+                                  size={26}
+                                  className="text-emerald-600"
+                                />
+
+                                <div>
+                                  <h4 className="font-bold text-emerald-900">
+                                    Your visa is available
+                                  </h4>
+
+                                  <p className="mt-1 text-sm text-emerald-700">
+                                    View or download your visa document below.
+                                  </p>
+                                </div>
+                              </div>
+
+                              {visa.updated_at && (
+                                <p className="mt-4 text-xs text-slate-500">
+                                  Last updated:{" "}
+                                  {new Date(visa.updated_at).toLocaleString()}
+                                </p>
+                              )}
+
+                              <div className="mt-5 flex flex-wrap gap-3">
+                                <a
+                                  href={getFileUrl(visa.file_path)}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="flex items-center justify-center gap-2 rounded-xl border border-emerald-300 bg-white px-5 py-3 text-sm font-bold text-emerald-700 hover:bg-emerald-100"
+                                >
+                                  <Eye size={18} />
+                                  View Visa
+                                </a>
+
+                                <a
+                                  href={getDownloadUrl(visa.file_path)}
+                                  className="flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 py-3 text-sm font-bold text-white hover:bg-emerald-700"
+                                >
+                                  <Download size={18} />
+                                  Download Visa
+                                </a>
+                              </div>
+                            </div>
+                          ) : (
+                            <div className="rounded-xl border border-amber-200 bg-amber-50 p-4">
+                              <p className="font-semibold text-amber-800">
+                                Visa document pending
+                              </p>
+
+                              <p className="mt-1 text-sm text-amber-700">
+                                Your visa document will be available here once
+                                it is uploaded by the Visa Team.
+                              </p>
+
+                              <p className="mt-2 text-sm text-amber-700">
+                                You will receive an email notification once your
+                                visa is uploaded.
+                              </p>
+                            </div>
+                          )}
+
+                          <button
+                            type="button"
+                            onClick={fetchDashboard}
+                            className="flex items-center gap-2 text-sm font-semibold text-blue-600 hover:text-blue-800"
+                          >
+                            <RefreshCw size={16} />
+                            Refresh Visa Status
+                          </button>
+                        </div>
+                      ) : (
+                        <p className="mt-4 text-sm text-slate-500">
+                          This is a frontend preview. Live details will be
+                          available once this module is connected to the
+                          backend.
+                        </p>
+                      )}
                     </div>
                   ) : (
                     <div className="grid grid-cols-1 gap-4 sm:gap-5 md:grid-cols-2">

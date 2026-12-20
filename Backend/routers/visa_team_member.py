@@ -1,6 +1,6 @@
 import models
 
-from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form, Query
+from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form, Query, BackgroundTasks
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 from sqlalchemy.orm import selectinload
@@ -14,6 +14,7 @@ from utils.visa_files import (
     visa_file_response,
     save_visa_document
 )
+from utils.visa_files import require_active_visa_application
 
 router = APIRouter(prefix="/visa-member", tags=["Visa Team Member"], dependencies=[Depends(require_visa_team_member)])
 
@@ -270,96 +271,24 @@ async def team_overview(
 
 @router.post("/upload-visa")
 async def upload_visa(
-
+    background_tasks: BackgroundTasks,
     type: str = Form(...),
-
     id: int = Form(...),
-
     visaFile: UploadFile = File(...),
-
     user_data: models.User = Depends(
         require_visa_team_member
     ),
-
     db: AsyncSession = Depends(get_db)
 ):
 
     return await save_visa_document(
-
         db=db,
-
         user=user_data,
-
         application_type=type,
-
         application_id=id,
-
-        visa_file=visaFile
+        visa_file=visaFile,
+        background_tasks=background_tasks
     )
-
-    my_id = user_data.volunteer.id
-
-    # 🔒 CHECK ASSIGNMENT
-    if type == "participant":
-        result = await db.execute(
-            select(models.VisaParticipantAssignment).where(
-                models.VisaParticipantAssignment.participant_id == id,
-                models.VisaParticipantAssignment.volunteer_id == my_id
-            )
-        )
-    else:
-        result = await db.execute(
-            select(models.VisaAccompanyingAssignment).where(
-                models.VisaAccompanyingAssignment.accompanying_id == id,
-                models.VisaAccompanyingAssignment.volunteer_id == my_id
-            )
-        )
-
-    if not result.scalars().first():
-        raise HTTPException(403, "Not allowed")
-
-    # ✅ FILE VALIDATION
-    await validate_file(visaFile)
-
-    file_path = await save_file(visaFile, type, "visas")
-
-    # ✅ SAME LOGIC AS TEAM LEAD
-    if type == "participant":
-        visa = await db.scalar(
-            select(models.VisaDetails).where(models.VisaDetails.participant_id == id)
-        )
-
-        if visa:
-            visa.file_path = file_path
-            visa.visa_status = "Approved"
-        else:
-            db.add(models.VisaDetails(
-                participant_id=id,
-                file_path=file_path,
-                visa_status="Approved"
-            ))
-
-    else:
-        visa = await db.scalar(
-            select(models.AccompanyingVisaDetails).where(
-                models.AccompanyingVisaDetails.accompanying_id == id
-            )
-        )
-
-        if visa:
-            visa.file_path = file_path
-            visa.visa_status = "Approved"
-        else:
-            db.add(models.AccompanyingVisaDetails(
-                accompanying_id=id,
-                file_path=file_path,
-                visa_status="Approved"
-            ))
-
-    await db.commit()
-
-    return {"message": "Uploaded"}
-
 @router.post("/update-meta")
 async def update_meta(
     type: str = Form(...),
@@ -370,6 +299,7 @@ async def update_meta(
     db: AsyncSession = Depends(get_db)
 ):
     my_id = user_data.volunteer.id
+    await require_active_visa_application(db, type, id)
 
     # 🔒 CHECK ASSIGNMENT
     if type == "participant":

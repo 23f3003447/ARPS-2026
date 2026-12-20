@@ -1,6 +1,7 @@
 import models
 
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form, Query
+from fastapi import BackgroundTasks
 from fastapi.responses import FileResponse
 from collections import defaultdict
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -13,11 +14,7 @@ from utils.dependencies import get_current_user
 from routers.participant import  validate_file
 from utils.file_handler import save_file
 from typing import Optional
-from utils.visa_files import (
-    require_visa_team_lead,
-    visa_file_response,
-    save_visa_document
-)
+from utils.visa_files import require_visa_team_lead,visa_file_response,save_visa_document,require_active_visa_application
 
 router = APIRouter(prefix="/team-lead", tags=["Team Lead"], dependencies=[Depends(require_visa_team_lead)])
 
@@ -280,6 +277,7 @@ async def assign(
     volunteer_id: int = Form(...),
     db: AsyncSession = Depends(get_db)
 ):
+    await require_active_visa_application(db, type, id)
     try:
         # =========================
         # VALIDATE VOLUNTEER
@@ -383,10 +381,11 @@ async def team_overview(
     members_result = await db.execute(
         select(models.Volunteer)
         .join(models.Role)
-        .options(selectinload(models.Volunteer.user))
+        .options(selectinload(models.Volunteer.user),
+        selectinload(models.Volunteer.role))
         .where(
             models.Volunteer.team_id == team_id,
-            models.Role.role_name == "Team Member"
+            models.Role.role_name.in_(["Team Member","Team Lead"])
         )
     )
 
@@ -476,13 +475,16 @@ async def team_overview(
     response = []
 
     for m in members:
+        if (m.role.role_name == "Team Lead" and not grouped.get(m.id)):
+            continue  # skip team leads with no assignments
         response.append({
             "member_id": m.id,
             "full_name": m.user.full_name,
             "badge_id": m.user.badge_id,
             "photo": m.photo_path,
             "assigned_count": len(grouped.get(m.id, [])),  # 🔥 useful
-            "applications": grouped.get(m.id, [])
+            "applications": grouped.get(m.id, []),
+            "role": m.role.role_name,
         })
 
     return response
@@ -490,33 +492,21 @@ async def team_overview(
 
 @router.post("/upload-visa")
 async def upload_visa(
-
+    background_tasks: BackgroundTasks,
     type: str = Form(...),
-
     id: int = Form(...),
-
     visaFile: UploadFile = File(...),
-
-    user_data: models.User = Depends(
-        require_visa_team_lead
-    ),
-
+    user_data: models.User = Depends(require_visa_team_lead),
     db: AsyncSession = Depends(get_db)
 ):
-
     return await save_visa_document(
-
         db=db,
-
         user=user_data,
-
         application_type=type,
-
         application_id=id,
-
-        visa_file=visaFile
+        visa_file=visaFile,
+        background_tasks=background_tasks
     )
-
 @router.post("/update-visa-meta")
 async def update_visa_meta(
     type: str = Form(...),  # "participant" OR "accompanying"

@@ -16,6 +16,7 @@ import {
   ClipboardList,
 } from "lucide-react";
 import { getFileUrl, getDownloadUrl } from "../../utils/fileUrls";
+import VisaIssuesPanel from "../VisaIssues/VisaIssuesPanel";
 
 const VolunteerTeamOverviewView = () => {
   const [lead, setLead] = useState(null);
@@ -282,15 +283,20 @@ const ApplicationOperationRow = ({ application, refreshData }) => {
 
   return (
     <div
-      className={`bg-white border rounded-xl shadow-sm flex flex-col relative overflow-hidden transition-all hover:shadow-md ${
+      className={`w-full min-w-0 bg-white border rounded-xl shadow-sm flex flex-col relative overflow-hidden transition-all hover:shadow-md ${
         canEdit ? "border-slate-200" : "border-slate-100 opacity-90"
       }`}
     >
-      {/* Inline Error */}
+      {/* ========================================== */}
+      {/* INLINE ERROR */}
+      {/* ========================================== */}
+
       {actionError && (
-        <div className="bg-red-50 text-red-600 text-[11px] sm:text-xs px-3 sm:px-4 py-2 border-b border-red-100 flex items-center justify-between">
-          <span className="truncate pr-2">{actionError}</span>
+        <div className="bg-red-50 text-red-600 text-xs px-3 sm:px-4 py-2.5 border-b border-red-100 flex items-start justify-between gap-2">
+          <span className="min-w-0 break-words">{actionError}</span>
+
           <button
+            type="button"
             onClick={() => setActionError(null)}
             className="font-bold shrink-0"
           >
@@ -299,9 +305,16 @@ const ApplicationOperationRow = ({ application, refreshData }) => {
         </div>
       )}
 
-      <div className="flex flex-col xl:flex-row items-start xl:items-center gap-3 sm:gap-4 p-3 sm:p-4">
-        {/* 1. Identity Column */}
-        <div className="flex items-center gap-3 w-full xl:w-[22%] shrink-0 min-w-0">
+      {/* ========================================== */}
+      {/* APPLICATION DETAILS */}
+      {/* ========================================== */}
+
+      <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)] items-start gap-3 sm:gap-4 p-3 sm:p-4 w-full min-w-0">
+        {/* ========================================== */}
+        {/* 1. IDENTITY COLUMN */}
+        {/* ========================================== */}
+
+        <div className="flex items-center gap-3 w-full min-w-0">
           <div className="w-10 h-10 sm:w-12 sm:h-12 bg-slate-100 rounded-full flex items-center justify-center shrink-0 overflow-hidden border border-slate-200">
             {application.photo ? (
               <img
@@ -313,23 +326,35 @@ const ApplicationOperationRow = ({ application, refreshData }) => {
               <UserIcon size={20} className="text-slate-400 sm:w-6 sm:h-6" />
             )}
           </div>
+
           <div className="flex flex-col min-w-0 flex-1">
-            <h5 className="font-bold text-slate-900 text-sm truncate pr-2">
+            <h5 className="font-bold text-slate-900 text-sm [overflow-wrap:anywhere]">
               {application.name}
             </h5>
-            <div className="flex items-center flex-wrap gap-1.5 sm:gap-2 mt-0.5">
+
+            <div className="flex items-center flex-wrap gap-1.5 sm:gap-2 mt-1">
+              {/* Badge ID */}
+
               <span className="text-[10px] font-mono bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded border border-slate-200">
                 {application.badge}
               </span>
+
+              {/* Application Type */}
+
               <span
                 className={`px-1.5 py-0.5 rounded border text-[9px] font-bold uppercase tracking-wider ${
                   application.type === "participant"
-                    ? "bg-indigo-50 text-indigo-700 border-indigo-200"
-                    : "bg-amber-50 text-amber-700 border-amber-200"
+                    ? "bg-indigo-50 text-indigo-700 border-indigo-100"
+                    : "bg-amber-50 text-amber-700 border-amber-100"
                 }`}
               >
-                {application.type === "participant" ? "Primary" : "Accomp"}
+                {application.type === "participant"
+                  ? "Primary"
+                  : "Accompanying"}
               </span>
+
+              {/* Visa Status */}
+
               <div
                 className={`px-1.5 py-0.5 rounded-md border text-[10px] font-bold uppercase tracking-wider flex items-center gap-1 ${
                   isApproved
@@ -337,87 +362,119 @@ const ApplicationOperationRow = ({ application, refreshData }) => {
                     : "bg-orange-50 text-orange-700 border-orange-200"
                 }`}
               >
-                {isApproved ? <CheckCircle size={10} /> : <Clock size={10} />}
-                <span className="truncate max-w-[60px] sm:max-w-none">
-                  {application.visa_status}
-                </span>
+                {isApproved ? (
+                  <CheckCircle size={10} className="shrink-0" />
+                ) : (
+                  <Clock size={10} className="shrink-0" />
+                )}
+
+                <span>{application.visa_status}</span>
               </div>
             </div>
           </div>
         </div>
 
-        {/* 2. Metadata Inputs Column */}
+        {/* ========================================== */}
+        {/* 2. METADATA INPUTS */}
+        {/* ========================================== */}
+
         <div
-          className={`flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full xl:flex-1 p-2 sm:p-2.5 rounded-lg border min-w-0 ${
+          className={`grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-center gap-2 w-full min-w-0 p-2 sm:p-2.5 rounded-lg border ${
             canEdit
               ? "bg-slate-50/50 border-slate-100"
               : "bg-slate-50/30 border-transparent"
           }`}
         >
-          <div className="relative w-full sm:flex-1 min-w-0">
+          {/* Agency Input */}
+
+          <div className="relative w-full min-w-0">
             <Building
               size={14}
               className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
             />
+
             <input
               type="text"
               value={agency}
               onChange={(e) => setAgency(e.target.value)}
               disabled={!canEdit}
               placeholder="Agency..."
-              className="w-full text-xs rounded-md border border-slate-200 h-[38px] pl-8 pr-2 outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-400 transition-all bg-white disabled:bg-slate-50 disabled:text-slate-500"
+              className="w-full min-w-0 text-xs rounded-md border border-slate-200 h-10 pl-8 pr-2 outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-400 transition-all bg-white disabled:bg-slate-50 disabled:text-slate-500"
             />
           </div>
 
-          <div className="relative w-full sm:flex-1 min-w-0">
+          {/* Locality Input */}
+
+          <div className="relative w-full min-w-0">
             <MapPin
               size={14}
               className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
             />
+
             <input
               type="text"
               value={locality}
               onChange={(e) => setLocality(e.target.value)}
               disabled={!canEdit}
               placeholder="Locality..."
-              className="w-full text-xs rounded-md border border-slate-200 h-[38px] pl-8 pr-2 outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-400 transition-all bg-white disabled:bg-slate-50 disabled:text-slate-500"
+              className="w-full min-w-0 text-xs rounded-md border border-slate-200 h-10 pl-8 pr-2 outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-400 transition-all bg-white disabled:bg-slate-50 disabled:text-slate-500"
             />
           </div>
 
+          {/* Save Details Button */}
+
           {canEdit && (
             <button
+              type="button"
               onClick={handleMetaSubmit}
               disabled={!hasMetaChanged || isSavingMeta}
               title="Save Details"
-              className="shrink-0 inline-flex items-center justify-center gap-1.5 font-bold rounded-md transition-all text-xs disabled:cursor-not-allowed w-full sm:w-auto h-[38px] px-4 sm:px-3 mt-1 sm:mt-0 
-              bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-100 shadow-sm disabled:shadow-none disabled:border-slate-200 disabled:bg-slate-50 disabled:text-slate-400"
+              className="inline-flex items-center justify-center gap-1.5 font-bold rounded-md transition-all text-xs disabled:cursor-not-allowed w-full sm:w-auto h-10 px-3 bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-100 shadow-sm disabled:shadow-none disabled:border-slate-200 disabled:bg-slate-50 disabled:text-slate-400"
             >
               {isSavingMeta ? (
-                <Loader2 size={14} className="animate-spin" />
+                <Loader2 size={14} className="animate-spin shrink-0" />
               ) : (
-                <Save size={14} />
+                <Save size={14} className="shrink-0" />
               )}
-              <span className="sm:hidden 2xl:inline">Save</span>
+
+              <span>Save</span>
             </button>
           )}
         </div>
 
-        {/* 3. Action Buttons Column */}
-        <div className="grid grid-cols-2 sm:flex sm:flex-wrap xl:flex-nowrap items-center xl:justify-end gap-2 w-full xl:w-auto shrink-0 pt-3 mt-1 xl:pt-0 xl:mt-0 border-t border-slate-100 xl:border-none">
-          <FileActionSplitButton filePath={application.photo} label="Photo" />
-          <FileActionSplitButton
-            filePath={application.passport}
-            label="Passport"
-          />
+        {/* ========================================== */}
+        {/* 3. DOCUMENT ACTION BUTTONS */}
+        {/* ========================================== */}
+
+        <div className="grid grid-cols-2 sm:grid-cols-4 lg:col-span-2 gap-2 w-full min-w-0 pt-3 border-t border-slate-100">
+          {/* Photograph */}
+
+          <div className="w-full min-w-0">
+            <FileActionSplitButton filePath={application.photo} label="Photo" />
+          </div>
+
+          {/* Passport */}
+
+          <div className="w-full min-w-0">
+            <FileActionSplitButton
+              filePath={application.passport}
+              label="Passport"
+            />
+          </div>
+
+          {/* View Uploaded Visa */}
 
           {isApproved && application.visa && (
-            <FileActionSplitButton filePath={application.visa} label="Visa" />
+            <div className="w-full min-w-0">
+              <FileActionSplitButton filePath={application.visa} label="Visa" />
+            </div>
           )}
 
-          {/* Only show Upload button if user has edit rights */}
+          {/* Upload or Update Visa */}
+
           {canEdit && (
             <label
-              className={`flex items-center justify-center text-xs font-bold rounded-md transition-all shadow-sm cursor-pointer whitespace-nowrap h-[36px] w-full sm:w-auto px-3 shrink-0 ${
+              className={`flex items-center justify-center gap-1.5 text-xs font-bold rounded-md transition-all shadow-sm cursor-pointer h-10 w-full min-w-0 px-2 sm:px-3 ${
                 !isApproved || !application.visa ? "col-span-2" : ""
               } ${
                 isUploading
@@ -428,10 +485,11 @@ const ApplicationOperationRow = ({ application, refreshData }) => {
               }`}
             >
               {isUploading ? (
-                <Loader2 size={14} className="animate-spin mr-1.5" />
+                <Loader2 size={14} className="animate-spin shrink-0" />
               ) : (
-                <Upload size={14} className="mr-1.5" />
+                <Upload size={14} className="shrink-0" />
               )}
+
               <span className="truncate">
                 {isUploading
                   ? "Uploading..."
@@ -439,6 +497,7 @@ const ApplicationOperationRow = ({ application, refreshData }) => {
                     ? "Update Visa"
                     : "Upload Visa"}
               </span>
+
               <input
                 type="file"
                 accept=".pdf,.jpg,.jpeg,.png"
@@ -450,6 +509,21 @@ const ApplicationOperationRow = ({ application, refreshData }) => {
           )}
         </div>
       </div>
+
+      {/* ========================================== */}
+      {/* 4. VISA ISSUE MANAGEMENT */}
+      {/* ========================================== */}
+
+      {canEdit && (
+        <div className="w-full min-w-0 border-t border-slate-100 px-3 sm:px-4 pt-1 pb-3">
+          <VisaIssuesPanel
+            scope="team"
+            application={application}
+            canRaise={true}
+            onChanged={refreshData}
+          />
+        </div>
+      )}
     </div>
   );
 };

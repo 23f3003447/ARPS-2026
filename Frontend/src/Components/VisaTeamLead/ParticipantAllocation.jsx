@@ -11,6 +11,7 @@ import {
   RefreshCw,
 } from "lucide-react";
 import AllocationSkeleton from "./AllocationSkeleton";
+import { getFileUrl } from "../../utils/fileUrls";
 
 const ParticipantAllocation = () => {
   const [teamMembers, setTeamMembers] = useState([]);

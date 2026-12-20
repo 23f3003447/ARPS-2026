@@ -2,6 +2,9 @@ import os
 from fastapi_mail import FastMail, MessageSchema, ConnectionConfig, MessageType
 from dotenv import load_dotenv
 from pydantic import EmailStr
+import logging
+from html import escape
+from utils.security import decrypt_data
 
 load_dotenv()
 
@@ -362,3 +365,217 @@ async def send_bulk_email(
 
     except Exception as e:
         print("BULK MAIL ERROR:", str(e))
+
+
+async def send_visa_notification_email(
+    encrypted_email: str,
+    full_name: str,
+    applicant_name: str,
+    is_accompanying: bool = False,
+    is_updated: bool = False
+):
+    try:
+        email_to = decrypt_data(encrypted_email)
+
+        if not email_to:
+            return
+
+        action = "updated" if is_updated else "uploaded"
+
+        subject = (
+            "ARPS 2026 - Visa Updated"
+            if is_updated
+            else "ARPS 2026 - Visa Uploaded"
+        )
+
+        if is_accompanying:
+            description = (
+                f"The visa document for your accompanying person "
+                f"<b>{escape(applicant_name)}</b> has been "
+                f"successfully {action}."
+            )
+            navigation = "Accompanying People"
+        else:
+            description = (
+                f"Your visa document has been "
+                f"successfully {action}."
+            )
+            navigation = "Visa Status"
+
+        html = f"""
+        <html>
+            <body style="font-family: Arial, sans-serif;">
+                <div style="
+                    max-width:600px;
+                    margin:auto;
+                    padding:25px;
+                    border:1px solid #ddd;
+                    border-radius:12px;
+                ">
+                    <h2 style="color:#1d4ed8;">
+                        ARPS 2026 - Visa Notification
+                    </h2>
+
+                    <p>Namaste <b>{escape(full_name)}</b>,</p>
+
+                    <p>{description}</p>
+
+                    <div style="
+                        background:#dcfce7;
+                        padding:15px;
+                        border-radius:8px;
+                        margin:20px 0;
+                    ">
+                        <p><b>Applicant:</b>
+                            {escape(applicant_name)}
+                        </p>
+
+                        <p><b>Visa Status:</b> Approved</p>
+
+                        <p><b>Document:</b>
+                            {action.capitalize()}
+                        </p>
+                    </div>
+
+                    <p>
+                        Please log in to the AR Portal
+                        and navigate to
+                        <b>Dashboard &rarr; {navigation}</b>
+                        to view or download the visa document.
+                    </p>
+
+                    <p>
+                        Please verify the details mentioned
+                        in the visa document.
+                    </p>
+
+                    <p>
+                        Regards,<br>
+                        ARPS 2026 Visa Team
+                    </p>
+
+                    <hr>
+
+                    <p style="font-size:12px;color:gray;">
+                        This is an automated email.
+                        Please do not reply.
+                    </p>
+                </div>
+            </body>
+        </html>
+        """
+
+        message = MessageSchema(
+            subject=subject,
+            recipients=[email_to],
+            body=html,
+            subtype=MessageType.html
+        )
+
+        fm = FastMail(conf)
+
+        await fm.send_message(message)
+
+    except Exception:
+        logging.getLogger(__name__).exception(
+            "Unable to send visa notification email"
+        )
+
+async def send_visa_issue_email(
+    encrypted_email: str,
+    participant_name: str,
+    applicant_name: str,
+    issue_id: int,
+    subject: str,
+    message: str
+):
+    try:
+        email_to = decrypt_data(encrypted_email)
+
+        if not email_to:
+            return
+
+        safe_message = escape(message).replace(
+            "\n", "<br>"
+        )
+
+        html = f"""
+        <html>
+        <body style="font-family:Arial,sans-serif;">
+            <div style="
+                max-width:600px;
+                margin:auto;
+                padding:25px;
+                border:1px solid #ddd;
+                border-radius:12px;
+            ">
+                <h2 style="color:#dc2626;">
+                    ARPS 2026 - Visa Issue
+                </h2>
+
+                <p>
+                    Namaste
+                    <b>{escape(participant_name)}</b>,
+                </p>
+
+                <p>
+                    The Visa Team has identified an issue
+                    with a visa application.
+                </p>
+
+                <div style="
+                    background:#fef2f2;
+                    padding:15px;
+                    border-radius:8px;
+                ">
+                    <p>
+                        <b>Issue ID:</b> #{issue_id}
+                    </p>
+
+                    <p>
+                        <b>Applicant:</b>
+                        {escape(applicant_name)}
+                    </p>
+
+                    <p>
+                        <b>Subject:</b> {escape(subject)}
+                    </p>
+
+                    <p><b>Issue Details:</b></p>
+
+                    <p>{safe_message}</p>
+                </div>
+
+                <p>
+                    Please log in to the AR Portal and
+                    navigate to <b>Visa Issues</b> on your
+                    participant dashboard.
+                </p>
+
+                <p>
+                    You can reupload the required documents
+                    from the issue notification.
+                </p>
+
+                <p>
+                    Regards,<br>
+                    ARPS 2026 Visa Team
+                </p>
+            </div>
+        </body>
+        </html>
+        """
+
+        mail = MessageSchema(
+            subject=f"ARPS 2026 - Visa Issue: {subject}",
+            recipients=[email_to],
+            body=html,
+            subtype=MessageType.html
+        )
+
+        await FastMail(conf).send_message(mail)
+
+    except Exception:
+        logging.getLogger(__name__).exception(
+            "Unable to send visa issue email"
+        )

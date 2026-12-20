@@ -2,6 +2,8 @@ import { useState, useEffect, useCallback } from "react";
 import { User, AlertCircle, Search, Download, Trash2, X } from "lucide-react";
 import UserViewSkeleton from "./UserViewSkeleton";
 import * as XLSX from "xlsx";
+import { getFileUrl } from "../../utils/fileUrls";
+import { useAuth } from "../../context/AuthContext";
 
 const UsersView = () => {
   const [participants, setParticipants] = useState([]);
@@ -17,6 +19,12 @@ const UsersView = () => {
     userId: null,
     userName: "",
   });
+  const { user } = useAuth();
+  const isMaster = user?.role === "Master";
+
+  const [updatingVisaId, setUpdatingVisaId] = useState(null);
+  const [visaError, setVisaError] = useState("");
+  const [visaSuccess, setVisaSuccess] = useState("");
 
   const fetchParticipants = useCallback(async () => {
     setIsLoading(true);
@@ -45,6 +53,61 @@ const UsersView = () => {
       setIsLoading(false);
     }
   }, []);
+
+  const handleVisaRequirement = async (participant, required) => {
+    if (!isMaster) return;
+
+    if (participant.visa_required === required) return;
+
+    const confirmed = window.confirm(
+      `Change visa requirement for ${participant.name} to ${
+        required ? "Yes" : "No"
+      }?` +
+        (!required
+          ? "\n\nExisting visa-team assignments for this participant and accompanying people will be removed. Documents will be retained."
+          : ""),
+    );
+
+    if (!confirmed) return;
+
+    setUpdatingVisaId(participant.participant_id);
+    setVisaError("");
+    setVisaSuccess("");
+
+    try {
+      const res = await fetch(
+        `${import.meta.env.VITE_BACKEND_URL}/master/participants/${participant.participant_id}/visa-requirement`,
+        {
+          method: "PATCH",
+          credentials: "include",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            visa_required: required,
+          }),
+        },
+      );
+
+      const data = await res.json().catch(() => ({}));
+
+      if (!res.ok) {
+        throw new Error(
+          typeof data.detail === "string"
+            ? data.detail
+            : "Failed to update visa requirement",
+        );
+      }
+
+      setVisaSuccess(data.message);
+
+      await fetchParticipants();
+    } catch (err) {
+      setVisaError(err.message);
+    } finally {
+      setUpdatingVisaId(null);
+    }
+  };
 
   useEffect(() => {
     fetchParticipants();
@@ -142,9 +205,67 @@ const UsersView = () => {
     );
   }
 
+  const renderVisaRequirement = (p) => {
+    if (!isMaster) {
+      return (
+        <span
+          className={`px-3 py-1 rounded-full text-xs font-bold ${
+            p.visa_required === true
+              ? "bg-amber-100 text-amber-700"
+              : p.visa_required === false
+                ? "bg-emerald-100 text-emerald-700"
+                : "bg-slate-100 text-slate-600"
+          }`}
+        >
+          {p.visa_required === true
+            ? "Yes"
+            : p.visa_required === false
+              ? "No"
+              : "Not Set"}
+        </span>
+      );
+    }
+
+    return (
+      <select
+        value={
+          p.visa_required === true
+            ? "yes"
+            : p.visa_required === false
+              ? "no"
+              : ""
+        }
+        disabled={updatingVisaId !== null}
+        onChange={(e) => handleVisaRequirement(p, e.target.value === "yes")}
+        className={`px-3 py-2 rounded-lg border text-xs font-bold outline-none cursor-pointer disabled:opacity-50 ${
+          p.visa_required === true
+            ? "bg-amber-50 border-amber-200 text-amber-700"
+            : "bg-emerald-50 border-emerald-200 text-emerald-700"
+        }`}
+      >
+        <option value="" disabled>
+          Not Set
+        </option>
+        <option value="yes">Yes</option>
+        <option value="no">No</option>
+      </select>
+    );
+  };
+
   return (
     <div className="animate-fadeIn pb-10 font-sans relative px-4 sm:px-6 lg:px-8">
       <div className="mb-6 sm:mb-8 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        {visaError && (
+          <div className="mb-4 p-4 rounded-xl bg-red-50 border border-red-200 text-red-700">
+            {visaError}
+          </div>
+        )}
+
+        {visaSuccess && (
+          <div className="mb-4 p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700">
+            {visaSuccess}
+          </div>
+        )}
         <div>
           <h2 className="text-xl sm:text-2xl font-bold text-slate-900">
             Participants Directory
@@ -242,6 +363,23 @@ const UsersView = () => {
                         ? new Date(p.created_at).toLocaleDateString("en-GB")
                         : "--"}
                     </span>
+                    <div>
+                      <span className="block text-xs font-semibold text-slate-500 uppercase mb-1">
+                        Visa Required
+                      </span>
+
+                      {renderVisaRequirement(p)}
+                    </div>
+
+                    <div>
+                      <span className="block text-xs font-semibold text-slate-500 uppercase mb-1">
+                        Visa Status
+                      </span>
+
+                      <span className="text-sm text-slate-700">
+                        {p.visa_status || "Not Set"}
+                      </span>
+                    </div>
                   </div>
                 </div>
 
@@ -284,13 +422,20 @@ const UsersView = () => {
                 <th className="px-6 py-3 text-right text-xs font-semibold text-slate-500 uppercase tracking-wider">
                   Actions
                 </th>
+                <th className="px-6 py-3 text-left text-xs font-semibold text-slate-500 uppercase">
+                  Visa Required
+                </th>
+
+                <th className="px-6 py-3 text-left text-xs font-semibold text-slate-500 uppercase">
+                  Visa Status
+                </th>
               </tr>
             </thead>
             <tbody className="bg-white divide-y divide-slate-100">
               {filteredParticipants.length === 0 ? (
                 <tr>
                   <td
-                    colSpan="6"
+                    colSpan={9}
                     className="px-6 py-8 text-center text-slate-500"
                   >
                     No participants found matching "{searchTerm}"
@@ -347,6 +492,13 @@ const UsersView = () => {
                       >
                         <Trash2 size={18} />
                       </button>
+                    </td>
+                    <td className="px-6 py-4 whitespace-nowrap">
+                      {renderVisaRequirement(p)}
+                    </td>
+
+                    <td className="px-6 py-4 whitespace-nowrap text-sm text-slate-600">
+                      {p.visa_status || "Not Set"}
                     </td>
                   </tr>
                 ))

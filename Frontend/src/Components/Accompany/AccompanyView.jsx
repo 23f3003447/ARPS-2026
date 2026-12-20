@@ -413,14 +413,24 @@ const AccompanyView = () => {
                   </div>
 
                   {person.visa_file && (
-                    <a
-                      href={getDownloadUrl(person.visa_file)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-xs font-semibold bg-slate-900 hover:bg-slate-800 text-white py-2 px-4 rounded-lg transition-colors flex items-center gap-2 shadow-sm"
-                    >
-                      <Download size={14} /> PDF
-                    </a>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <a
+                        href={getFileUrl(person.visa_file)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-100"
+                      >
+                        View Visa
+                      </a>
+
+                      <a
+                        href={getDownloadUrl(person.visa_file)}
+                        className="flex items-center gap-2 rounded-lg bg-slate-900 px-3 py-2 text-xs font-semibold text-white hover:bg-slate-800"
+                      >
+                        <Download size={14} />
+                        Download
+                      </a>
+                    </div>
                   )}
                 </div>
               </div>

@@ -34,7 +34,7 @@ frontend/yarn-error.log*
 
 backend/alembic/README
 backend/alembic/script.py.mako
-
+Backend/seed_visa_test.py
 # Python cache
 _pycache_/
 *.py[cod]

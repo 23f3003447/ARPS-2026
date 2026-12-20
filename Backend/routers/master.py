@@ -4,13 +4,13 @@ import logging
 import models
 
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import select, or_
+from sqlalchemy import select, or_, delete
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from database import get_db
 
-from schemas import AdminCreateRequest, AdminStatusUpdate
+from schemas import AdminCreateRequest, AdminStatusUpdate, VisaRequirementUpdate
 
 from utils.dependencies import require_master
 
@@ -542,3 +542,347 @@ async def update_admin_status(
             500,
             "Failed to update Admin status"
         ) from exc
+
+@router.patch("/volunteers/{volunteer_id}/promote")
+async def promote_volunteer(
+    volunteer_id: int,
+    replace_existing: bool = False,
+    db: AsyncSession = Depends(get_db),
+    current_user: models.User = Depends(require_master)
+):
+    try:
+        # Fetch the volunteer's assigned team
+        result = await db.execute(
+            select(models.Volunteer.team_id)
+            .where(models.Volunteer.id == volunteer_id)
+        )
+
+        team_row = result.first()
+
+        if not team_row:
+            raise HTTPException(
+                404, "Volunteer not found"
+            )
+
+        team_id = team_row[0]
+
+        if team_id is None:
+            raise HTTPException(
+                400, "Assign a team before promoting"
+            )
+
+        # Lock team to prevent simultaneous promotions
+        team = (
+            await db.execute(
+                select(models.Team)
+                .where(models.Team.id == team_id)
+                .with_for_update()
+            )
+        ).scalars().first()
+
+        if not team:
+            raise HTTPException(404, "Team not found")
+
+        # Fetch volunteer, user and current role
+        result = await db.execute(
+            select(
+                models.Volunteer,
+                models.User,
+                models.Role
+            )
+            .join(
+                models.User,
+                models.User.id == models.Volunteer.user_id
+            )
+            .join(
+                models.Role,
+                models.Role.id == models.Volunteer.role_id
+            )
+            .where(models.Volunteer.id == volunteer_id)
+            .with_for_update(of=models.Volunteer)
+        )
+
+        row = result.first()
+
+        if not row:
+            raise HTTPException(404, "Volunteer not found")
+
+        volunteer, user, current_role = row
+
+        if volunteer.team_id != team_id:
+            raise HTTPException(
+                409,
+                "Volunteer's team has changed. Please retry."
+            )
+
+        if volunteer.approval_status != "Approved":
+            raise HTTPException(
+                400, "Volunteer is not approved"
+            )
+
+        if user.is_blacklisted:
+            raise HTTPException(
+                400, "Volunteer account is blocked"
+            )
+
+        # Prevent modification of Admin or Master roles
+        if current_role.role_name != "Team Member":
+            raise HTTPException(
+                400,
+                "Only team members can be promoted"
+            )
+
+        # Fetch existing role IDs
+        roles = (
+            await db.execute(
+                select(models.Role).where(
+                    models.Role.role_name.in_([
+                        "Team Lead",
+                        "Team Member"
+                    ])
+                )
+            )
+        ).scalars().all()
+
+        role_map = {
+            role.role_name: role.id
+            for role in roles
+        }
+
+        if not all(
+            name in role_map
+            for name in ["Team Lead", "Team Member"]
+        ):
+            raise HTTPException(
+                500, "Required roles are not configured"
+            )
+
+        # Check whether the team already has a lead
+        existing_leads = (
+            await db.execute(
+                select(models.Volunteer)
+                .where(
+                    models.Volunteer.team_id == team_id,
+                    models.Volunteer.role_id
+                    == role_map["Team Lead"]
+                )
+                .with_for_update()
+            )
+        ).scalars().all()
+
+        if existing_leads and not replace_existing:
+            raise HTTPException(
+                status_code=409,
+                detail={
+                    "code": "TEAM_LEAD_EXISTS",
+                    "message": (
+                        f"{team.name} already has a team lead. "
+                        "Do you want to replace the existing lead?"
+                    )
+                }
+            )
+
+        # Demote previous lead only after confirmation
+        previous_lead_ids = []
+
+        for lead in existing_leads:
+            previous_lead_ids.append(lead.id)
+            lead.role_id = role_map["Team Member"]
+
+        # Promote selected volunteer
+        volunteer.role_id = role_map["Team Lead"]
+
+        # Record the activity
+        await create_audit_log(
+            db=db,
+            admin_user_id=current_user.id,
+            action_type="PROMOTE",
+            module="Volunteer Management",
+            description=(
+                f"Promoted {user.full_name} "
+                f"({user.badge_id}) to {team.name} Team Lead. "
+                f"Previous lead IDs: {previous_lead_ids}"
+            )
+        )
+
+        await db.commit()
+
+        return {
+            "message": (
+                f"{user.full_name} promoted to "
+                f"{team.name} Team Lead successfully"
+            ),
+            "volunteer_id": volunteer_id,
+            "role": "Team Lead",
+            "team": team.name
+        }
+
+    except HTTPException:
+        await db.rollback()
+        raise
+
+    except Exception:
+        await db.rollback()
+        logger.exception("Volunteer promotion failed")
+
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to promote volunteer"
+        )
+
+@router.patch("/participants/{participant_id}/visa-requirement")
+async def update_visa_requirement(
+    participant_id: int,
+    payload: VisaRequirementUpdate,
+    db: AsyncSession = Depends(get_db),
+    current_user: models.User = Depends(require_master)
+):
+    try:
+        # ==========================================
+        # FETCH AND LOCK PARTICIPANT
+        # ==========================================
+
+        result = await db.execute(
+            select(models.Participant)
+            .where(models.Participant.id == participant_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+
+        participant = result.scalars().first()
+
+        if not participant:
+            raise HTTPException(
+                status_code=404,
+                detail="Participant not found"
+            )
+
+        old_requirement = participant.visa_required
+        new_requirement = payload.visa_required
+
+        # ==========================================
+        # FETCH ACCOMPANYING PEOPLE
+        # ==========================================
+
+        result = await db.execute(
+            select(models.Accompanying.id)
+            .where(
+                models.Accompanying.participant_id
+                == participant_id
+            )
+        )
+
+        accompanying_ids = result.scalars().all()
+
+        # ==========================================
+        # UPDATE VISA REQUIREMENT
+        # ==========================================
+
+        participant.visa_required = new_requirement
+
+        if new_requirement:
+
+            # Create participant visa record if missing
+            result = await db.execute(
+                select(models.VisaDetails)
+                .where(
+                    models.VisaDetails.participant_id
+                    == participant_id
+                )
+            )
+
+            visa = result.scalars().first()
+
+            if not visa:
+                db.add(
+                    models.VisaDetails(
+                        participant_id=participant_id,
+                        visa_status="Pending"
+                    )
+                )
+
+            # Create missing visa records for accompanying people
+            if accompanying_ids:
+
+                result = await db.execute(
+                    select(
+                        models.AccompanyingVisaDetails.accompanying_id
+                    )
+                    .where(
+                        models.AccompanyingVisaDetails.accompanying_id.in_(
+                            accompanying_ids
+                        )
+                    )
+                )
+
+                existing_ids = set(result.scalars().all())
+
+                for accompanying_id in accompanying_ids:
+                    if accompanying_id not in existing_ids:
+                        db.add(
+                            models.AccompanyingVisaDetails(
+                                accompanying_id=accompanying_id,
+                                visa_status="Pending"
+                            )
+                        )
+
+        else:
+
+            # Remove participant's active visa assignment
+            await db.execute(
+                delete(models.VisaParticipantAssignment)
+                .where(
+                    models.VisaParticipantAssignment.participant_id
+                    == participant_id
+                )
+            )
+
+            # Remove accompanying people's active assignments
+            if accompanying_ids:
+                await db.execute(
+                    delete(models.VisaAccompanyingAssignment)
+                    .where(
+                        models.VisaAccompanyingAssignment.accompanying_id.in_(
+                            accompanying_ids
+                        )
+                    )
+                )
+
+        # ==========================================
+        # AUDIT LOG
+        # ==========================================
+
+        await create_audit_log(
+            db=db,
+            admin_user_id=current_user.id,
+            action_type="UPDATE",
+            module="Visa Requirement",
+            description=(
+                f"Participant ID: {participant_id}. "
+                f"Visa requirement changed from "
+                f"{old_requirement} to {new_requirement}. "
+                f"Accompanying people affected: "
+                f"{len(accompanying_ids)}"
+            )
+        )
+
+        await db.commit()
+
+        return {
+            "message": "Visa requirement updated successfully",
+            "participant_id": participant_id,
+            "visa_required": new_requirement
+        }
+
+    except HTTPException:
+        await db.rollback()
+        raise
+
+    except Exception:
+        await db.rollback()
+        logger.exception("Failed to update visa requirement")
+
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to update visa requirement"
+        )
