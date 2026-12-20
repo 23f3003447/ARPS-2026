@@ -434,7 +434,92 @@ async def can_access_volunteer_file(
 
     return False
 
+# ==========================================
+# VISA ISSUE DOCUMENT ACCESS
+# ==========================================
 
+async def can_access_issue_document(
+    db,
+    user,
+    file_type,
+    relative_path
+):
+
+    if file_type not in {"photos", "passports"}:
+        return False
+
+    document_type = (
+        "photo"
+        if file_type == "photos"
+        else "passport"
+    )
+
+    result = await db.execute(
+        select(
+            models.VisaIssue,
+            models.Participant.user_id
+        )
+        .join(
+            models.VisaIssueDocument,
+            models.VisaIssueDocument.issue_id
+            == models.VisaIssue.id
+        )
+        .join(
+            models.Participant,
+            models.Participant.id
+            == models.VisaIssue.participant_id
+        )
+        .where(
+            models.VisaIssueDocument.file_path
+            == relative_path,
+
+            models.VisaIssueDocument.document_type
+            == document_type
+        )
+    )
+
+    document = result.first()
+
+    if not document:
+        return False
+
+    issue, participant_user_id = document
+
+    # Participant accessing their own or
+    # accompanying person's issue documents
+
+    if participant_user_id == user.id:
+        return True
+
+    # Existing admin permissions
+
+    if is_admin(user):
+        return True
+
+    # Visa Team permissions
+
+    visa_role = get_visa_role(user)
+
+    if visa_role == "Team Lead":
+        return True
+
+    if visa_role == "Team Member":
+
+        if issue.accompanying_id is not None:
+
+            return await has_accompanying_assignment(
+                db,
+                user.volunteer.id,
+                issue.accompanying_id
+            )
+
+        return await has_participant_assignment(
+            db,
+            user.volunteer.id,
+            issue.participant_id
+        )
+
+    return False
 # ==========================================
 # AUTHORIZE PRIVATE FILE REQUEST
 # ==========================================
@@ -442,7 +527,7 @@ async def can_access_volunteer_file(
 async def authorize_private_file(
     relative_path: str,
     user,
-    db: AsyncSession
+    db: AsyncSession,
 ):
 
     parts = relative_path.split("/")
@@ -571,7 +656,14 @@ async def authorize_private_file(
 
                 accompanying
             )
+        elif user_type == "visa_issues":
 
+            allowed = await can_access_issue_document(
+            db,
+            user,
+            file_type,
+            relative_path
+        )
     # ======================================
     # VOLUNTEER FILE
     # ======================================
@@ -588,7 +680,14 @@ async def authorize_private_file(
 
             relative_path
         )
+    elif user_type == "visa_issues":
 
+        allowed = await can_access_issue_document(
+            db,
+            user,
+            file_type,
+            relative_path
+        )
     if not allowed:
 
         raise HTTPException(
@@ -629,7 +728,8 @@ async def serve_private_file(
 
         current_user,
 
-        db
+        db,
+
     )
 
     return FileResponse(

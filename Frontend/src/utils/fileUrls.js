@@ -11,8 +11,7 @@ export const normalizeFilePath = (filePath) => {
 
   let normalized = filePath.trim().replace(/\\/g, "/").replace(/^\/+/, "");
 
-  // Support legacy database paths during migration.
-
+  // Legacy upload paths
   if (normalized.startsWith("uploads/")) {
     normalized = normalized.replace(/^uploads\//, "private_uploads/");
   }
@@ -22,7 +21,9 @@ export const normalizeFilePath = (filePath) => {
   if (
     parts.length !== 4 ||
     parts[0] !== "private_uploads" ||
-    !["participant", "volunteer", "accompanying"].includes(parts[1]) ||
+    !["participant", "volunteer", "accompanying", "visa_issues"].includes(
+      parts[1],
+    ) ||
     !["photos", "passports", "visas"].includes(parts[2]) ||
     parts.some((part) => !part || part === "." || part === "..")
   ) {

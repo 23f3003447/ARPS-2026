@@ -30,6 +30,7 @@ const TeamOverviewView = () => {
         `${import.meta.env.VITE_BACKEND_URL}/team-lead/team-overview`,
         {
           credentials: "include",
+          cache: "no-store",
         },
       );
 
@@ -39,7 +40,9 @@ const TeamOverviewView = () => {
       setTeamOverview(data || []);
     } catch (err) {
       console.error(err);
-      setError("Unable to connect to the server. Please check your network.");
+      if (!silent) {
+        setError("Unable to connect to the server. Please check your network.");
+      }
     } finally {
       setIsLoading(false);
     }
@@ -47,6 +50,22 @@ const TeamOverviewView = () => {
 
   useEffect(() => {
     fetchOverviewData(false);
+
+    const refreshApplications = () => {
+      if (document.visibilityState === "visible") {
+        fetchOverviewData(true);
+      }
+    };
+
+    window.addEventListener("focus", refreshApplications);
+
+    const interval = setInterval(refreshApplications, 30000);
+
+    return () => {
+      window.removeEventListener("focus", refreshApplications);
+
+      clearInterval(interval);
+    };
   }, [fetchOverviewData]);
 
   if (isLoading) {

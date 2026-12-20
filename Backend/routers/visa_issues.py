@@ -234,10 +234,17 @@ async def get_visa_issues(
 
     issue_model = models.VisaIssue
 
+    # ==========================================
+    # PARTICIPANT AUTHORIZATION
+    # ==========================================
+
     if scope == "participant":
 
         if not user_data.participant:
-            raise HTTPException(403, "Access denied")
+            raise HTTPException(
+                403,
+                "Access denied"
+            )
 
         access_filter = (
             issue_model.participant_id
@@ -246,74 +253,189 @@ async def get_visa_issues(
 
         manageable = literal(False)
 
+    # ==========================================
+    # VISA TEAM AUTHORIZATION
+    # ==========================================
+
     else:
 
         role = require_visa_staff(user_data)
 
+        # Team Lead can access all visa issues
+
         if role == "Team Lead":
 
             access_filter = literal(True)
+
             manageable = literal(True)
+
+        # Team Member access
 
         else:
 
             my_id = user_data.volunteer.id
 
+            # Participant assignment check
+
             participant_assigned = select(
                 models.VisaParticipantAssignment.id
             ).where(
-                models.VisaParticipantAssignment.volunteer_id == my_id,
+
+                models.VisaParticipantAssignment.volunteer_id
+                == my_id,
+
                 models.VisaParticipantAssignment.participant_id
                 == issue_model.participant_id
+
             ).exists()
+
+            # Accompanying assignment check
 
             accompanying_assigned = select(
                 models.VisaAccompanyingAssignment.id
             ).where(
-                models.VisaAccompanyingAssignment.volunteer_id == my_id,
+
+                models.VisaAccompanyingAssignment.volunteer_id
+                == my_id,
+
                 models.VisaAccompanyingAssignment.accompanying_id
                 == issue_model.accompanying_id
+
             ).exists()
 
             manageable = or_(
                 and_(
                     issue_model.accompanying_id.is_(None),
+
                     participant_assigned
                 ),
+
                 and_(
                     issue_model.accompanying_id.is_not(None),
+
                     accompanying_assigned
                 )
             )
 
-            # Preserve access to issues previously raised
-            # by this member after reassignment.
+            # Preserve issue history after reassignment
+
             access_filter = or_(
+
                 manageable,
-                issue_model.raised_by_user_id == user_data.id
+
+                issue_model.raised_by_user_id
+                == user_data.id
             )
+
+    # ==========================================
+    # FETCH ALL AUTHORIZED ISSUES
+    # ==========================================
 
     result = await db.execute(
         select(
+
             issue_model,
+
             models.Participant.visa_required,
+
             manageable.label("manageable")
+
         )
         .join(
+
             models.Participant,
-            models.Participant.id == issue_model.participant_id
+
+            models.Participant.id
+            == issue_model.participant_id
+
         )
         .where(access_filter)
-        .order_by(issue_model.created_at.desc())
+        .order_by(
+            issue_model.created_at.desc()
+        )
     )
+
+    issue_rows = result.all()
+
+    # ==========================================
+    # IDENTIFY ISSUES WITH DOCUMENT ACCESS
+    # ==========================================
+
+    document_access_ids = [
+
+        issue.id
+
+        for issue, visa_required, can_manage in issue_rows
+
+        if (
+            scope == "participant"
+            or bool(can_manage)
+        )
+    ]
+
+    # ==========================================
+    # FETCH SEPARATE ISSUE DOCUMENTS
+    # ==========================================
+
+    documents_by_issue = {}
+
+    if document_access_ids:
+
+        documents_result = await db.execute(
+            select(models.VisaIssueDocument)
+            .where(
+
+                models.VisaIssueDocument.issue_id.in_(
+                    document_access_ids
+                )
+
+            )
+            .order_by(
+
+                models.VisaIssueDocument.uploaded_at.desc(),
+
+                models.VisaIssueDocument.id.desc()
+
+            )
+        )
+
+        documents = documents_result.scalars().all()
+
+        for document in documents:
+
+            documents_by_issue.setdefault(
+                document.issue_id,
+                []
+            ).append({
+
+                "id": document.id,
+
+                "document_type":
+                    document.document_type,
+
+                "file_path":
+                    document.file_path,
+
+                "uploaded_at":
+                    document.uploaded_at
+            })
+
+    # ==========================================
+    # PREPARE RESPONSE
+    # ==========================================
 
     response = []
 
-    for issue, visa_required, can_manage in result.all():
+    for issue, visa_required, can_manage in issue_rows:
 
-        is_accompanying = issue.accompanying_id is not None
+        is_accompanying = (
+            issue.accompanying_id is not None
+        )
 
         response.append({
+
+            # Issue Details
+
             "id": issue.id,
 
             "application_type": (
@@ -328,18 +450,36 @@ async def get_visa_issues(
                 else issue.participant_id
             ),
 
-            "applicant_name": issue.applicant_name,
+            "applicant_name":
+                issue.applicant_name,
 
-            "subject": issue.subject,
-            "message": issue.message,
-            "status": issue.status,
+            "subject":
+                issue.subject,
 
-            "raised_by": issue.raised_by_name,
-            "resolved_by": issue.resolved_by_name,
+            "message":
+                issue.message,
 
-            "created_at": issue.created_at,
-            "updated_at": issue.updated_at,
-            "resolved_at": issue.resolved_at,
+            "status":
+                issue.status,
+
+            # Raised and resolved details
+
+            "raised_by":
+                issue.raised_by_name,
+
+            "resolved_by":
+                issue.resolved_by_name,
+
+            "created_at":
+                issue.created_at,
+
+            "updated_at":
+                issue.updated_at,
+
+            "resolved_at":
+                issue.resolved_at,
+
+            # Document reupload timestamps
 
             "photo_reuploaded_at":
                 issue.photo_reuploaded_at,
@@ -347,11 +487,23 @@ async def get_visa_issues(
             "passport_reuploaded_at":
                 issue.passport_reuploaded_at,
 
+            # Separate document submission history
+
+            "documents":
+                documents_by_issue.get(
+                    issue.id,
+                    []
+                ),
+
+            # Resolve permission
+
             "can_resolve": (
                 scope == "team"
                 and bool(can_manage)
                 and issue.status != "Resolved"
             ),
+
+            # Reupload permission
 
             "can_upload": (
                 scope == "participant"
@@ -361,7 +513,6 @@ async def get_visa_issues(
         })
 
     return response
-
 
 # ==========================================
 # MARK ISSUE AS RESOLVED
@@ -446,6 +597,188 @@ async def reupload_documents(
 
     db: AsyncSession = Depends(get_db)
 ):
+
+    if not user_data.participant:
+        raise HTTPException(
+            403,
+            "Participant access required"
+        )
+
+    if not photo and not passport:
+        raise HTTPException(
+            400,
+            "Select at least one document"
+        )
+
+    new_paths = []
+
+    try:
+
+        # ======================================
+        # VERIFY ISSUE OWNERSHIP
+        # ======================================
+
+        issue = await db.scalar(
+            select(models.VisaIssue)
+            .where(
+                models.VisaIssue.id == issue_id,
+
+                models.VisaIssue.participant_id
+                == user_data.participant.id
+            )
+            .with_for_update()
+        )
+
+        if not issue:
+            raise HTTPException(
+                404,
+                "Issue not found"
+            )
+
+        if issue.status == "Resolved":
+            raise HTTPException(
+                400,
+                "This issue has already been resolved"
+            )
+
+        # ======================================
+        # VERIFY PARENT PARTICIPANT
+        # ======================================
+
+        participant = await db.scalar(
+            select(models.Participant)
+            .where(
+                models.Participant.id
+                == issue.participant_id
+            )
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+
+        if not participant:
+            raise HTTPException(
+                404,
+                "Participant not found"
+            )
+
+        if participant.visa_required is not True:
+            raise HTTPException(
+                400,
+                "Visa is no longer required"
+            )
+
+        # ======================================
+        # VERIFY ACCOMPANYING PERSON
+        # ======================================
+
+        if issue.accompanying_id is not None:
+
+            accompanying = await db.scalar(
+                select(models.Accompanying)
+                .where(
+                    models.Accompanying.id
+                    == issue.accompanying_id,
+
+                    models.Accompanying.participant_id
+                    == participant.id
+                )
+            )
+
+            if not accompanying:
+                raise HTTPException(
+                    404,
+                    "Accompanying person not found"
+                )
+
+        # ======================================
+        # SAVE CORRECTED PHOTOGRAPH SEPARATELY
+        # ======================================
+
+        if photo:
+
+            photo_path = await save_file(
+                photo,
+                "visa_issues",
+                "photos"
+            )
+
+            new_paths.append(photo_path)
+
+            photo_document = models.VisaIssueDocument(
+
+                issue_id=issue.id,
+
+                document_type="photo",
+
+                file_path=photo_path,
+
+                uploaded_by_user_id=user_data.id,
+
+                uploaded_at=models.oman_time()
+            )
+
+            db.add(photo_document)
+
+            issue.photo_reuploaded_at = models.oman_time()
+
+        # ======================================
+        # SAVE CORRECTED PASSPORT SEPARATELY
+        # ======================================
+
+        if passport:
+
+            passport_path = await save_file(
+                passport,
+                "visa_issues",
+                "passports"
+            )
+
+            new_paths.append(passport_path)
+
+            passport_document = models.VisaIssueDocument(
+
+                issue_id=issue.id,
+
+                document_type="passport",
+
+                file_path=passport_path,
+
+                uploaded_by_user_id=user_data.id,
+
+                uploaded_at=models.oman_time()
+            )
+
+            db.add(passport_document)
+
+            issue.passport_reuploaded_at = models.oman_time()
+
+        # ======================================
+        # UPDATE ISSUE STATUS
+        # ======================================
+
+        issue.status = "Under Review"
+
+        issue.updated_at = models.oman_time()
+
+        await db.commit()
+
+    except Exception:
+
+        await db.rollback()
+
+        # Only remove new files if upload fails.
+        # Never delete existing registration documents
+        # or previous issue submissions.
+
+        for path in new_paths:
+            cleanup_uploaded_file(path)
+
+        raise
+
+    return {
+        "message": "Corrected documents submitted successfully",
+        "status": "Under Review"
+    }
 
     if not user_data.participant:
         raise HTTPException(

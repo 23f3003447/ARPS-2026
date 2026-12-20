@@ -16,7 +16,11 @@ import {
   FileText,
   History,
   Loader2,
+  Eye,
+  Download,
 } from "lucide-react";
+
+import { getFileUrl, getDownloadUrl } from "../../utils/fileUrls";
 
 const API_URL = (import.meta.env.VITE_BACKEND_URL || "").replace(/\/+$/, "");
 
@@ -118,6 +122,72 @@ const DocumentUploadField = ({
   );
 };
 
+const IssueSubmissionCard = ({ document }) => {
+  const isPhoto = document.document_type === "photo";
+
+  const Icon = isPhoto ? Image : FileText;
+
+  return (
+    <div className="w-full min-w-0 rounded-xl border border-slate-200 bg-white p-3 sm:p-4 space-y-3">
+      {/* Document Information */}
+
+      <div className="flex items-start gap-2.5">
+        <div className="w-10 h-10 shrink-0 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center">
+          <Icon size={20} />
+        </div>
+
+        <div className="min-w-0 flex-1">
+          <h5 className="text-sm font-bold text-slate-800">
+            {isPhoto ? "Corrected Photograph" : "Corrected Passport"}
+          </h5>
+
+          <p className="text-[11px] text-slate-500 mt-1">
+            Submission #{document.id}
+          </p>
+
+          <p className="text-[11px] text-slate-500 mt-1">
+            {formatDate(document.uploaded_at)}
+          </p>
+        </div>
+      </div>
+
+      {/* Photograph Preview */}
+
+      {isPhoto && (
+        <div className="flex items-center justify-center rounded-lg border border-slate-100 bg-slate-50 p-2">
+          <img
+            src={getFileUrl(document.file_path)}
+            alt="Reuploaded photograph"
+            loading="lazy"
+            className="max-w-full h-32 sm:h-40 object-contain rounded-md"
+          />
+        </div>
+      )}
+
+      {/* Document Actions */}
+
+      <div className="grid grid-cols-1 min-[380px]:grid-cols-2 gap-2 w-full min-w-0">
+        <a
+          href={getFileUrl(document.file_path)}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-700 px-3 py-2.5 text-xs font-semibold"
+        >
+          <Eye size={15} />
+          View
+        </a>
+
+        <a
+          href={getDownloadUrl(document.file_path)}
+          className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white px-3 py-2.5 text-xs font-semibold"
+        >
+          <Download size={15} />
+          Download
+        </a>
+      </div>
+    </div>
+  );
+};
 // ==========================================
 // MAIN VISA ISSUES COMPONENT
 // ==========================================
@@ -195,8 +265,11 @@ const VisaIssuesPanel = ({
 
     window.addEventListener("focus", refresh);
 
-    const interval =
-      scope === "participant" ? setInterval(refresh, 30000) : null;
+    const interval = setInterval(() => {
+      if (document.visibilityState === "visible") {
+        refresh();
+      }
+    }, 30000);
 
     return () => {
       window.removeEventListener("visa-issues-changed", refresh);
@@ -390,7 +463,6 @@ const VisaIssuesPanel = ({
 
     if (success) {
       form.reset();
-      onChanged?.();
     }
   };
 
@@ -822,40 +894,44 @@ const VisaIssuesPanel = ({
                       <p className="mt-1">{formatDate(issue.created_at)}</p>
                     </div>
                   </div>
+                  {/* ========================================== */}
+                  {/* SEPARATE ISSUE DOCUMENT SUBMISSIONS */}
+                  {/* ========================================== */}
 
-                  {/* Reuploaded Document History */}
+                  {issue.documents?.length > 0 && (
+                    <div className="w-full min-w-0 rounded-xl border border-blue-100 bg-blue-50/50 p-3 sm:p-4 space-y-3">
+                      {/* Section Header */}
 
-                  {(issue.photo_reuploaded_at ||
-                    issue.passport_reuploaded_at) && (
-                    <div className="rounded-lg bg-amber-50 border border-amber-100 p-3 space-y-2">
-                      <h5 className="text-xs font-bold text-amber-800">
-                        Document Reupload History
-                      </h5>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <Upload
+                            size={17}
+                            className="text-blue-600 shrink-0"
+                          />
 
-                      {issue.photo_reuploaded_at && (
-                        <div className="flex items-start gap-2 text-xs text-amber-700">
-                          <CheckCircle2 size={14} className="shrink-0" />
-
-                          <p className="min-w-0 break-words">
-                            Photograph reuploaded on{" "}
-                            {formatDate(issue.photo_reuploaded_at)}
-                          </p>
+                          <h5 className="text-sm font-bold text-slate-800">
+                            Submitted Documents
+                          </h5>
                         </div>
-                      )}
 
-                      {issue.passport_reuploaded_at && (
-                        <div className="flex items-start gap-2 text-xs text-amber-700">
-                          <CheckCircle2 size={14} className="shrink-0" />
+                        <span className="text-xs font-semibold bg-blue-100 text-blue-700 rounded-full px-2.5 py-1">
+                          {issue.documents.length}{" "}
+                          {issue.documents.length === 1 ? "File" : "Files"}
+                        </span>
+                      </div>
 
-                          <p className="min-w-0 break-words">
-                            Passport reuploaded on{" "}
-                            {formatDate(issue.passport_reuploaded_at)}
-                          </p>
-                        </div>
-                      )}
+                      {/* Separate Document Cards */}
+
+                      <div className="grid grid-cols-1 xl:grid-cols-2 gap-3 w-full min-w-0">
+                        {issue.documents.map((document) => (
+                          <IssueSubmissionCard
+                            key={document.id}
+                            document={document}
+                          />
+                        ))}
+                      </div>
                     </div>
                   )}
-
                   {/* ========================================== */}
                   {/* RESOLVED INFORMATION */}
                   {/* ========================================== */}

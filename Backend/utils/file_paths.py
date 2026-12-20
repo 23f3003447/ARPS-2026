@@ -21,7 +21,8 @@ UPLOAD_ROOT = BACKEND_DIR / PRIVATE_UPLOAD_DIR
 ALLOWED_USER_TYPES = {
     "participant",
     "volunteer",
-    "accompanying"
+    "accompanying",
+    "visa_issues"
 }
 
 ALLOWED_FILE_TYPES = {

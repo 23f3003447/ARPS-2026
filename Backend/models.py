@@ -710,3 +710,62 @@ class VisaIssue(Base):
             name="ck_visa_issue_status"
         ),
     )
+    documents = relationship(
+    "VisaIssueDocument",
+    back_populates="issue",
+    cascade="all, delete-orphan",
+    passive_deletes=True
+)
+
+class VisaIssueDocument(Base):
+    __tablename__ = "visa_issue_documents"
+
+    id = Column(
+        Integer,
+        primary_key=True,
+        index=True
+    )
+
+    issue_id = Column(
+        Integer,
+        ForeignKey("visa_issues.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True
+    )
+
+    # photo or passport
+    document_type = Column(
+        String(20),
+        nullable=False
+    )
+
+    # Separate private file path
+    file_path = Column(
+        Text,
+        nullable=False,
+        unique=True
+    )
+
+    uploaded_by_user_id = Column(
+        Integer,
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True
+    )
+
+    uploaded_at = Column(
+        DateTime(timezone=True),
+        default=oman_time,
+        nullable=False
+    )
+
+    issue = relationship(
+        "VisaIssue",
+        back_populates="documents"
+    )
+
+    __table_args__ = (
+        CheckConstraint(
+            "document_type IN ('photo', 'passport')",
+            name="ck_visa_issue_document_type"
+        ),
+    )
