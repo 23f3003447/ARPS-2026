@@ -4,7 +4,7 @@ import logging
 import models
 
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import select, or_, delete
+from sqlalchemy import select, or_, delete, func, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -12,7 +12,7 @@ from database import get_db
 
 from schemas import AdminCreateRequest, AdminStatusUpdate, VisaRequirementUpdate
 
-from utils.dependencies import require_master
+from utils.dependencies import require_master, require_admin, require_visa_requirement_manager
 
 from utils.security import (
     encrypt_data,
@@ -255,7 +255,7 @@ async def create_admin(
 
             entity_type="main",
 
-            prefix="AR2026AD"
+            prefix="AR2027AD"
         )
 
         # ==================================
@@ -543,12 +543,53 @@ async def update_admin_status(
             "Failed to update Admin status"
         ) from exc
 
+# ==========================================
+# VALIDATE TEAM LEAD DEMOTION
+# ==========================================
+
+async def validate_team_lead_demotion(
+    db: AsyncSession,
+    team_id: int,
+    team_lead_id: int,
+    team_name: str
+):
+
+    assigned_count = await db.scalar(
+        select(func.count(models.Volunteer.id))
+        .where(
+            models.Volunteer.team_id == team_id,
+
+            models.Volunteer.id != team_lead_id
+        )
+    )
+
+    assigned_count = assigned_count or 0
+
+    if assigned_count > 0:
+
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "code": "TEAM_LEAD_HAS_VOLUNTEERS",
+
+                "message": (
+                    f"The {team_name} Team Lead cannot be "
+                    f"demoted because {assigned_count} "
+                    f"volunteer(s) are assigned to the team. "
+                    "Remove or reassign those volunteers first."
+                ),
+
+                "assigned_count": assigned_count
+            }
+        )
+
+    return True
+
 @router.patch("/volunteers/{volunteer_id}/promote")
 async def promote_volunteer(
     volunteer_id: int,
-    replace_existing: bool = False,
     db: AsyncSession = Depends(get_db),
-    current_user: models.User = Depends(require_master)
+    current_user: models.User = Depends(require_admin)
 ):
     try:
         # Fetch the volunteer's assigned team
@@ -670,24 +711,39 @@ async def promote_volunteer(
             )
         ).scalars().all()
 
-        if existing_leads and not replace_existing:
+        # ==========================================
+        # CHECK WHETHER TEAM ALREADY HAS A LEAD
+        # ==========================================
+
+        if existing_leads:
+
+            for lead in existing_leads:
+
+                await validate_team_lead_demotion(
+                    db=db,
+                    team_id=team_id,
+                    team_lead_id=lead.id,
+                    team_name=team.name
+                )
+
             raise HTTPException(
                 status_code=409,
                 detail={
                     "code": "TEAM_LEAD_EXISTS",
+
                     "message": (
-                        f"{team.name} already has a team lead. "
-                        "Do you want to replace the existing lead?"
+                        f"{team.name} already has a Team Lead. "
+                        "Demote the existing Team Lead before "
+                        "promoting another volunteer."
                     )
                 }
             )
 
-        # Demote previous lead only after confirmation
-        previous_lead_ids = []
+        # ==========================================
+        # PROMOTE SELECTED VOLUNTEER
+        # ==========================================
 
-        for lead in existing_leads:
-            previous_lead_ids.append(lead.id)
-            lead.role_id = role_map["Team Member"]
+        volunteer.role_id = role_map["Team Lead"]
 
         # Promote selected volunteer
         volunteer.role_id = role_map["Team Lead"]
@@ -700,8 +756,8 @@ async def promote_volunteer(
             module="Volunteer Management",
             description=(
                 f"Promoted {user.full_name} "
-                f"({user.badge_id}) to {team.name} Team Lead. "
-                f"Previous lead IDs: {previous_lead_ids}"
+                f"({user.badge_id}) to "
+                f"{team.name} Team Lead."
             )
         )
 
@@ -730,12 +786,422 @@ async def promote_volunteer(
             detail="Failed to promote volunteer"
         )
 
+# ==========================================
+# DEMOTE OR REPLACE TEAM LEAD
+# ==========================================
+
+@router.patch("/volunteers/{volunteer_id}/demote")
+async def demote_volunteer(
+    volunteer_id: int,
+    replacement_id: int | None = None,
+    db: AsyncSession = Depends(get_db),
+    current_user: models.User = Depends(require_admin)
+):
+
+    try:
+
+        # ==========================================
+        # FETCH CURRENT TEAM
+        # ==========================================
+
+        team_row = (
+            await db.execute(
+                select(models.Volunteer.team_id)
+                .where(
+                    models.Volunteer.id == volunteer_id
+                )
+            )
+        ).first()
+
+        if not team_row:
+
+            raise HTTPException(
+                404, "Volunteer not found"
+            )
+
+        team_id = team_row[0]
+
+        if team_id is None:
+
+            raise HTTPException(
+                400, "Volunteer is not assigned to a team"
+            )
+
+        # ==========================================
+        # LOCK TEAM
+        # ==========================================
+
+        team = (
+            await db.execute(
+                select(models.Team)
+                .where(models.Team.id == team_id)
+                .with_for_update()
+            )
+        ).scalars().first()
+
+        if not team:
+
+            raise HTTPException(
+                404, "Team not found"
+            )
+
+        # ==========================================
+        # FETCH EXISTING TEAM LEAD
+        # ==========================================
+
+        result = await db.execute(
+            select(
+                models.Volunteer,
+                models.User,
+                models.Role
+            )
+            .join(
+                models.User,
+                models.User.id
+                == models.Volunteer.user_id
+            )
+            .join(
+                models.Role,
+                models.Role.id
+                == models.Volunteer.role_id
+            )
+            .where(
+                models.Volunteer.id == volunteer_id
+            )
+            .with_for_update(of=models.Volunteer)
+            .execution_options(populate_existing=True)
+        )
+
+        row = result.first()
+
+        if not row:
+
+            raise HTTPException(
+                404, "Team Lead not found"
+            )
+
+        old_lead, old_user, old_role = row
+
+        if old_lead.team_id != team_id:
+
+            raise HTTPException(
+                409,
+                "Volunteer team has changed. Please retry."
+            )
+
+        if old_role.role_name != "Team Lead":
+
+            raise HTTPException(
+                400,
+                "Only Team Leads can be demoted"
+            )
+
+        # ==========================================
+        # FETCH ROLE IDS
+        # ==========================================
+
+        roles = (
+            await db.execute(
+                select(models.Role)
+                .where(
+                    models.Role.role_name.in_([
+                        "Team Lead",
+                        "Team Member"
+                    ])
+                )
+            )
+        ).scalars().all()
+
+        role_map = {
+            role.role_name: role.id
+            for role in roles
+        }
+
+        if not all(
+            role in role_map
+            for role in ["Team Lead", "Team Member"]
+        ):
+
+            raise HTTPException(
+                500,
+                "Required roles are not configured"
+            )
+
+        transferred_participants = 0
+        transferred_accompanying = 0
+
+        new_lead_name = None
+
+        # ==========================================
+        # DEMOTION WITHOUT REPLACEMENT
+        # ==========================================
+
+        if replacement_id is None:
+
+            await validate_team_lead_demotion(
+                db=db,
+                team_id=team_id,
+                team_lead_id=old_lead.id,
+                team_name=team.name
+            )
+
+            old_lead.role_id = role_map["Team Member"]
+
+        # ==========================================
+        # DEMOTION WITH REPLACEMENT
+        # ==========================================
+
+        else:
+
+            if replacement_id == volunteer_id:
+
+                raise HTTPException(
+                    400,
+                    "Select another volunteer as Team Lead"
+                )
+
+            # Prevent handing applications to
+            # an inactive or blocked volunteer.
+
+            if (
+                old_lead.approval_status != "Approved"
+                or old_user.is_blacklisted
+            ):
+
+                raise HTTPException(
+                    400,
+                    "Outgoing Team Lead cannot receive assignments"
+                )
+
+            # ==========================================
+            # FETCH REPLACEMENT VOLUNTEER
+            # ==========================================
+
+            replacement_result = await db.execute(
+                select(
+                    models.Volunteer,
+                    models.User,
+                    models.Role
+                )
+                .join(
+                    models.User,
+                    models.User.id
+                    == models.Volunteer.user_id
+                )
+                .join(
+                    models.Role,
+                    models.Role.id
+                    == models.Volunteer.role_id
+                )
+                .where(
+                    models.Volunteer.id
+                    == replacement_id
+                )
+                .with_for_update(of=models.Volunteer)
+                .execution_options(populate_existing=True)
+            )
+
+            replacement_row = replacement_result.first()
+
+            if not replacement_row:
+
+                raise HTTPException(
+                    404,
+                    "Replacement volunteer not found"
+                )
+
+            new_lead, new_user, new_role = replacement_row
+
+            # ==========================================
+            # VALIDATE REPLACEMENT VOLUNTEER
+            # ==========================================
+
+            if new_lead.team_id != team_id:
+
+                raise HTTPException(
+                    400,
+                    "Replacement must belong to the same team"
+                )
+
+            if new_role.role_name != "Team Member":
+
+                raise HTTPException(
+                    400,
+                    "Replacement must be a Team Member"
+                )
+
+            if new_lead.approval_status != "Approved":
+
+                raise HTTPException(
+                    400,
+                    "Replacement volunteer is not approved"
+                )
+
+            if new_user.is_blacklisted:
+
+                raise HTTPException(
+                    400,
+                    "Replacement volunteer account is blocked"
+                )
+
+            # Ensure there is only one existing leader.
+
+            existing_lead_ids = (
+                await db.execute(
+                    select(models.Volunteer.id)
+                    .where(
+                        models.Volunteer.team_id == team_id,
+
+                        models.Volunteer.role_id
+                        == role_map["Team Lead"]
+                    )
+                )
+            ).scalars().all()
+
+            if set(existing_lead_ids) != {old_lead.id}:
+
+                raise HTTPException(
+                    409,
+                    "Team has inconsistent leadership records"
+                )
+
+            # ==========================================
+            # TRANSFER PARTICIPANT ASSIGNMENTS
+            # ==========================================
+
+            if team.name == "Visa":
+
+                participant_result = await db.execute(
+                    update(models.VisaParticipantAssignment)
+                    .where(
+                        models.VisaParticipantAssignment.volunteer_id
+                        == new_lead.id
+                    )
+                    .values(
+                        volunteer_id=old_lead.id
+                    )
+                    .returning(
+                        models.VisaParticipantAssignment.id
+                    )
+                )
+
+                transferred_participants = len(
+                    participant_result.scalars().all()
+                )
+
+                # ==========================================
+                # TRANSFER ACCOMPANYING ASSIGNMENTS
+                # ==========================================
+
+                accompanying_result = await db.execute(
+                    update(models.VisaAccompanyingAssignment)
+                    .where(
+                        models.VisaAccompanyingAssignment.volunteer_id
+                        == new_lead.id
+                    )
+                    .values(
+                        volunteer_id=old_lead.id
+                    )
+                    .returning(
+                        models.VisaAccompanyingAssignment.id
+                    )
+                )
+
+                transferred_accompanying = len(
+                    accompanying_result.scalars().all()
+                )
+
+            # ==========================================
+            # SWAP TEAM ROLES
+            # ==========================================
+
+            old_lead.role_id = role_map["Team Member"]
+
+            new_lead.role_id = role_map["Team Lead"]
+
+            new_lead_name = new_user.full_name
+
+        # ==========================================
+        # AUDIT LOG
+        # ==========================================
+
+        description = (
+            f"Demoted {old_user.full_name} "
+            f"from {team.name} Team Lead to Team Member."
+        )
+
+        if replacement_id is not None:
+
+            description += (
+                f" Promoted {new_lead_name} as the new Team Lead."
+                f" Transferred {transferred_participants} participants"
+                f" and {transferred_accompanying} accompanying people"
+                f" from the new Lead to the outgoing Lead."
+            )
+
+        await create_audit_log(
+            db=db,
+            admin_user_id=current_user.id,
+            action_type=(
+                "REPLACE_TEAM_LEAD"
+                if replacement_id is not None
+                else "DEMOTE"
+            ),
+            module="Volunteer Management",
+            description=description
+        )
+
+        # ==========================================
+        # COMMIT ALL CHANGES TOGETHER
+        # ==========================================
+
+        await db.commit()
+
+        return {
+            "message": (
+                "Team Lead replaced successfully"
+                if replacement_id is not None
+                else "Team Lead demoted successfully"
+            ),
+
+            "demoted_volunteer_id": volunteer_id,
+
+            "new_team_lead_id": replacement_id,
+
+            "new_team_lead_name": new_lead_name,
+
+            "transferred_participants":
+                transferred_participants,
+
+            "transferred_accompanying":
+                transferred_accompanying,
+
+            "team": team.name
+        }
+
+    except HTTPException:
+
+        await db.rollback()
+
+        raise
+
+    except Exception:
+
+        await db.rollback()
+
+        logger.exception("Team Lead replacement failed")
+
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to update Team Lead"
+        )
+
 @router.patch("/participants/{participant_id}/visa-requirement")
 async def update_visa_requirement(
     participant_id: int,
     payload: VisaRequirementUpdate,
     db: AsyncSession = Depends(get_db),
-    current_user: models.User = Depends(require_master)
+    current_user: models.User = Depends(require_visa_requirement_manager)
 ):
     try:
         # ==========================================
@@ -756,7 +1222,14 @@ async def update_visa_requirement(
                 status_code=404,
                 detail="Participant not found"
             )
-
+        if (
+    current_user.volunteer.role.role_name == "Team Lead"
+    and participant.approval_status != "Approved"
+):
+            raise HTTPException(
+        status_code=403,
+        detail="Only approved participants can be managed"
+    )
         old_requirement = participant.visa_required
         new_requirement = payload.visa_required
 

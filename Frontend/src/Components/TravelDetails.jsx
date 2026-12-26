@@ -10,18 +10,20 @@ import {
   PlaneTakeoff,
   PlaneLanding,
 } from "lucide-react";
+import { useDialog } from "../context/DialogContext";
 
 const TravelDetails = ({ onBack, travelData }) => {
+  const { showAlert } = useDialog();
   // Initialize with dummy data or passed props
   const [formData, setFormData] = useState({
     // Arrival
-    arrDate: travelData?.arrDate || "2026-06-15",
+    arrDate: travelData?.arrDate || "2027-06-15",
     arrTime: travelData?.arrTime || "08:30",
     arrLoc: travelData?.arrLoc || "Muscat International Airport (MCT)",
     arrFlight: travelData?.arrFlight || "WY 101",
 
     // Departure
-    depDate: travelData?.depDate || "2026-06-20",
+    depDate: travelData?.depDate || "2027-06-20",
     depTime: travelData?.depTime || "22:15",
     depLoc: travelData?.depLoc || "Muscat International Airport (MCT)",
     depFlight: travelData?.depFlight || "WY 102",
@@ -39,9 +41,15 @@ const TravelDetails = ({ onBack, travelData }) => {
     setIsSaving(true);
 
     // Simulate API Call to FastAPI
-    setTimeout(() => {
-      alert("Travel details updated successfully!");
+    setTimeout(async () => {
       setIsSaving(false);
+
+      await showAlert("Travel details updated successfully!", {
+        title: "Travel details updated",
+        type: "success",
+        confirmText: "Done",
+      });
+
       if (onBack) onBack();
     }, 1000);
   };

@@ -1104,7 +1104,7 @@ export default function MasterDataManagement() {
                       className="font-mono text-lg
           font-bold text-blue-700"
                     >
-                      AR2026{formData.badge_code}0001
+                      AR2027{formData.badge_code}0001
                     </p>
                   </div>
                 )}

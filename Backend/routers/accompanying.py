@@ -144,7 +144,7 @@ async def add_accompanying(
 
             if existing_participant.scalars().first() or existing_accompanying.scalars().first():
                 raise HTTPException(status_code=400, detail="Passport already exists")
-        badge = await generate_badge(db,"accompanying","ARPS2026AC")
+        badge = await generate_badge(db,"accompanying","ARPS2027AC")
         # =========================
         # CREATE ACCOMPANYING
         # =========================

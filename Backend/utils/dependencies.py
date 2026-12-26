@@ -117,7 +117,47 @@ async def require_admin(
         )
 
     return current_user
+async def require_visa_requirement_manager(
+    current_user: models.User = Depends(get_current_user)
+):
+    volunteer = current_user.volunteer
 
+    if (
+        not volunteer
+        or not volunteer.role
+        or volunteer.approval_status != "Approved"
+    ):
+        raise HTTPException(
+            status_code=403,
+            detail="Access denied"
+        )
+
+    role_name = volunteer.role.role_name
+
+    # Allow Master and Admin
+
+    if (
+        role_name in ["Master", "Admin"]
+        and volunteer.team_id is None
+    ):
+        return current_user
+
+    # Allow Visa Team Lead
+
+    if (
+        role_name == "Team Lead"
+        and volunteer.team
+        and volunteer.team.name == "Visa"
+    ):
+        return current_user
+
+    raise HTTPException(
+        status_code=403,
+        detail=(
+            "Only Master, Admin or Visa Team Lead "
+            "can change visa requirements"
+        )
+    )
 
 async def protect_privileged_user(
     user_id: int,

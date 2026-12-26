@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import ApprovalSkeleton from "./ApprovalSkeleton";
 import { getFileUrl } from "../../utils/fileUrls";
+import { useDialog } from "../../context/DialogContext";
 
 const TEAMS = [
   { id: "Visa", name: "Visa" },
@@ -37,6 +38,7 @@ const ApprovalView = () => {
   const [activeTab, setActiveTab] = useState("participants");
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
+  const { showAlert, confirmAction } = useDialog();
 
   // New Search State
   const [searchTerm, setSearchTerm] = useState("");
@@ -100,6 +102,16 @@ const ApprovalView = () => {
   };
 
   const handleApproveParticipant = async (userId) => {
+    const confirmed = await confirmAction(
+      "Are you sure you want to approve this participant?",
+      {
+        title: "Approve participant",
+        type: "info",
+        confirmText: "Approve",
+      },
+    );
+
+    if (!confirmed) return;
     setProcessingState({ id: userId, action: "approve" });
     try {
       const res = await fetch(
@@ -115,10 +127,14 @@ const ApprovalView = () => {
       setParticipants((prev) => prev.filter((p) => p.user_id !== userId));
     } catch (err) {
       console.error(err);
-      alert(
+      await showAlert(
         err.message === "Failed to fetch"
           ? "Network error: Check your connection."
           : err.message,
+        {
+          title: "Operation failed",
+          type: "error",
+        },
       );
     } finally {
       setProcessingState({ id: null, action: null });
@@ -128,6 +144,16 @@ const ApprovalView = () => {
   const handleApproveVolunteer = async (userId) => {
     const selectedTeamId = teamSelections[userId];
     if (!selectedTeamId) return;
+    const confirmed = await confirmAction(
+      `Approve this volunteer and assign them to the ${selectedTeamId} team?`,
+      {
+        title: "Approve volunteer",
+        type: "info",
+        confirmText: "Approve",
+      },
+    );
+
+    if (!confirmed) return;
 
     setProcessingState({ id: userId, action: "approve" });
     try {
@@ -153,10 +179,14 @@ const ApprovalView = () => {
         return newState;
       });
     } catch (err) {
-      alert(
+      await showAlert(
         err.message === "Failed to fetch"
           ? "Network error: Check your connection."
           : err.message,
+        {
+          title: "Operation failed",
+          type: "error",
+        },
       );
     } finally {
       setProcessingState({ id: null, action: null });
@@ -211,10 +241,14 @@ const ApprovalView = () => {
       closeRejectModal();
     } catch (err) {
       console.error(err);
-      alert(
+      await showAlert(
         err.message === "Failed to fetch"
           ? "Network error: Check your connection."
           : err.message,
+        {
+          title: "Operation failed",
+          type: "error",
+        },
       );
     } finally {
       setProcessingState({ id: null, action: null });

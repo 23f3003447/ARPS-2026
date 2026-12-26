@@ -270,15 +270,131 @@ async def visa_participants(
 
     return response
 
-@router.post("/assign")
-async def assign(
-    type: str = Form(...),   # "participant" OR "accompanying"
-    id: int = Form(...),
-    volunteer_id: int = Form(...),
+# ==========================================
+# VISA REQUIREMENT MANAGEMENT
+# ==========================================
+
+@router.get("/visa-requirements")
+async def get_visa_requirements(
     db: AsyncSession = Depends(get_db)
 ):
-    await require_active_visa_application(db, type, id)
+    result = await db.execute(
+        select(
+            models.Participant.id.label("participant_id"),
+            models.User.full_name.label("name"),
+            models.User.badge_id.label("badge_id"),
+            models.Participant.visa_required
+        )
+        .join(
+            models.User,
+            models.User.id == models.Participant.user_id
+        )
+        .where(
+            models.Participant.approval_status == "Approved"
+        )
+        .order_by(models.User.full_name.asc())
+    )
+
+    return [
+        dict(row)
+        for row in result.mappings().all()
+    ]
+
+@router.post("/assign")
+async def assign(
+    type: str = Form(...),
+    id: int = Form(...),
+    volunteer_id: int = Form(...),
+    db: AsyncSession = Depends(get_db),
+    user_data: models.User = Depends(require_visa_team_lead)
+):  
     try:
+
+        team_id = user_data.volunteer.team_id
+
+        # Lock the team during allocation.
+
+        team = (
+            await db.execute(
+                select(models.Team)
+                .where(models.Team.id == team_id)
+                .with_for_update()
+            )
+        ).scalars().first()
+
+        if not team:
+
+            raise HTTPException(404, "Team not found")
+
+        # Recheck the current user's role after acquiring the lock.
+
+        current_lead = (
+            await db.execute(
+                select(models.Volunteer.id)
+                .join(
+                    models.Role,
+                    models.Role.id == models.Volunteer.role_id
+                )
+                .join(
+                    models.User,
+                    models.User.id == models.Volunteer.user_id
+                )
+                .where(
+                    models.Volunteer.id == user_data.volunteer.id,
+                    models.Volunteer.team_id == team_id,
+                    models.Role.role_name == "Team Lead",
+                    models.Volunteer.approval_status == "Approved",
+                    models.User.is_blacklisted.is_not(True)
+                )
+            )
+        ).scalar_one_or_none()
+
+        if current_lead is None:
+
+            raise HTTPException(
+                403,
+                "You are no longer the Visa Team Lead"
+            )
+
+        await require_active_visa_application(
+            db, type, id
+        )
+
+        # Validate the selected volunteer.
+
+        v_result = await db.execute(
+            select(models.Volunteer)
+            .join(
+                models.Role,
+                models.Role.id == models.Volunteer.role_id
+            )
+            .join(
+                models.User,
+                models.User.id == models.Volunteer.user_id
+            )
+            .where(
+                models.Volunteer.id == volunteer_id,
+                models.Volunteer.team_id == team_id,
+                models.Volunteer.approval_status == "Approved",
+                models.Role.role_name.in_([
+                    "Team Member",
+                    "Team Lead"
+                ]),
+                models.User.is_blacklisted.is_not(True)
+            )
+        )
+
+        volunteer = v_result.scalars().first()
+
+        if not volunteer:
+
+            raise HTTPException(
+                400,
+                "Invalid or inactive team volunteer"
+            )
+
+        # Continue with your existing
+        # PARTICIPANT ASSIGNMENT section.
         # =========================
         # VALIDATE VOLUNTEER
         # =========================

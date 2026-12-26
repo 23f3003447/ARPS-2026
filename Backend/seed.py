@@ -586,7 +586,7 @@ async def seed_master_admin(db, role_map):
             master_password
         ),
 
-        badge_id="AR2026MA0001",
+        badge_id="AR2027MA0001",
 
         is_blacklisted=False
     )

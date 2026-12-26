@@ -4,12 +4,14 @@ import UserViewSkeleton from "./UserViewSkeleton";
 import * as XLSX from "xlsx";
 import { getFileUrl } from "../../utils/fileUrls";
 import { useAuth } from "../../context/AuthContext";
+import { useDialog } from "../../context/DialogContext";
 
 const UsersView = () => {
   const [participants, setParticipants] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
   const [searchTerm, setSearchTerm] = useState("");
+  const { showAlert, confirmAction } = useDialog();
 
   // Modal & Deletion State
   const [isDeleting, setIsDeleting] = useState(false);
@@ -20,7 +22,8 @@ const UsersView = () => {
     userName: "",
   });
   const { user } = useAuth();
-  const isMaster = user?.role === "Master";
+
+  const canChangeVisaRequirement = ["Master", "Admin"].includes(user?.role);
 
   const [updatingVisaId, setUpdatingVisaId] = useState(null);
   const [visaError, setVisaError] = useState("");
@@ -55,17 +58,22 @@ const UsersView = () => {
   }, []);
 
   const handleVisaRequirement = async (participant, required) => {
-    if (!isMaster) return;
+    if (!canChangeVisaRequirement) return;
 
     if (participant.visa_required === required) return;
 
-    const confirmed = window.confirm(
+    const confirmed = await confirmAction(
       `Change visa requirement for ${participant.name} to ${
         required ? "Yes" : "No"
       }?` +
         (!required
           ? "\n\nExisting visa-team assignments for this participant and accompanying people will be removed. Documents will be retained."
           : ""),
+      {
+        title: "Change visa requirement",
+        type: required ? "info" : "warning",
+        confirmText: "Update requirement",
+      },
     );
 
     if (!confirmed) return;
@@ -99,11 +107,21 @@ const UsersView = () => {
         );
       }
 
-      setVisaSuccess(data.message);
-
       await fetchParticipants();
+
+      await showAlert(
+        data.message || "Visa requirement updated successfully.",
+        {
+          title: "Requirement updated",
+          type: "success",
+          confirmText: "Done",
+        },
+      );
     } catch (err) {
-      setVisaError(err.message);
+      await showAlert(err.message, {
+        title: "Update failed",
+        type: "error",
+      });
     } finally {
       setUpdatingVisaId(null);
     }
@@ -138,6 +156,8 @@ const UsersView = () => {
       "Registered Date": p.created_at
         ? new Date(p.created_at).toLocaleDateString("en-GB")
         : "--",
+      "Food Preference": getFoodPreference(p),
+      "Medical Notes": p.medical_notes || "Not provided",
     }));
     const worksheet = XLSX.utils.json_to_sheet(data);
     const workbook = XLSX.utils.book_new();
@@ -206,7 +226,7 @@ const UsersView = () => {
   }
 
   const renderVisaRequirement = (p) => {
-    if (!isMaster) {
+    if (!canChangeVisaRequirement) {
       return (
         <span
           className={`px-3 py-1 rounded-full text-xs font-bold ${
@@ -250,6 +270,17 @@ const UsersView = () => {
         <option value="no">No</option>
       </select>
     );
+  };
+  const getFoodPreference = (participant) => {
+    if (participant.has_food_preference === false) {
+      return "No preference";
+    }
+
+    if (participant.has_food_preference === true) {
+      return participant.food_preferences?.trim() || "Not provided";
+    }
+
+    return "Not provided";
   };
 
   return (
@@ -391,6 +422,33 @@ const UsersView = () => {
                     {p.permanent_address || "N/A"}
                   </span>
                 </div>
+                {/* Food Preference and Medical Notes */}
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-4 border-t border-slate-100 pt-3">
+                  {/* Food Preference */}
+
+                  <div className="min-w-0">
+                    <span className="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1">
+                      Food Preference
+                    </span>
+
+                    <p className="text-sm text-slate-700 whitespace-pre-wrap break-words">
+                      {getFoodPreference(p)}
+                    </p>
+                  </div>
+
+                  {/* Medical Notes */}
+
+                  <div className="min-w-0">
+                    <span className="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1">
+                      Medical Notes
+                    </span>
+
+                    <p className="text-sm text-slate-700 whitespace-pre-wrap break-words">
+                      {p.medical_notes?.trim() || "Not provided"}
+                    </p>
+                  </div>
+                </div>
               </div>
             ))
           )}
@@ -429,13 +487,19 @@ const UsersView = () => {
                 <th className="px-6 py-3 text-left text-xs font-semibold text-slate-500 uppercase">
                   Visa Status
                 </th>
+                <th className="px-6 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider">
+                  Food Preference
+                </th>
+                <th className="px-6 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider">
+                  Medical Notes
+                </th>
               </tr>
             </thead>
             <tbody className="bg-white divide-y divide-slate-100">
               {filteredParticipants.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={9}
+                    colSpan={11}
                     className="px-6 py-8 text-center text-slate-500"
                   >
                     No participants found matching "{searchTerm}"
@@ -499,6 +563,27 @@ const UsersView = () => {
 
                     <td className="px-6 py-4 whitespace-nowrap text-sm text-slate-600">
                       {p.visa_status || "Not Set"}
+                    </td>
+                    {/* Food Preference */}
+
+                    <td className="px-6 py-4  min-w-[180px] max-w-xs">
+                      <span
+                        className={`text-sm whitespace-pre-wrap break-words ${
+                          p.has_food_preference === true
+                            ? "text-slate-700"
+                            : "text-slate-500"
+                        }`}
+                      >
+                        {getFoodPreference(p)}
+                      </span>
+                    </td>
+
+                    {/* Medical Notes */}
+
+                    <td className="px-6 py-4 min-w-[200px] max-w-xs">
+                      <span className="text-sm text-slate-700 whitespace-pre-wrap break-words">
+                        {p.medical_notes?.trim() || "Not provided"}
+                      </span>
                     </td>
                   </tr>
                 ))

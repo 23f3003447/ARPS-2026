@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 
 import { getFileUrl, getDownloadUrl } from "../../utils/fileUrls";
+import { useDialog } from "../../context/DialogContext";
 
 const API_URL = (import.meta.env.VITE_BACKEND_URL || "").replace(/\/+$/, "");
 
@@ -199,7 +200,6 @@ const VisaIssuesPanel = ({
   onChanged,
 }) => {
   const [issues, setIssues] = useState([]);
-
   const [expanded, setExpanded] = useState(false);
   const [showForm, setShowForm] = useState(false);
 
@@ -212,6 +212,7 @@ const VisaIssuesPanel = ({
   const [loadError, setLoadError] = useState("");
   const [actionError, setActionError] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
+  const { showAlert, confirmAction } = useDialog();
 
   // ==========================================
   // FETCH ISSUES
@@ -343,16 +344,22 @@ const VisaIssuesPanel = ({
         );
       }
 
-      setSuccessMessage(data.message || "Operation completed successfully.");
-
       await fetchIssues();
 
-      // Refresh other issue panels on the same page.
       window.dispatchEvent(new Event("visa-issues-changed"));
+
+      await showAlert(data.message || "Operation completed successfully.", {
+        title: "Operation successful",
+        type: "success",
+        confirmText: "Done",
+      });
 
       return true;
     } catch (err) {
-      setActionError(err.message);
+      await showAlert(err.message, {
+        title: "Operation failed",
+        type: "error",
+      });
 
       return false;
     } finally {
@@ -407,17 +414,18 @@ const VisaIssuesPanel = ({
   // ==========================================
 
   const handleResolve = async (issueId) => {
-    if (busy) {
-      return;
-    }
+    if (busy) return;
 
-    const confirmed = window.confirm(
+    const confirmed = await confirmAction(
       "Are you sure you want to mark this issue as resolved?",
+      {
+        title: "Resolve visa issue",
+        type: "info",
+        confirmText: "Mark as resolved",
+      },
     );
 
-    if (!confirmed) {
-      return;
-    }
+    if (!confirmed) return;
 
     await performAction(`/visa-issues/${issueId}/resolve`, "PATCH");
   };

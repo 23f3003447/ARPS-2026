@@ -4,18 +4,18 @@ import UserViewSkeleton from "./UserViewSkeleton";
 import * as XLSX from "xlsx";
 import { getFileUrl } from "../../utils/fileUrls";
 import { useAuth } from "../../context/AuthContext";
-
+import { useDialog } from "../../context/DialogContext";
+import LeadReplacementModal from "./LeadReplacementModal";
 const VolunteerView = () => {
   const { user } = useAuth();
   const [volunteers, setVolunteers] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
   const [searchTerm, setSearchTerm] = useState("");
-  const isMaster = user?.role === "Master";
-
-  const [promotingId, setPromotingId] = useState(null);
-  const [promotionError, setPromotionError] = useState("");
-  const [promotionSuccess, setPromotionSuccess] = useState("");
+  const canManageTeamLead = ["Master", "Admin"].includes(user?.role);
+  const { showAlert, confirmAction } = useDialog();
+  const [leadToReplace, setLeadToReplace] = useState(null);
+  const [roleAction, setRoleAction] = useState(null);
 
   const fetchVolunteers = useCallback(async () => {
     setIsLoading(true);
@@ -45,61 +45,184 @@ const VolunteerView = () => {
     }
   }, []);
 
-  const handlePromote = async (volunteer) => {
-    if (!isMaster || !volunteer.can_promote) return;
+  const getReplacementCandidates = (lead) => {
+    if (!lead) return [];
 
-    const confirmed = window.confirm(
-      `Promote ${volunteer.full_name} to ${volunteer.team} Team Lead?`,
+    return volunteers.filter(
+      (v) =>
+        v.volunteer_id !== lead.volunteer_id &&
+        v.team_id === lead.team_id &&
+        v.role === "Team Member" &&
+        v.can_promote === true,
     );
+  };
 
-    if (!confirmed) return;
+  const handleDemoteClick = (volunteer) => {
+    if (!canManageTeamLead || roleAction !== null) {
+      return;
+    }
 
-    setPromotingId(volunteer.volunteer_id);
-    setPromotionError("");
-    setPromotionSuccess("");
+    const candidates = getReplacementCandidates(volunteer);
 
-    const url =
-      `${import.meta.env.VITE_BACKEND_URL}` +
-      `/master/volunteers/${volunteer.volunteer_id}/promote`;
+    if (candidates.length > 0) {
+      setLeadToReplace(volunteer);
+    } else {
+      handleRoleChange(volunteer, "demote");
+    }
+  };
+  const handleRoleChange = async (volunteer, action, replacement = null) => {
+    if (!canManageTeamLead || roleAction !== null) {
+      return;
+    }
+
+    const isPromotion = action === "promote";
+
+    if (isPromotion && !volunteer.can_promote) {
+      return;
+    }
+
+    if (!isPromotion && volunteer.role !== "Team Lead") {
+      return;
+    }
+
+    setRoleAction({
+      id: volunteer.volunteer_id,
+      action,
+    });
 
     try {
-      let res = await fetch(url, {
+      // ==========================================
+      // CONFIRMATION
+      // ==========================================
+
+      let message = "";
+
+      if (isPromotion) {
+        message =
+          `Promote ${volunteer.full_name} to ` +
+          `${volunteer.team} Team Lead?\n\n` +
+          `If this team already has a Lead, use the ` +
+          `existing Lead's replacement option.`;
+      } else if (replacement) {
+        message =
+          `Demote ${volunteer.full_name} to Team Member ` +
+          `and promote ${replacement.full_name} to Team Lead?`;
+
+        if (volunteer.team === "Visa") {
+          message +=
+            `\n\nAll participant and accompanying assignments ` +
+            `belonging to ${replacement.full_name} will be ` +
+            `transferred to ${volunteer.full_name}.`;
+        }
+      } else {
+        message =
+          `Demote ${volunteer.full_name} to Team Member?\n\n` +
+          `This is only allowed when no other volunteers ` +
+          `are assigned to the team.`;
+      }
+
+      const confirmed = await confirmAction(message, {
+        title: replacement
+          ? "Confirm Leadership Replacement"
+          : isPromotion
+            ? "Promote to Team Lead"
+            : "Demote Team Lead",
+
+        type: "warning",
+
+        confirmText: replacement
+          ? "Confirm Replacement"
+          : isPromotion
+            ? "Promote"
+            : "Demote",
+
+        cancelText: "Cancel",
+      });
+
+      if (!confirmed) return;
+
+      // ==========================================
+      // BUILD API URL
+      // ==========================================
+
+      let url =
+        `${import.meta.env.VITE_BACKEND_URL}` +
+        `/master/volunteers/${volunteer.volunteer_id}/${action}`;
+
+      if (replacement) {
+        url += `?replacement_id=${replacement.volunteer_id}`;
+      }
+
+      // ==========================================
+      // BACKEND REQUEST
+      // ==========================================
+
+      const response = await fetch(url, {
         method: "PATCH",
         credentials: "include",
       });
 
-      let data = await res.json();
+      const data = await response.json().catch(() => ({}));
 
-      if (res.status === 409 && data.detail?.code === "TEAM_LEAD_EXISTS") {
-        const replaceConfirmed = window.confirm(data.detail.message);
-
-        if (!replaceConfirmed) return;
-
-        res = await fetch(`${url}?replace_existing=true`, {
-          method: "PATCH",
-          credentials: "include",
-        });
-
-        data = await res.json();
-      }
-
-      if (!res.ok) {
-        throw new Error(
+      if (!response.ok) {
+        const message =
           typeof data.detail === "string"
             ? data.detail
-            : data.detail?.message || "Failed to promote volunteer",
-        );
+            : data.detail?.message || "Unable to update volunteer role";
+
+        throw new Error(message);
       }
 
-      setPromotionSuccess(data.message);
+      // ==========================================
+      // REFRESH VOLUNTEER DIRECTORY
+      // ==========================================
 
       await fetchVolunteers();
+
+      // ==========================================
+      // SUCCESS MESSAGE
+      // ==========================================
+
+      let successMessage = data.message || "Volunteer role updated";
+
+      if (replacement) {
+        successMessage += `\n\nNew Team Lead: ${data.new_team_lead_name}`;
+
+        if (volunteer.team === "Visa") {
+          successMessage +=
+            `\nParticipants transferred: ${data.transferred_participants || 0}` +
+            `\nAccompanying people transferred: ${data.transferred_accompanying || 0}`;
+        }
+      }
+
+      await showAlert(successMessage, {
+        title: replacement
+          ? "Leadership Updated"
+          : isPromotion
+            ? "Promotion Successful"
+            : "Demotion Successful",
+
+        type: "success",
+
+        confirmText: "Done",
+      });
     } catch (err) {
-      setPromotionError(err.message);
+      await showAlert(err.message, {
+        title: replacement
+          ? "Leadership Replacement Failed"
+          : isPromotion
+            ? "Promotion Failed"
+            : "Demotion Failed",
+
+        type: "error",
+      });
     } finally {
-      setPromotingId(null);
+      setRoleAction(null);
     }
   };
+  // ==========================================
+  // PROMOTE / DEMOTE VOLUNTEER
+  // ==========================================
 
   useEffect(() => {
     fetchVolunteers();
@@ -245,7 +368,7 @@ const VolunteerView = () => {
                   Role
                 </th>
 
-                {isMaster && (
+                {canManageTeamLead && (
                   <th className="px-6 py-3 text-left text-xs font-semibold text-slate-500 uppercase">
                     Action
                   </th>
@@ -256,7 +379,7 @@ const VolunteerView = () => {
               {filteredVolunteers.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={isMaster ? 8 : 7}
+                    colSpan={canManageTeamLead ? 8 : 7}
                     className="px-6 py-8 text-center text-slate-500"
                   >
                     No volunteers found matching "{searchTerm}"
@@ -327,23 +450,58 @@ const VolunteerView = () => {
                       </span>
                     </td>
 
-                    {isMaster && (
+                    {canManageTeamLead && (
                       <td className="px-6 py-4 whitespace-nowrap">
-                        {v.can_promote ? (
+                        {v.role === "Team Lead" ? (
+                          // ==========================================
+                          // DEMOTE BUTTON
+                          // ==========================================
+
                           <button
                             type="button"
-                            onClick={() => handlePromote(v)}
-                            disabled={promotingId !== null}
-                            className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-xs font-semibold transition-colors disabled:opacity-50"
+                            onClick={() => handleDemoteClick(v)}
+                            disabled={roleAction !== null}
+                            className="
+          inline-flex items-center justify-center
+          bg-red-50 hover:bg-red-100
+          text-red-600 border border-red-200
+          px-4 py-2 rounded-lg
+          text-xs font-semibold
+          transition-colors
+          disabled:opacity-50
+          disabled:cursor-not-allowed
+        "
                           >
-                            {promotingId === v.volunteer_id
+                            {roleAction?.id === v.volunteer_id &&
+                            roleAction?.action === "demote"
+                              ? "Updating..."
+                              : "Demote / Replace Lead"}
+                          </button>
+                        ) : v.can_promote ? (
+                          // ==========================================
+                          // PROMOTE BUTTON
+                          // ==========================================
+
+                          <button
+                            type="button"
+                            onClick={() => handleRoleChange(v, "promote")}
+                            disabled={roleAction !== null}
+                            className="
+          inline-flex items-center justify-center
+          bg-blue-600 hover:bg-blue-700
+          text-white
+          px-4 py-2 rounded-lg
+          text-xs font-semibold
+          transition-colors
+          disabled:opacity-50
+          disabled:cursor-not-allowed
+        "
+                          >
+                            {roleAction?.id === v.volunteer_id &&
+                            roleAction?.action === "promote"
                               ? "Promoting..."
                               : "Promote to Lead"}
                           </button>
-                        ) : v.role === "Team Lead" ? (
-                          <span className="text-emerald-600 text-xs font-semibold">
-                            Team Lead
-                          </span>
                         ) : (
                           <span className="text-slate-400 text-xs">—</span>
                         )}
@@ -354,19 +512,22 @@ const VolunteerView = () => {
               )}
             </tbody>
           </table>
-          {promotionError && (
-            <div className="mb-4 p-4 rounded-xl bg-red-50 border border-red-200 text-red-700">
-              {promotionError}
-            </div>
-          )}
-
-          {promotionSuccess && (
-            <div className="mb-4 p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700">
-              {promotionSuccess}
-            </div>
-          )}
         </div>
       </div>
+      {leadToReplace && (
+        <LeadReplacementModal
+          currentLead={leadToReplace}
+          candidates={getReplacementCandidates(leadToReplace)}
+          onCancel={() => setLeadToReplace(null)}
+          onConfirm={(replacement) => {
+            const outgoingLead = leadToReplace;
+
+            setLeadToReplace(null);
+
+            handleRoleChange(outgoingLead, "demote", replacement);
+          }}
+        />
+      )}
     </div>
   );
 };

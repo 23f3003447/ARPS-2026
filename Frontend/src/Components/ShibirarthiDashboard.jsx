@@ -13,17 +13,6 @@ import {
 import { Link } from "react-router-dom";
 
 const SibirarthiDashboard = () => {
-  // Dummy data
-  const [userData, setUserData] = useState({
-    fullName: "Rajesh Sharma",
-    badgeId: "ARPS2026-0578",
-    visaStatus: "Approved",
-    travel: { departure: "15 June", arrival: "20 June" },
-    accommodation: { room: "A-12", block: "C", status: "Assigned" },
-    transport: { busNo: "T5", reporting: "8:00 AM" },
-    profileCompletion: 80,
-  });
-
   return (
     <div className="min-h-screen bg-slate-50 font-sans pb-10">
       {/* 🔵 COMPACT HEADER */}
@@ -105,7 +94,7 @@ const SibirarthiDashboard = () => {
                 E-Badge Ready
               </h3>
               <p className="text-xs text-slate-500 mb-3">
-                ARPS 2026 Entry Pass
+                ARPS 2027 Entry Pass
               </p>
               <button className="text-xs font-medium bg-slate-100 hover:bg-slate-200 text-slate-700 py-1.5 px-3 rounded-md transition-colors flex items-center gap-1.5 w-max">
                 <Download size={14} /> Download

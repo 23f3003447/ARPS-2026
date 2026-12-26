@@ -93,7 +93,6 @@ const HomeView = () => {
       }
 
       const data = await response.json();
-      console.log(data);
       setDashboardData(data);
     } catch (err) {
       console.error("Error fetching dashboard data:", err);

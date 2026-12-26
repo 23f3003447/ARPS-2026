@@ -640,7 +640,7 @@ const VyasthaRegistrationForm = () => {
             Volunteer Enrollment
           </h1>
           <p className="text-slate-500 mt-2">
-            Join the ARPS 2026 workforce and serve with excellence.
+            Join the ARPS 2027 workforce and serve with excellence.
           </p>
           {message.text && (
             <div
@@ -1098,7 +1098,7 @@ const VyasthaRegistrationForm = () => {
                 <HeartPulse size={16} className="text-indigo-500 mt-1" />
                 <p className="text-xs text-slate-500 max-w-xs leading-relaxed">
                   By registering, you agree to serve with dedication during ARPS
-                  2026.
+                  2027.
                 </p>
               </div>
               <button

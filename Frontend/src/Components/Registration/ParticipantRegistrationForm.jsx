@@ -554,7 +554,6 @@ const ParticipantRegistrationForm = () => {
     } else if (!PHOTO_TYPES.includes(formData.photoFile.type)) {
       newErrors.photoFile = "Only JPG, JPEG or PNG files are allowed";
     }
-
     setErrors(newErrors);
 
     return Object.keys(newErrors).length === 0;

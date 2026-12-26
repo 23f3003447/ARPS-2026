@@ -84,16 +84,12 @@ const SibirarthiDashboard = () => {
 
       {/* MAIN CONTAINER */}
       <div className="p-4 md:p-6 max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-6 mt-4">
-
         {/* LEFT PROFILE */}
         <div className="lg:col-span-4 space-y-6">
-
           <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
-
             <div className="h-20 bg-gradient-to-r from-blue-600 to-blue-500"></div>
 
             <div className="px-6 pb-6 relative">
-
               <div className="absolute -top-10 left-6">
                 <div className="w-20 h-20 bg-white rounded-full p-1 shadow-sm">
                   <div className="w-full h-full bg-slate-100 rounded-full flex items-center justify-center">
@@ -149,7 +145,7 @@ const SibirarthiDashboard = () => {
               </h3>
 
               <p className="text-xs text-slate-500 mb-3">
-                ARPS 2026 Entry Pass
+                ARPS 2027 Entry Pass
               </p>
 
               <button className="text-xs font-medium bg-slate-100 hover:bg-slate-200 text-slate-700 py-1.5 px-3 rounded-md transition-colors flex items-center gap-1.5 w-max">
@@ -161,7 +157,6 @@ const SibirarthiDashboard = () => {
 
         {/* RIGHT SIDE MODULES */}
         <div className="lg:col-span-8">
-
           <div className="flex items-center justify-between mb-4 px-1">
             <h2 className="text-lg font-bold text-slate-800">
               Logistics Overview
@@ -173,7 +168,6 @@ const SibirarthiDashboard = () => {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-
             <ModuleCard
               icon={<CheckCircle size={22} className="text-green-600" />}
               title="Visa Status"
@@ -215,7 +209,9 @@ const SibirarthiDashboard = () => {
 const ModuleCard = ({ icon, title, value, subValue, bgColor }) => (
   <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm hover:shadow-md transition-shadow cursor-pointer group flex flex-col justify-between h-40">
     <div className="flex items-center gap-3">
-      <div className={`w-10 h-10 rounded-lg ${bgColor} flex items-center justify-center`}>
+      <div
+        className={`w-10 h-10 rounded-lg ${bgColor} flex items-center justify-center`}
+      >
         {icon}
       </div>
       <h3 className="text-sm font-bold text-slate-600 uppercase tracking-wider">

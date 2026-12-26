@@ -303,7 +303,6 @@ const ParticipantRegistrationForm = () => {
       dataToSend.append("passportFile", formData.passportFile);
 
     try {
-      console.log(formData);
       const response = await fetch(
         `${import.meta.env.VITE_BACKEND_URL}/register`,
         {
@@ -316,9 +315,7 @@ const ParticipantRegistrationForm = () => {
 
       if (response.ok) {
         setStatusMessage({ type: "success", text: "Registration successful!" });
-        console.log("Server response:", result);
       } else {
-        console.log(result);
         if (result.errors) {
           setErrors(result.errors);
           setStatusMessage({

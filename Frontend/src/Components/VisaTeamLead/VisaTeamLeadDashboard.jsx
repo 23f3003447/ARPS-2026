@@ -2,28 +2,28 @@ import { useState } from "react";
 import HomeView from "./HomeView";
 import ParticipantAllocation from "./ParticipantAllocation";
 import TeamOverviewView from "./TeamOverviewView";
+import VisaRequirementsView from "./VisaRequirementsView";
 
 export default function VisaTeamLeadDashboard() {
   const [activeView, setActiveView] = useState("home");
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
-
   // Conditional Rendering Logic
   const renderContent = () => {
     switch (activeView) {
       case "Home":
         return <HomeView />;
-        break;
+
       case "Allocation":
         return <ParticipantAllocation />;
-        break;
+
       case "Overview":
         return <TeamOverviewView />;
-        break;
+
+      case "Requirements":
+        return <VisaRequirementsView />;
 
       default:
         return <HomeView />;
-    }
-    {
     }
   };
 
@@ -61,10 +61,22 @@ export default function VisaTeamLeadDashboard() {
 
 function Sidebar({ activeView, setActiveView, isOpen, setIsOpen }) {
   const navItems = [
-    { id: "Home", label: "Home Dashboard" },
-    { id: "Allocation", label: "People Allocation" },
-    { id: "Overview", label: "Overview" },
-    // { id: "teams", label: "Teams" },
+    {
+      id: "Home",
+      label: "Home Dashboard",
+    },
+    {
+      id: "Allocation",
+      label: "People Allocation",
+    },
+    {
+      id: "Overview",
+      label: "Overview",
+    },
+    {
+      id: "Requirements",
+      label: "Visa Requirements",
+    },
   ];
 
   const handleNavClick = (id) => {

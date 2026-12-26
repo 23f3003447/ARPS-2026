@@ -27,9 +27,9 @@ async def generate_badge(db, entity_type: str, prefix: str):
         - "accompanying" → separate
 
     prefix:
-        - participant → ARPS2026VV / BH / PR / AR
-        - volunteer → ARPS2026VT
-        - accompanying → ARPS2026AC
+        - participant → ARPS2027VV / BH / PR / AR
+        - volunteer → ARPS2027VT
+        - accompanying → ARPS2027AC
     """
 
     # =========================
@@ -371,7 +371,7 @@ async def approve_participant(
                 detail="Participant badge code is reserved"
             )
 
-        prefix = f"AR2026{code}"
+        prefix = f"AR2027{code}"
 
         badge = await generate_badge(
 
@@ -432,7 +432,11 @@ async def approve_volunteer(
     # TEAM
     # =========================
     team_result = await db.execute(
-        select(models.Team).where(models.Team.name == payload.team_name)
+        select(models.Team)
+        .where(
+            models.Team.name == payload.team_name
+        )
+        .with_for_update()
     )
     team = team_result.scalars().first()
 
@@ -446,7 +450,7 @@ async def approve_volunteer(
     # =========================
     if not user.badge_id:
 
-        prefix = "AR2026VT"
+        prefix = "AR2027VT"
 
         badge = await generate_badge(db, "main", prefix)
 
@@ -598,7 +602,9 @@ async def get_participants(db: AsyncSession = Depends(get_db)):
             "created_at": p.created_at.date() if p.created_at else None,
             "participant_id": p.id,
             "visa_required": p.visa_required,
-
+            "has_food_preference": p.has_food_preference,
+            "food_preferences": (decrypt_data(p.food_preferences)if p.food_preferences else None),
+            "medical_notes": (decrypt_data(p.medical_notes)if p.medical_notes else None),
             "visa_status": (
                 (visa_map.get(p.id) or "Pending")
                 if p.visa_required is True

@@ -324,7 +324,7 @@ const ParticipantDashboard = () => {
               <div className="p-3 sm:p-3.5 bg-slate-50 border border-slate-200 rounded-xl space-y-1">
                 <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
                   <span className="text-[10px] font-bold text-blue-600 uppercase tracking-wider bg-blue-50 border border-blue-100 px-2 py-0.5 rounded">
-                    AR 2026 Announcement
+                    AR 2027 Announcement
                   </span>
                   <span className="text-[10px] sm:text-xs font-medium text-slate-700 font-mono">
                     {dashboardData?.announcement_date

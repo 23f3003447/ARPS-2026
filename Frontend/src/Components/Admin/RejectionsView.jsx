@@ -8,7 +8,8 @@ import {
   Search,
   Trash2,
 } from "lucide-react";
-import ApprovalSkeleton from "./ApprovalSkeleton"; // Reusing your existing skeleton
+import ApprovalSkeleton from "./ApprovalSkeleton";
+import { useDialog } from "../../context/DialogContext";
 
 const extractErrorMessage = async (response, defaultMessage) => {
   try {
@@ -30,6 +31,7 @@ const RejectionsView = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
   const [searchTerm, setSearchTerm] = useState("");
+  const { showAlert } = useDialog();
 
   const [processingState, setProcessingState] = useState({
     id: null,
@@ -126,10 +128,14 @@ const RejectionsView = () => {
       closeDeleteModal();
     } catch (err) {
       console.error(err);
-      alert(
+      await showAlert(
         err.message === "Failed to fetch"
           ? "Network error: Check your connection."
           : err.message,
+        {
+          title: "Deletion failed",
+          type: "error",
+        },
       );
     } finally {
       setProcessingState({ id: null, action: null });

@@ -9,7 +9,7 @@ import logging
 
 from fastapi import APIRouter, Form, UploadFile, HTTPException, File, Depends, BackgroundTasks
 from fastapi.responses import FileResponse
-from utils.security import decrypt_data, encrypt_data, hash_for_search, hash_password
+from utils.security import decrypt_data, encrypt_data, hash_for_search, hash_password, verify_password
 from utils.dependencies import get_current_user
 from utils.file_handler import save_file
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -146,7 +146,6 @@ async def validate_file(file: UploadFile):
 @router.post("/register")
 async def register_participant(
     background_tasks: BackgroundTasks,
-
     fullName: str = Form(...),
     dob: date = Form(...),
     gender: str = Form(...),
@@ -184,8 +183,10 @@ async def register_participant(
     # ==========================================
 
     fullName = fullName.strip()
-    email = email.strip()
+    email = email.strip().lower()
+    mobileCode = mobileCode.strip()
     mobileNumber = mobileNumber.strip()
+    whatsappCode = whatsappCode.strip()
     whatsappNumber = whatsappNumber.strip()
     permanentAddress = permanentAddress.strip()
     currentResponsibility = currentResponsibility.strip()
@@ -619,27 +620,37 @@ async def register_participant(
 
         existing_users = (
             await db.execute(
-                select(models.User).where(
+                select(models.User)
+                .where(
                     (models.User.email_hash == email_hash)
                     |
                     (models.User.mobile_hash == mobile_hash)
                     |
                     (models.User.whatsapp_hash == whatsapp_hash)
                 )
+                .order_by(models.User.id)
+                .with_for_update()
             )
         ).scalars().all()
 
         existing_user = None
 
+        user = None
+
         if existing_users:
 
+            # Check conflicting accounts
+
             if len(existing_users) > 1:
+
                 raise HTTPException(
-                    400,
-                    "Contact details conflict with existing accounts"
+                    status_code=409,
+                    detail="Contact details conflict with existing accounts"
                 )
 
             existing_user = existing_users[0]
+
+            # Check whether the contact details match
 
             if not is_same_identity(
                 existing_user,
@@ -649,20 +660,33 @@ async def register_participant(
                 mobileCode,
                 whatsappCode
             ):
+
                 raise HTTPException(
-                    400,
-                    "Email, mobile or WhatsApp number already exists"
+                    status_code=409,
+                    detail=(
+                        "Email, mobile number, WhatsApp number "
+                        "or country codes do not match the "
+                        "existing registered account"
+                    )
                 )
 
+            # Check blocked account
+
             if existing_user.is_blacklisted:
+
                 raise HTTPException(
-                    403,
-                    "Registration is not permitted for this account"
+                    status_code=403,
+                    detail="Registration is not permitted for this account"
                 )
+
+            # ==========================================
+            # CHECK EXISTING PARTICIPANT
+            # ==========================================
 
             existing_participant = (
                 await db.execute(
-                    select(models.Participant).where(
+                    select(models.Participant)
+                    .where(
                         models.Participant.user_id
                         == existing_user.id
                     )
@@ -670,14 +694,55 @@ async def register_participant(
             ).scalars().first()
 
             if existing_participant:
+
                 raise HTTPException(
-                    400,
-                    "Already registered as participant"
+                    status_code=409,
+                    detail="Already registered as participant"
                 )
+
+            # ==========================================
+            # CHECK EXISTING VOLUNTEER
+            # ==========================================
+
+            existing_volunteer = (
+                await db.execute(
+                    select(models.Volunteer)
+                    .options(
+                        selectinload(models.Volunteer.role)
+                    )
+                    .where(
+                        models.Volunteer.user_id
+                        == existing_user.id
+                    )
+                )
+            ).scalars().first()
+
+            if (
+                not existing_volunteer
+                or not existing_volunteer.role
+                or existing_volunteer.role.role_name not in [
+                    "Team Member",
+                    "Team Lead"
+                ]
+            ):
+
+                raise HTTPException(
+                    status_code=409,
+                    detail="Email is already registered"
+                )
+
+            # ==========================================
+            # REUSE EXISTING VOLUNTEER ACCOUNT
+            # ==========================================
 
             user = existing_user
 
+            fullName = existing_user.full_name
+
         else:
+
+            # Completely new participant
+
             user = None
 
         # ==========================================
@@ -704,38 +769,50 @@ async def register_participant(
         # ==========================================
         # PASSWORD AND USER CREATION
         # ==========================================
-
-        raw_password = (
-            passportNumber
-            if passport_required
-            else mobileNumber
-)
+        raw_password = None
 
         if user is None:
 
+            # Generate password only for a new user
+
+            raw_password = (
+                passportNumber
+                if passport_required
+                else mobileNumber
+            )
+
             user = models.User(
+
                 full_name=fullName,
 
                 email=encrypt_data(email),
                 email_hash=email_hash,
 
                 mobile_code=mobileCode,
+
                 mobile_number=encrypt_data(
                     mobileNumber
                 ),
+
                 mobile_hash=mobile_hash,
 
                 whatsapp_code=whatsappCode,
+
                 whatsapp_number=encrypt_data(
                     whatsappNumber
                 ),
+
                 whatsapp_hash=whatsapp_hash,
 
                 password=hash_password(raw_password)
             )
 
             db.add(user)
+
             await db.flush()
+
+        # If user already exists, retain their
+        # existing password and contact details.
 
         # ==========================================
         # SAVE PARTICIPANT PHOTOGRAPH
@@ -898,9 +975,9 @@ async def register_participant(
         full_name=fullName,
 
         password=(
-            raw_password
-            if not existing_user
-            else "Use your existing login password"
+            "Use your existing volunteer login password"
+            if existing_user is not None
+            else raw_password
         )
     )
 

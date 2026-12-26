@@ -301,7 +301,7 @@ async def send_bulk_email(
         font-size:24px;
         color:#0f172a;
         ">
-        AR 2026
+        AR 2027
         </h2>
 
         <p style="
@@ -334,7 +334,7 @@ async def send_bulk_email(
         color:#94a3b8;
         line-height:1.6;
         ">
-        AR 2026 Coordination Team
+        AR 2027 Coordination Team
         </p>
 
         </td>
@@ -383,9 +383,9 @@ async def send_visa_notification_email(
         action = "updated" if is_updated else "uploaded"
 
         subject = (
-            "ARPS 2026 - Visa Updated"
+            "ARPS 2027 - Visa Updated"
             if is_updated
-            else "ARPS 2026 - Visa Uploaded"
+            else "ARPS 2027 - Visa Uploaded"
         )
 
         if is_accompanying:
@@ -413,7 +413,7 @@ async def send_visa_notification_email(
                     border-radius:12px;
                 ">
                     <h2 style="color:#1d4ed8;">
-                        ARPS 2026 - Visa Notification
+                        ARPS 2027 - Visa Notification
                     </h2>
 
                     <p>Namaste <b>{escape(full_name)}</b>,</p>
@@ -451,7 +451,7 @@ async def send_visa_notification_email(
 
                     <p>
                         Regards,<br>
-                        ARPS 2026 Visa Team
+                        ARPS 2027 Visa Team
                     </p>
 
                     <hr>
@@ -510,7 +510,7 @@ async def send_visa_issue_email(
                 border-radius:12px;
             ">
                 <h2 style="color:#dc2626;">
-                    ARPS 2026 - Visa Issue
+                    ARPS 2027 - Visa Issue
                 </h2>
 
                 <p>
@@ -559,7 +559,7 @@ async def send_visa_issue_email(
 
                 <p>
                     Regards,<br>
-                    ARPS 2026 Visa Team
+                    ARPS 2027 Visa Team
                 </p>
             </div>
         </body>
@@ -567,7 +567,7 @@ async def send_visa_issue_email(
         """
 
         mail = MessageSchema(
-            subject=f"ARPS 2026 - Visa Issue: {subject}",
+            subject=f"ARPS 2027 - Visa Issue: {subject}",
             recipients=[email_to],
             body=html,
             subtype=MessageType.html

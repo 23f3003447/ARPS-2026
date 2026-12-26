@@ -15,8 +15,10 @@ import {
   FileText,
 } from "lucide-react";
 import { Link } from "react-router-dom";
+import { useDialog } from "../context/DialogContext";
 
 const EditProfile = ({ onBack, userData }) => {
+  const { showAlert } = useDialog();
   const [formData, setFormData] = useState({
     // --- LOCKED FIELDS (From Registration - Read Only) ---
     fullName: userData?.fullName || "Rajesh Sharma",
@@ -51,22 +53,29 @@ const EditProfile = ({ onBack, userData }) => {
     userData?.profilePhotoUrl || null,
   );
   const [isSaving, setIsSaving] = useState(false);
-
   const handleChange = (e) => {
     const { name, value } = e.target;
     setFormData((prev) => ({ ...prev, [name]: value }));
   };
 
-  const handlePhotoChange = (e) => {
+  const handlePhotoChange = async (e) => {
     const file = e.target.files[0];
-    if (file) {
-      if (file.size > 2 * 1024 * 1024) {
-        alert("File size must be less than 2MB");
-        return;
-      }
-      setPhotoFile(file);
-      setPhotoPreview(URL.createObjectURL(file));
+
+    if (!file) return;
+
+    if (file.size > 2 * 1024 * 1024) {
+      e.target.value = "";
+
+      await showAlert("File size must be less than 2MB.", {
+        title: "Invalid file size",
+        type: "warning",
+      });
+
+      return;
     }
+
+    setPhotoFile(file);
+    setPhotoPreview(URL.createObjectURL(file));
   };
 
   const handleSave = async (e) => {
@@ -89,9 +98,15 @@ const EditProfile = ({ onBack, userData }) => {
       payload.append("profilePhoto", photoFile);
     }
 
-    setTimeout(() => {
-      alert("Profile updated successfully!");
+    setTimeout(async () => {
       setIsSaving(false);
+
+      await showAlert("Profile updated successfully!", {
+        title: "Profile updated",
+        type: "success",
+        confirmText: "Done",
+      });
+
       if (onBack) onBack();
     }, 1500);
   };
